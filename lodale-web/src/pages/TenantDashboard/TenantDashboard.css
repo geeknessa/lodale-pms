@@ -1,25 +1,26 @@
 /* TenantDashboard.css - Redesigned styles matching the premium aesthetics of 'Home page Dashboard.jpg' */
 
 :root {
-  --tenant-canvas: #F4F6F9;
-  --tenant-card-bg: #FFFFFF;
-  --tenant-charcoal: #262626;
-  --tenant-light-grey: #EEF0F3;
-  --tenant-text-main: #1A1A1A;
-  --tenant-text-sec: #8A8D93;
-  --tenant-border: rgba(38, 38, 38, 0.06);
-  --active-pill-bg: #1E3324;
+  /* Aliases pointing to unified Lodale semantic tokens */
+  --tenant-canvas: var(--lodale-bg);
+  --tenant-card-bg: var(--lodale-surface);
+  --tenant-charcoal: var(--lodale-primary);
+  --tenant-light-grey: var(--lodale-surface-muted);
+  --tenant-text-main: var(--lodale-ink);
+  --tenant-text-sec: var(--lodale-ink-muted);
+  --tenant-border: var(--lodale-border);
+  --active-pill-bg: var(--lodale-sidebar-active);
 }
 
 body.dark {
-  --tenant-canvas: #07130D;
-  --tenant-card-bg: #07130D;
-  --tenant-charcoal: #E5C583;
-  --tenant-light-grey: #07130D;
-  --tenant-text-main: #FFFFFF;
-  --tenant-text-sec: #A3BCA7;
-  --tenant-border: rgba(255, 255, 255, 0.08);
-  --active-pill-bg: #07130D;
+  --tenant-canvas: var(--lodale-bg);
+  --tenant-card-bg: var(--lodale-surface);
+  --tenant-charcoal: var(--lodale-primary);
+  --tenant-light-grey: var(--lodale-surface-muted);
+  --tenant-text-main: var(--lodale-ink);
+  --tenant-text-sec: var(--lodale-ink-muted);
+  --tenant-border: var(--lodale-border);
+  --active-pill-bg: var(--lodale-sidebar-active);
 }
 
 .tenant-wrapper {

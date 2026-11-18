@@ -1,36 +1,32 @@
 /* LandlordDashboard.css - External stylesheet for Lodale Landlord Dashboard */
 
 :root {
-  --db-bg: #FAF8F6;
-  --card-bg: #FFFFFF;
-  --active-pill-bg: #2C4633;
-  /* Moss 700 */
-  --active-btn-bg: #262626;
-  /* Ink 900 */
+  /* Aliases pointing to unified Lodale semantic tokens */
+  --db-bg: var(--lodale-bg);
+  --card-bg: var(--lodale-surface);
+  --active-pill-bg: var(--lodale-sidebar-active);
+  --active-btn-bg: var(--lodale-primary);
   --accent-yellow: #D2FF3A;
-  /* Neon green/yellow accent from reference */
-  --border-light: rgba(38, 38, 38, 0.08);
-  --text-primary: #262626;
-  --text-secondary: #4A4A46;
-  --text-muted: #8C8C86;
-  --accent-green-light: #E4EAE1;
+  --border-light: var(--lodale-border);
+  --text-primary: var(--lodale-ink);
+  --text-secondary: var(--lodale-ink-muted);
+  --text-muted: var(--lodale-ink-muted);
+  --accent-green-light: var(--lodale-surface-muted);
   --scrollbar-thumb: rgba(44, 70, 51, 0.2);
-  /* Soft Moss green thumb */
   --scrollbar-thumb-hover: rgba(44, 70, 51, 0.4);
 }
 
 body.dark {
-  --db-bg: #07130D;
-  --card-bg: #192A1F;
-  --active-pill-bg: #14221B;
-  --active-btn-bg: #E5C583;
-  --border-light: #2C4633;
-  --text-primary: #FFFFFF;
-  --text-secondary: #A3BCA7;
-  --text-muted: #A3BCA7;
+  --db-bg: var(--lodale-bg);
+  --card-bg: var(--lodale-surface);
+  --active-pill-bg: var(--lodale-sidebar-active);
+  --active-btn-bg: var(--lodale-primary);
+  --border-light: var(--lodale-border);
+  --text-primary: var(--lodale-ink);
+  --text-secondary: var(--lodale-ink-muted);
+  --text-muted: var(--lodale-ink-muted);
   --accent-green-light: rgba(229, 197, 131, 0.15);
   --scrollbar-thumb: rgba(229, 197, 131, 0.2);
-  /* Soft gold/cream thumb */
   --scrollbar-thumb-hover: rgba(229, 197, 131, 0.4);
 }
 

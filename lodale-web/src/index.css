@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Inria+Serif:wght@400;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap");
 @import "tailwindcss";
 
 @view-transition { navigation: auto; }
@@ -7,9 +6,44 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Inria Serif", "Playfair Display", ui-serif, Georgia, serif;
+  --font-display: "Inria Serif", ui-serif, Georgia, serif;
 
-  /* Lodale warm architectural palette */
+  /* Semantic design tokens (resolved via :root and body.dark) */
+  --color-bg: var(--lodale-bg);
+  --color-surface: var(--lodale-surface);
+  --color-surface-muted: var(--lodale-surface-muted);
+  --color-border: var(--lodale-border);
+  --color-ink: var(--lodale-ink);
+  --color-ink-muted: var(--lodale-ink-muted);
+  --color-primary: var(--lodale-primary);
+  --color-primary-hover: var(--lodale-primary-hover);
+  --color-accent: var(--lodale-accent);
+  --color-sidebar-bg: var(--lodale-sidebar-bg);
+  --color-sidebar-active: var(--lodale-sidebar-active);
+  --color-sidebar-ink: var(--lodale-sidebar-ink);
+
+  /* Semantic status colours & soft chip tints */
+  --color-success: var(--lodale-success);
+  --color-success-soft: var(--lodale-success-soft);
+  --color-warning: var(--lodale-warning);
+  --color-warning-soft: var(--lodale-warning-soft);
+  --color-danger: var(--lodale-danger);
+  --color-danger-soft: var(--lodale-danger-soft);
+  --color-info: var(--lodale-info);
+  --color-info-soft: var(--lodale-info-soft);
+  --color-neutral-soft: var(--lodale-neutral-soft);
+
+  /* Radius scale (12, 16, 24) */
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  /* Shadow scale (3 levels) */
+  --shadow-sm: 0 2px 8px rgba(28, 25, 23, 0.05);
+  --shadow-md: 0 8px 24px rgba(28, 25, 23, 0.08);
+  --shadow-lg: 0 20px 48px rgba(28, 25, 23, 0.12);
+
+  /* Legacy palette tokens kept for existing utility classes */
   --color-cream-100: #E7E5E0;
   --color-cream-50: #FAF8F5;
   --color-moss-700: #2C4633;
@@ -25,11 +59,69 @@
   --color-white: #ffffff;
 }
 
+:root {
+  --lodale-bg: #FAF8F5;
+  --lodale-surface: #FFFFFF;
+  --lodale-surface-muted: #F2F0EC;
+  --lodale-border: rgba(28, 25, 23, 0.1);
+  --lodale-ink: #1C1917;
+  --lodale-ink-muted: #57534E;
+  --lodale-primary: #2C4633;
+  --lodale-primary-hover: #3A5A40;
+  --lodale-accent: #E5C583;
+  --lodale-sidebar-bg: #1C2D22;
+  --lodale-sidebar-active: #2C4633;
+  --lodale-sidebar-ink: #FAF8F5;
+
+  --lodale-success: #15803D;
+  --lodale-success-soft: #DCFCE7;
+  --lodale-warning: #B45309;
+  --lodale-warning-soft: #FEF3C7;
+  --lodale-danger: #B91C1C;
+  --lodale-danger-soft: #FEE2E2;
+  --lodale-info: #1D4ED8;
+  --lodale-info-soft: #DBEAFE;
+  --lodale-neutral-soft: #F2F0EC;
+
+  --lodale-page-bg: var(--lodale-bg);
+}
+
+/* Global Dark Mode overrides */
+body.dark,
+.dark {
+  --lodale-bg: #07130D;
+  --lodale-surface: #122219;
+  --lodale-surface-muted: #192A1F;
+  --lodale-border: rgba(229, 197, 131, 0.16);
+  --lodale-ink: #FAF8F5;
+  --lodale-ink-muted: #A3BCA7;
+  --lodale-primary: #E5C583;
+  --lodale-primary-hover: #D8B672;
+  --lodale-accent: #E5C583;
+  --lodale-sidebar-bg: #0B1912;
+  --lodale-sidebar-active: #192A1F;
+  --lodale-sidebar-ink: #FAF8F5;
+
+  --lodale-success: #4ADE80;
+  --lodale-success-soft: rgba(74, 222, 128, 0.14);
+  --lodale-warning: #FBBF24;
+  --lodale-warning-soft: rgba(251, 191, 36, 0.14);
+  --lodale-danger: #F87171;
+  --lodale-danger-soft: rgba(248, 113, 113, 0.14);
+  --lodale-info: #60A5FA;
+  --lodale-info-soft: rgba(96, 165, 250, 0.14);
+  --lodale-neutral-soft: rgba(255, 255, 255, 0.08);
+
+  --lodale-page-bg: var(--lodale-bg);
+  background: var(--lodale-bg);
+  color: var(--lodale-ink);
+}
+
 html,
 body {
   font-family: var(--font-sans);
-  background: var(--color-cream-50);
-  color: var(--color-ink-900);
+  background: var(--lodale-bg);
+  color: var(--lodale-ink);
   margin: 0;
   padding: 0;
   width: 100%;
@@ -44,15 +136,8 @@ body {
   width: 100%;
 }
 
-:root {
-  --lodale-page-bg: linear-gradient(165deg, #FAF8F5 0%, #FAF8F5 35%, #E8EFE9 100%);
-}
-
-/* Global Dark Mode overrides */
-body.dark {
-  --lodale-page-bg: #07130D;
-  background: #07130d;
-  color: var(--color-white);
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 header {
