@@ -76,7 +76,7 @@ export async function initDb() {
 
     // Initialize Schema
     try {
-      const schemaPath = path.join(__dirname, 'schema.sql');
+      const schemaPath = path.resolve(__dirname, '../../../database/schema.sql');
       const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
       await client.query(schemaSql);
       console.log('[PostgreSQL] Schema synchronized.');
@@ -127,7 +127,7 @@ export async function initDb() {
       ALTER TABLE maintenance_requests ADD COLUMN IF NOT EXISTS tenant_handled BOOLEAN DEFAULT FALSE;
       ALTER TABLE maintenance_requests ADD COLUMN IF NOT EXISTS actual_cost NUMERIC(15, 2);
       ALTER TABLE maintenance_requests ADD COLUMN IF NOT EXISTS estimated_cost NUMERIC(15, 2);
-      ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS application_id UUID REFERENCES applications(id) ON DELETE SET NULL;
+      ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS application_id TEXT REFERENCES property_applications(id) ON DELETE SET NULL;
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS property_id UUID REFERENCES properties(id) ON DELETE SET NULL;
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES users(id) ON DELETE SET NULL;
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS landlord_id UUID REFERENCES users(id) ON DELETE SET NULL;
@@ -144,7 +144,7 @@ export async function initDb() {
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(150);
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS payment_proof_url TEXT;
       ALTER TABLE rent_invoices ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
-      ALTER TABLE rent_payments ADD COLUMN IF NOT EXISTS application_id UUID REFERENCES applications(id) ON DELETE SET NULL;
+      ALTER TABLE rent_payments ADD COLUMN IF NOT EXISTS application_id TEXT REFERENCES property_applications(id) ON DELETE SET NULL;
       ALTER TABLE rent_payments ADD COLUMN IF NOT EXISTS property_id UUID REFERENCES properties(id) ON DELETE SET NULL;
       ALTER TABLE rent_payments ADD COLUMN IF NOT EXISTS tenant_id UUID REFERENCES users(id) ON DELETE SET NULL;
     `);
