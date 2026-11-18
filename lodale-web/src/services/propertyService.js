@@ -72,6 +72,16 @@ export const propertyService = {
   },
 
   /**
+   * Request a property status/change review via PATCH /properties/:id/status
+   */
+  async requestPropertyStatusChange(id, status, reason) {
+    return await apiClient(`/properties/${id}/status`, {
+      method: 'PATCH',
+      body: { status, reason },
+    });
+  },
+
+  /**
    * Request deletion of a property
    */
   async requestPropertyDeletion(id, reason) {

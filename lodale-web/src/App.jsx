@@ -19,7 +19,13 @@ const SignUp = lazy(() => import("./pages/SignUp"));
 const Application = lazy(() => import("./pages/Application"));
 const AccessDenied = lazy(() => import("./pages/AccessDenied"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"));
-const LandlordDashboard = lazy(() => import("./pages/LandlordDashboard/LandlordDashboard"));
+const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
+const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
+const LandlordTenants = lazy(() => import("./pages/LandlordDashboard/Tenants"));
+const LandlordApplications = lazy(() => import("./pages/LandlordDashboard/components/LandlordApplications"));
+const LandlordMaintenance = lazy(() => import("./pages/LandlordDashboard/components/LandlordMaintenance"));
+const LandlordChat = lazy(() => import("./pages/LandlordDashboard/components/Landllordchat"));
+const LandlordSettings = lazy(() => import("./pages/LandlordDashboard/Settings"));
 const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboard"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
@@ -237,34 +243,27 @@ export default function App() {
                   path="/dashboard/landlord"
                   element={
                     <RequireRole roles={["landlord", "admin"]}>
-                      <LandlordDashboard />
+                      <DashboardLayout role="landlord" />
                     </RequireRole>
                   }
-                />
-                <Route
-                  path="/dashboard/landlord/add-property"
-                  element={
-                    <RequireRole roles={["landlord", "admin"]}>
-                      <PropertyForm isStandalone={false} />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/dashboard/landlord/properties/:id"
-                  element={
-                    <RequireRole roles={["landlord", "admin"]}>
-                      <PropertyDetailView />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/dashboard/landlord/properties/:id/edit"
-                  element={
-                    <RequireRole roles={["landlord", "admin"]}>
-                      <PropertyForm isStandalone={false} />
-                    </RequireRole>
-                  }
-                />
+                >
+                  <Route index element={<Navigate to="home" replace />} />
+                  <Route path="home" element={<LandlordHome />} />
+                  <Route path="properties" element={<LandlordProperties />} />
+                  <Route path="tenants" element={<LandlordTenants />} />
+                  <Route path="applications" element={<LandlordApplications />} />
+                  <Route path="maintenance" element={<LandlordMaintenance />} />
+                  <Route path="chat" element={<LandlordChat />} />
+                  <Route path="settings" element={<LandlordSettings />} />
+                  <Route path="finance/overview" element={<ComingSoonPage title="Performance Overview" description="Portfolio collection rates, overdue ageing, and income statements are coming soon." />} />
+                  <Route path="finance/receipts" element={<ComingSoonPage title="Receipts & Invoices" description="Sequential QR receipts and invoice management are coming soon." />} />
+                  <Route path="documents" element={<ComingSoonPage title="Documents" description="Unified leases, inspection reports, and property documents are coming soon." />} />
+                  <Route path="managers" element={<ComingSoonPage title="Managers" description="Invite property managers and configure granular permissions." />} />
+                  <Route path="profile" element={<ComingSoonPage title="Landlord Profile" description="Your public landlord Rental Record and tenant reviews." />} />
+                  <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
+                  <Route path="properties/:id" element={<PropertyDetailView />} />
+                  <Route path="properties/:id/edit" element={<PropertyForm isStandalone={false} />} />
+                </Route>
                 <Route
                   path="/dashboard/manager"
                   element={

@@ -1,0 +1,24 @@
+# Backend TODOs & Missing Endpoints (`docs/backend-todo.md`)
+
+> Discovered during the `lodale-web/` frontend inspection and Phase 5 landlord shell migration.
+
+## 1. Missing Endpoints Required by Spec v3 & Existing UI
+
+1. **Admin Review Moderation (`AdminDashboard.jsx` `reviews` tab):**
+   - Currently initializes `reviews` to `INITIAL_REVIEWS = []` with no backend endpoint.
+   - Needs `GET /api/admin/reviews` (flagged reviews queue) and `POST /api/admin/reviews/:id/moderate` (keep/hide/warn).
+2. **Real NIN Verification & OTP (`useSignUpForm.js`):**
+   - Currently simulated using a hardcoded `MOCK_NIN_NAMES` array (`nin.slice(-2) % 6`).
+   - Needs `POST /api/auth/nin-lookup` (NIMC integration + 3/day rate limit) and phone OTP endpoints.
+3. **Google OAuth (`useSignUpForm.js`):**
+   - Currently simulated (`google.user@example.com`). Needs real OAuth callback/token verification if kept.
+4. **Forgot / Reset Password (`Login.jsx`):**
+   - Currently shows a static inline confirmation message with no API call. Needs `POST /api/auth/forgot-password` and `POST /api/auth/reset-password`.
+5. **Manager Role & Delegation (`D1–D10`, `A9`):**
+   - `backend/` currently has no `manager` role, `manager_access` table, property scoping, permission toggles, or `X-Acting-For` context.
+6. **Spec v3 Coming-Soon Pages:**
+   - **Landlord Finance Performance Overview & Receipts** (`A6`, `A7`): portfolio collection rate, ageing buckets, sequential QR receipts, void invoice.
+   - **Documents** (`A8`, `B4`): unified Leases / Inspection Reports / Other Documents endpoints.
+   - **Admin Verifications, Payments & Revenue, Audit Log, Platform Settings** (`C9–C12`).
+7. **Property Status Change Reason Persistence (`PATCH /api/properties/:id/status`):**
+   - `QuickEditPropertyModal.jsx` sends `{ status, reason }` to `PATCH /api/properties/:id/status`; ensure `reason` is persisted/forwarded to admin review notes.

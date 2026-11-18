@@ -207,7 +207,7 @@ const TOUR_STEPS = [
   }
 ];
 
-export default function LandlordDashboard() {
+export default function LandlordDashboard({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -1134,6 +1134,7 @@ export default function LandlordDashboard() {
     <div className="db-wrapper">
 
       {/* HEADER BAR */}
+      {!embedded && (
       <header className="db-header">
         <div className="db-header-left flex items-center gap-3">
           <button
@@ -1526,6 +1527,7 @@ export default function LandlordDashboard() {
           </div>
         </div>
       </header>
+      )}
 
       {/* Mobile Sidebar Backdrop Overlay */}
       {sidebarOpen && (
@@ -1539,6 +1541,7 @@ export default function LandlordDashboard() {
       <div className="db-container relative">
 
         {/* LEFT SIDEBAR NAVIGATION */}
+        {!embedded && (
         <aside className={`db-sidebar ${isSidebarCollapsed ? "collapsed" : "expanded"} ${sidebarOpen ? "mobile-open" : ""}`}>
           <div className="db-sidebar-nav">
             {sidebarItems.map((item, index) => {
@@ -1605,6 +1608,7 @@ export default function LandlordDashboard() {
             </button>
           </div>
         </aside>
+        )}
 
         {/* MAIN BODY AREA */}
         <main className={`db-main-content ${activeTab === 3 ? "chat-tab-active" : ""}`}>
