@@ -1,0 +1,430 @@
+import { useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Plus,
+  Search,
+  Settings,
+  User,
+  X,
+} from "lucide-react";
+import { Logo } from "../components/Logo";
+import Avatar from "../components/Avatar";
+import ThemeToggle from "../components/ThemeToggle";
+import DashboardTour from "../components/DashboardTour";
+import { Button } from "../components/ui";
+import { NAVIGATION_BY_ROLE, PRIMARY_ACTION_BY_ROLE } from "../config/navigation";
+import { useNotifications } from "../hooks/useNotifications";
+import { useSignOut } from "../hooks/useSignOut";
+import { useProfileSync } from "../hooks/useProfileSync";
+
+function formatToday() {
+  return new Intl.DateTimeFormat("en-NG", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date());
+}
+
+export default function DashboardLayout({ role = "landlord" }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const signOut = useSignOut();
+  const { profile } = useProfileSync();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState({ finance: true, "safety-group": true, "business-group": true });
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [actingFor, setActingFor] = useState("Default Portfolio");
+
+  const navItems = NAVIGATION_BY_ROLE[role] || NAVIGATION_BY_ROLE.landlord;
+  const primaryAction = PRIMARY_ACTION_BY_ROLE[role];
+  const displayName =
+    [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
+    profile?.email ||
+    "Lodale User";
+  const chatPath =
+    role === "admin" ? "/admin/support" : `/dashboard/${role}/chat`;
+  const settingsPath =
+    role === "admin" ? "/admin/profile" : `/dashboard/${role}/settings`;
+  const profilePath =
+    role === "admin" ? "/admin/profile" : `/dashboard/${role}/profile`;
+
+  const toggleGroup = (id) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleNotificationClick = (notif) => {
+    markAsRead(notif.id);
+    setNotifOpen(false);
+    const type = String(notif.type || "").toLowerCase();
+    if (role === "landlord" || role === "manager") {
+      if (type.includes("application")) navigate(`/dashboard/${role}/applications`);
+      else if (type.includes("maintenance")) navigate(`/dashboard/${role}/maintenance`);
+      else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/${role}/chat`);
+      else if (type.includes("lease") || type.includes("tenant")) navigate(`/dashboard/${role}/tenants`);
+      else if (type.includes("property") || type.includes("listing")) navigate(`/dashboard/${role}/properties`);
+    } else if (role === "tenant") {
+      if (type.includes("application")) navigate("/dashboard/tenant/applications");
+      else if (type.includes("message") || type.includes("chat")) navigate("/dashboard/tenant/chat");
+      else if (type.includes("rent") || type.includes("invoice")) navigate("/dashboard/tenant/receipts");
+    }
+  };
+
+  const activeTitle = (() => {
+    for (const item of navItems) {
+      if (item.to && location.pathname.startsWith(item.to)) return item.label;
+      if (item.children) {
+        const match = item.children.find((c) => location.pathname.startsWith(c.to));
+        if (match) return match.label;
+      }
+    }
+    return "Dashboard";
+  })();
+
+  const renderNavContent = (isMobile = false) => (
+    <div className="flex h-full flex-col justify-between p-3 text-[var(--lodale-sidebar-ink)]">
+      <div className="space-y-4">
+        <div className="flex items-center justify-between px-2 py-1">
+          {(!collapsed || isMobile) && <Logo variant="white" />}
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
+              className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+            >
+              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            </button>
+          )}
+        </div>
+
+        <nav aria-label="Sidebar Navigation" className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            if (item.children) {
+              const isOpen = Boolean(openGroups[item.id]);
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(item.id)}
+                    aria-expanded={isOpen}
+                    className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {(!collapsed || isMobile) && <span>{item.label}</span>}
+                    </span>
+                    {(!collapsed || isMobile) && (
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                  {isOpen && (!collapsed || isMobile) && (
+                    <div className="ml-4 space-y-1 border-l border-white/15 pl-2.5">
+                      {item.children.map((child) => {
+                        const ChildIcon = child.icon;
+                        return (
+                          <NavLink
+                            key={child.id}
+                            to={child.to}
+                            onClick={() => isMobile && setMobileOpen(false)}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${
+                                isActive
+                                  ? "bg-[var(--lodale-sidebar-active)] text-white"
+                                  : "text-white/75 hover:bg-white/10 hover:text-white"
+                              }`
+                            }
+                          >
+                            <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>{child.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <NavLink
+                key={item.id}
+                to={item.to}
+                onClick={() => isMobile && setMobileOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${
+                    isActive
+                      ? "bg-[var(--lodale-sidebar-active)] text-white shadow-sm"
+                      : "text-white/80 hover:bg-white/10 hover:text-white"
+                  }`
+                }
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {(!collapsed || isMobile) && <span>{item.label}</span>}
+                </span>
+                {item.id === "chat" && unreadCount > 0 && (!collapsed || isMobile) && (
+                  <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="pt-4 border-t border-white/15 space-y-1">
+        <button
+          type="button"
+          onClick={signOut}
+          className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-sm font-medium text-red-300 hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
+        >
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {(!collapsed || isMobile) && <span>Sign Out</span>}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[var(--lodale-bg)] text-[var(--lodale-ink)]">
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 bg-[var(--lodale-sidebar-bg)] border-r border-[var(--lodale-border)] transition-all duration-200 ${
+          collapsed ? "w-16" : "w-64"
+        }`}
+      >
+        {renderNavContent(false)}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex md:hidden bg-black/50 backdrop-blur-xs"
+          onClick={() => setMobileOpen(false)}
+        >
+          <aside
+            className="w-72 h-full bg-[var(--lodale-sidebar-bg)] shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderNavContent(true)}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 px-4 md:px-6 h-16 bg-[var(--lodale-surface)]/95 backdrop-blur border-b border-[var(--lodale-border)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="font-display text-lg md:text-xl font-bold truncate text-[var(--lodale-ink)]">
+                {activeTitle}
+              </h2>
+            </div>
+            {role === "manager" && (
+              <select
+                aria-label="Managing for landlord"
+                value={actingFor}
+                onChange={(e) => setActingFor(e.target.value)}
+                className="hidden sm:block h-8 rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 text-xs font-medium text-[var(--lodale-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
+              >
+                <option value="Default Portfolio">Managing for: Primary Landlord</option>
+              </select>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="hidden lg:inline-flex items-center rounded-full bg-[var(--lodale-surface-muted)] px-3 py-1 text-xs font-medium text-[var(--lodale-ink-muted)] tabular-nums">
+              {formatToday()}
+            </span>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setTourOpen(true)}
+              className="hidden sm:inline-flex"
+            >
+              <Compass className="h-4 w-4" />
+              <span>Take a Tour</span>
+            </Button>
+
+            {primaryAction && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => navigate(primaryAction.to)}
+              >
+                {role === "tenant" ? <Search className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                <span className="hidden sm:inline">{primaryAction.label}</span>
+              </Button>
+            )}
+
+            {/* Notifications Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((o) => !o);
+                  setAvatarMenuOpen(false);
+                }}
+                aria-label="Notifications"
+                className="relative rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--lodale-danger)] px-1 text-[10px] font-bold text-white tabular-nums">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] shadow-[var(--shadow-lg)] p-3 z-50">
+                  <div className="flex items-center justify-between pb-2 border-b border-[var(--lodale-border)]">
+                    <span className="text-xs font-bold text-[var(--lodale-ink)]">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllAsRead}
+                        className="text-xs font-medium text-[var(--lodale-primary)] hover:underline cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto divide-y divide-[var(--lodale-border)]">
+                    {notifications.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-[var(--lodale-ink-muted)]">
+                        No notifications yet.
+                      </p>
+                    ) : (
+                      notifications.slice(0, 8).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => handleNotificationClick(n)}
+                          className="w-full text-left py-2.5 px-1 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer"
+                        >
+                          <p className="text-xs font-semibold text-[var(--lodale-ink)]">{n.title || "Update"}</p>
+                          <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">{n.message}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Messages shortcut */}
+            <button
+              type="button"
+              onClick={() => navigate(chatPath)}
+              aria-label="Messages"
+              className="rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
+
+            <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
+
+            {/* Avatar Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setAvatarMenuOpen((o) => !o);
+                  setNotifOpen(false);
+                }}
+                aria-label="Account menu"
+                className="flex items-center gap-2 rounded-[12px] p-1 hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+              >
+                <Avatar src={profile?.avatar_url} name={displayName} className="h-8 w-8 rounded-full" />
+              </button>
+
+              {avatarMenuOpen && (
+                <div className="absolute right-0 mt-2 w-52 rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] shadow-[var(--shadow-lg)] p-2 z-50 space-y-1">
+                  <div className="px-2.5 py-1.5 border-b border-[var(--lodale-border)]">
+                    <p className="text-xs font-bold truncate text-[var(--lodale-ink)]">{displayName}</p>
+                    <p className="text-[11px] capitalize text-[var(--lodale-ink-muted)]">{role}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      navigate(profilePath);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    <span>Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      navigate(settingsPath);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                    <span>Settings</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-danger)] hover:bg-[var(--lodale-danger-soft)] cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 md:p-6 lg:p-8">
+          <Outlet />
+        </main>
+      </div>
+
+      <DashboardTour isOpen={tourOpen} onClose={() => setTourOpen(false)} role={role} />
+    </div>
+  );
+}

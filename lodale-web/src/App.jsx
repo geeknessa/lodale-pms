@@ -9,11 +9,9 @@ import {
   useLocation,
 } from "react-router-dom";
 import PageLoader from "./components/PageLoader";
-import { safeGetItem, safeSetItem } from "./utils/safeStorage";
-
-// Reads an auth flag from sessionStorage, then localStorage, including the
-// in-memory fallback used when a storage write failed (e.g. quota exceeded).
-const readAuth = (key) => safeGetItem("session", key) || safeGetItem("local", key);
+import RequireRole from "./components/RequireRole";
+import DashboardLayout from "./layouts/DashboardLayout";
+import ComingSoonPage from "./pages/ComingSoonPage";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
 const Login = lazy(() => import("./pages/Login"));
@@ -107,161 +105,7 @@ function ScrollToTop() {
   return null;
 }
 
-function ProtectedRoute({ children }) {
-  const checkAuth = () => {
-    const auth = readAuth("isAuthenticated") === "true";
-    const token = readAuth("lodale_token");
-    if (!auth && !token) return false;
-    const freshExpiry = (Date.now() + 24 * 60 * 60 * 1000).toString();
-    safeSetItem("session", "sessionExpiresAt", freshExpiry);
-    return true;
-  };
-
-  const [isAuthenticated, setIsAuthenticated] = useState(checkAuth);
-  const location = useLocation();
-
-  useEffect(() => {
-    setIsAuthenticated(checkAuth());
-  }, [location]);
-
-  if (!isAuthenticated) {
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ fromProtected: true }}
-      />
-    );
-  }
-
-  return children;
-}
-
-function AdminProtectedRoute({ children }) {
-  const checkCurrentTabAuth = () => {
-    const auth = readAuth("isAuthenticated") === "true";
-    const role = (readAuth("userRole") || "").toLowerCase();
-    const adminAuth = readAuth("adminAuthenticated") === "true";
-    const token = readAuth("lodale_token");
-
-    if (!auth && !adminAuth && !token) {
-      return { isValid: false, reason: "expired_or_logged_out" };
-    }
-    if (role && role !== "admin" && !adminAuth) {
-      return { isValid: false, reason: "wrong_role" };
-    }
-    const freshExpiry = (Date.now() + 24 * 60 * 60 * 1000).toString();
-    safeSetItem("session", "sessionExpiresAt", freshExpiry);
-    safeSetItem("local", "sessionExpiresAt", freshExpiry);
-    return { isValid: true };
-  };
-
-  const [authState, setAuthState] = useState(checkCurrentTabAuth);
-  const location = useLocation();
-
-  useEffect(() => {
-    setAuthState(checkCurrentTabAuth());
-  }, [location]);
-
-  if (!authState.isValid) {
-    if (authState.reason === "wrong_role") {
-      return <Navigate to="/access-denied" replace />;
-    }
-    return <Navigate to="/admin/login" replace state={{ fromProtected: true }} />;
-  }
-
-  return children;
-}
-
-function LandlordProtectedRoute({ children }) {
-  const checkCurrentTabAuth = () => {
-    const auth = readAuth("isAuthenticated") === "true";
-    const role = (readAuth("userRole") || "").toLowerCase();
-    const adminAuth = readAuth("adminAuthenticated") === "true";
-    const token = readAuth("lodale_token");
-
-    if (!auth && !adminAuth && !token) {
-      return { isValid: false, reason: "expired_or_logged_out" };
-    }
-    if (role && role !== "landlord" && role !== "admin" && !adminAuth) {
-      return { isValid: false, reason: "wrong_role" };
-    }
-    const freshExpiry = (Date.now() + 24 * 60 * 60 * 1000).toString();
-    safeSetItem("session", "sessionExpiresAt", freshExpiry);
-    safeSetItem("local", "sessionExpiresAt", freshExpiry);
-    return { isValid: true };
-  };
-
-  const [authState, setAuthState] = useState(checkCurrentTabAuth);
-  const location = useLocation();
-
-  useEffect(() => {
-    setAuthState(checkCurrentTabAuth());
-  }, [location]);
-
-  if (!authState.isValid) {
-    if (authState.reason === "wrong_role") {
-      return <Navigate to="/access-denied" replace />;
-    }
-
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{
-          fromProtected: true,
-        }}
-      />
-    );
-  }
-
-  return children;
-}
-
-function TenantProtectedRoute({ children }) {
-  const checkCurrentTabAuth = () => {
-    const auth = readAuth("isAuthenticated") === "true";
-    const role = (readAuth("userRole") || "").toLowerCase();
-    const adminAuth = readAuth("adminAuthenticated") === "true";
-    const token = readAuth("lodale_token");
-
-    if (!auth && !adminAuth && !token) {
-      return { isValid: false, reason: "expired_or_logged_out" };
-    }
-    if (role && role !== "tenant" && role !== "admin" && !adminAuth) {
-      return { isValid: false, reason: "wrong_role" };
-    }
-    const freshExpiry = (Date.now() + 24 * 60 * 60 * 1000).toString();
-    safeSetItem("session", "sessionExpiresAt", freshExpiry);
-    safeSetItem("local", "sessionExpiresAt", freshExpiry);
-    return { isValid: true };
-  };
-
-  const [authState, setAuthState] = useState(checkCurrentTabAuth);
-  const location = useLocation();
-
-  useEffect(() => {
-    setAuthState(checkCurrentTabAuth());
-  }, [location]);
-
-  if (!authState.isValid) {
-    if (authState.reason === "wrong_role") {
-      return <Navigate to="/access-denied" replace />;
-    }
-
-    return (
-      <Navigate
-        to="/login"
-        replace
-        state={{
-          fromProtected: true,
-        }}
-      />
-    );
-  }
-
-  return children;
-}
+// Role protection handled by shared <RequireRole roles={[...]} /> component
 
 export default function App() {
   useEffect(() => {
@@ -352,81 +196,92 @@ export default function App() {
                 <Route
                   path="/admin"
                   element={
-                    <AdminProtectedRoute>
+                    <RequireRole roles={["admin"]}>
                       <AdminDashboard />
-                    </AdminProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/admin/dashboard"
                   element={
-                    <AdminProtectedRoute>
+                    <RequireRole roles={["admin"]}>
                       <AdminDashboard />
-                    </AdminProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/dashboard/admin"
                   element={
-                    <AdminProtectedRoute>
+                    <RequireRole roles={["admin"]}>
                       <AdminDashboard />
-                    </AdminProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/apply/:listingId"
                   element={
-                    <TenantProtectedRoute>
+                    <RequireRole roles={["tenant", "admin"]}>
                       <Application />
-                    </TenantProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/add-property"
                   element={
-                    <LandlordProtectedRoute>
+                    <RequireRole roles={["landlord", "admin"]}>
                       <PropertyForm isStandalone={true} />
-                    </LandlordProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/dashboard/landlord"
                   element={
-                    <LandlordProtectedRoute>
+                    <RequireRole roles={["landlord", "admin"]}>
                       <LandlordDashboard />
-                    </LandlordProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/dashboard/landlord/add-property"
                   element={
-                    <LandlordProtectedRoute>
+                    <RequireRole roles={["landlord", "admin"]}>
                       <PropertyForm isStandalone={false} />
-                    </LandlordProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/dashboard/landlord/properties/:id"
                   element={
-                    <LandlordProtectedRoute>
+                    <RequireRole roles={["landlord", "admin"]}>
                       <PropertyDetailView />
-                    </LandlordProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
                   path="/dashboard/landlord/properties/:id/edit"
                   element={
-                    <LandlordProtectedRoute>
+                    <RequireRole roles={["landlord", "admin"]}>
                       <PropertyForm isStandalone={false} />
-                    </LandlordProtectedRoute>
+                    </RequireRole>
                   }
                 />
                 <Route
+                  path="/dashboard/manager"
+                  element={
+                    <RequireRole roles={["manager", "admin"]}>
+                      <DashboardLayout role="manager" />
+                    </RequireRole>
+                  }
+                >
+                  <Route index element={<Navigate to="home" replace />} />
+                  <Route path="*" element={<ComingSoonPage title="Manager Workspace" backTo="/dashboard/manager/home" />} />
+                </Route>
+                <Route
                   path="/dashboard/tenant"
                   element={
-                    <TenantProtectedRoute>
+                    <RequireRole roles={["tenant", "admin"]}>
                       <TenantDashboard />
-                    </TenantProtectedRoute>
+                    </RequireRole>
                   }
                 />
               </Routes>

@@ -1,0 +1,27 @@
+import { useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { safeRemoveItem } from "../utils/safeStorage";
+
+const AUTH_KEYS = [
+  "lodale_token",
+  "lodale_user",
+  "isAuthenticated",
+  "adminAuthenticated",
+  "userRole",
+  "db_user_id",
+  "username",
+  "sessionExpiresAt",
+  "currentUserProfile",
+];
+
+export function useSignOut() {
+  const navigate = useNavigate();
+
+  return useCallback(() => {
+    AUTH_KEYS.forEach((key) => {
+      safeRemoveItem("session", key);
+      safeRemoveItem("local", key);
+    });
+    navigate("/login", { replace: true });
+  }, [navigate]);
+}
