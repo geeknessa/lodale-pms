@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { pool } from '../db/db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
   console.error('[FATAL] JWT_SECRET environment variable is required.');
   process.exit(1);
@@ -26,7 +26,7 @@ export const requireAuth = async (req, res, next) => {
 
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, JWT_SECRET);
-    
+
     // Attach user to request object
     req.user = decoded;
 

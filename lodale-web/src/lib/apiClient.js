@@ -1,6 +1,6 @@
 import { safeGetItem } from '../utils/safeStorage';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5050/api';
 
 /**
  * Custom REST API Client for communicating with the local Express Backend
@@ -34,22 +34,22 @@ export async function apiClient(endpoint, options = {}) {
     let errorMessage = errorData.error || errorData.message;
 
     // Convert technical or missing errors into user-friendly messages
-    const isTechnical = !errorMessage || 
-      errorMessage.toLowerCase().includes('http error') || 
-      errorMessage.toLowerCase().includes('server error') || 
+    const isTechnical = !errorMessage ||
+      errorMessage.toLowerCase().includes('http error') ||
+      errorMessage.toLowerCase().includes('server error') ||
       errorMessage.toLowerCase().includes('database') ||
       errorMessage.toLowerCase().includes('failed to fetch');
 
     if (response.status >= 500 || isTechnical) {
-        if (response.status === 404) {
-            errorMessage = "The requested information could not be found. Please check and try again.";
-        } else if (response.status === 401 || response.status === 403) {
-            errorMessage = "You don't have permission to perform this action. Please log in and try again.";
-        } else if (response.status >= 500) {
-            errorMessage = "We're experiencing a temporary issue on our end. Please try again in a few moments.";
-        } else {
-            errorMessage = "Something went wrong. Please try again.";
-        }
+      if (response.status === 404) {
+        errorMessage = "The requested information could not be found. Please check and try again.";
+      } else if (response.status === 401 || response.status === 403) {
+        errorMessage = "You don't have permission to perform this action. Please log in and try again.";
+      } else if (response.status >= 500) {
+        errorMessage = "We're experiencing a temporary issue on our end. Please try again in a few moments.";
+      } else {
+        errorMessage = "Something went wrong. Please try again.";
+      }
     }
 
     throw new Error(errorMessage);

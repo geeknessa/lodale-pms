@@ -4,7 +4,7 @@ import { UserModel } from '../models/userModel.js';
 import { ProfileModel } from '../models/profileModel.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
   console.error('[FATAL] JWT_SECRET environment variable is required.');
   process.exit(1);
