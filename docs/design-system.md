@@ -51,3 +51,22 @@ Kept temporarily so Tenant and Admin dashboards inherit the unified tokens until
 - **In `LandlordDashboard.css`:** `--db-bg`, `--card-bg`, `--active-pill-bg`, `--active-btn-bg`, `--border-light`, `--text-primary`, `--text-secondary`, `--text-muted`, `--accent-green-light`.
 - **In `TenantDashboard.css`:** `--tenant-canvas`, `--tenant-card-bg`, `--tenant-charcoal`, `--tenant-light-grey`, `--tenant-text-main`, `--tenant-text-sec`, `--tenant-border`, `--active-pill-bg`.
 - **In `index.css`:** `--lodale-page-bg`, `--color-cream-50`, `--color-cream-100`, `--color-moss-*`, `--color-forest-*`, `--color-ink-*`.
+
+
+---
+
+## 4. UI Primitives (`src/components/ui/`)
+
+Import from `../components/ui`:
+- `Button`: `variant="primary|secondary|ghost|danger|outline"`, `size="sm|md|lg"`, `loading`.
+- `Card`, `CardHeader`, `CardTitle`, `CardContent`: surface container with `24px` radius.
+- `StatCard`: `icon`, `label`, `value`, `change`, `changeDirection="up|down"`, `action`, `state="neutral|success|warning|danger|info"`.
+- `Badge`, `StatusChip`: `status="paid|due|overdue|pending|verified|info|neutral"`.
+- `Modal` / `Drawer`: `isOpen`, `onClose`, `title`, `description`, `footer` (focus trap + Esc to close).
+- `ConfirmDialog`: `isOpen`, `onClose`, `onConfirm`, `requireText="DELETE"` for destructive confirmation.
+- `Table`: `columns`, `data`, `pageSize`, `onRowClick`, `rowActions` (collapses to stacked cards on `< md`).
+- `Tabs`, `Switch`, `Select`, `Checkbox`, `Input`, `FilterBar`, `PageHeader`.
+- `EmptyState`, `Skeleton`, `SkeletonCard`, `SkeletonTable`, `ProgressBar`, `ProgressRing`, `Stepper`, `Timeline`.
+- `AreaChart`, `BarChart`, `DonutChart`: `recharts` wrappers using semantic tokens.
+- `formatNaira(amount)`, `formatDate(value)`, `errorMessage(err, fallback)`.
+- **Preview:** Visit `/dev/ui` in development (`import.meta.env.DEV`).

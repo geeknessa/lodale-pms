@@ -27,6 +27,7 @@ const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboa
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
 const PropertyDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.PropertyDetailView })));
+const DevUiGallery = import.meta.env.DEV ? lazy(() => import("./pages/DevUiGallery")) : null;
 import { AlertTriangle } from "lucide-react";
 
 
@@ -343,6 +344,9 @@ export default function App() {
                 <Route path="/verify" element={<Navigate to="/signup" replace />} />
                 <Route path="/admin/login" element={<Login />} />
                 <Route path="/access-denied" element={<AccessDenied />} />
+                {import.meta.env.DEV && DevUiGallery && (
+                  <Route path="/dev/ui" element={<DevUiGallery />} />
+                )}
 
                 {/* Protected Routes */}
                 <Route
