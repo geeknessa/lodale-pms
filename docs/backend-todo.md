@@ -114,3 +114,7 @@
 29. **Invite Token Lookup & Response (`InvitePage.jsx` — `src/services/mock/inviteMock.js`):**
    - `GET /api/invites/:token` -> `{ valid, role, landlordName, properties }`
    - `POST /api/invites/:token/respond` (`{ decision: "accepted" | "declined" }`)
+
+30. **Password Recovery (`ForgotPassword.jsx`, `ResetPassword.jsx` — `src/services/mock/authRecoveryMock.js`):**
+   - `POST /api/auth/forgot-password` (`{ email }`)
+   - `POST /api/auth/reset-password` (`{ token, newPassword }`)

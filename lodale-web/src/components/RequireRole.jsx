@@ -3,12 +3,23 @@ import { safeGetItem } from "../utils/safeStorage";
 
 const readAuth = (key) => safeGetItem("session", key) || safeGetItem("local", key);
 
+function resolvePrimaryRole() {
+  try {
+    const rawUser = readAuth("lodale_user");
+    const parsed = rawUser ? JSON.parse(rawUser) : null;
+    if (parsed?.primary_role) return String(parsed.primary_role).toLowerCase();
+  } catch {
+    // ignore
+  }
+  return String(readAuth("primary_role") || readAuth("userRole") || "").toLowerCase();
+}
+
 export default function RequireRole({ roles = [], children }) {
   const location = useLocation();
   const isAuth = readAuth("isAuthenticated") === "true";
   const adminAuth = readAuth("adminAuthenticated") === "true";
   const token = readAuth("lodale_token");
-  const role = (readAuth("userRole") || "").toLowerCase();
+  const role = resolvePrimaryRole();
 
   if (!isAuth && !adminAuth && !token) {
     const loginPath = roles.includes("admin") && roles.length === 1 ? "/admin/login" : "/login";

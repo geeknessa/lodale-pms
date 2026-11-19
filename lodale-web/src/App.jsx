@@ -15,6 +15,8 @@ import ComingSoonPage from "./pages/ComingSoonPage";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
 const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Application = lazy(() => import("./pages/Application"));
 const AccessDenied = lazy(() => import("./pages/AccessDenied"));
@@ -206,6 +208,8 @@ export default function App() {
                 <Route path="/how-it-works" element={<Navigate to="/explore#how-it-works" replace />} />
                 <Route path="/about" element={<Navigate to="/explore" replace />} />
                 <Route path="/login" element={<Login />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/verify" element={<Navigate to="/signup" replace />} />
                 <Route path="/verify/:code" element={<VerifyReceiptPage />} />
