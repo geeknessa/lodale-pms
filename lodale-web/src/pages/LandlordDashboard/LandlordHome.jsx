@@ -10,6 +10,7 @@ import {
   Clock,
   FileWarning,
   Home,
+  Info,
   MessageSquare,
   Plus,
   ShieldAlert,
@@ -66,6 +67,17 @@ function getGreeting() {
 function plural(n, word) {
   const num = Number(n) || 0;
   return `${num} ${num === 1 ? word : `${word}s`}`;
+}
+
+function propertyMetaSummary(prop) {
+  const unitsCount = Array.isArray(prop?.units) ? prop.units.length : Number(prop?.unit_count || 0);
+  if (unitsCount > 0) return plural(unitsCount, "unit");
+  const beds = Number(prop?.bedrooms || 0);
+  const baths = Number(prop?.bathrooms || 0);
+  const parts = [];
+  if (beds > 0) parts.push(plural(beds, "Bed"));
+  if (baths > 0) parts.push(plural(baths, "Bath"));
+  return parts.join(" · ");
 }
 
 function relativeTime(iso) {
@@ -165,6 +177,10 @@ export default function LandlordHome() {
 
   const firstName = toTitleCase(profile?.first_name || "Landlord");
   const isManualReview = String(profile?.id_verification_status || "").toLowerCase() === "pending";
+  const inReviewProps = useMemo(
+    () => properties.filter((p) => ["pending", "pending_review", "in_review"].includes(String(p.status).toLowerCase())),
+    [properties]
+  );
 
   const metrics = useMemo(() => {
     const liveCount = properties.filter((p) => ["approved", "active", "live"].includes(String(p.status).toLowerCase())).length;
@@ -359,6 +375,10 @@ export default function LandlordHome() {
               <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
               <span className="tabular-nums">{ratingSummary.avg.toFixed(1)} ({ratingSummary.count})</span>
             </Badge>
+          ) : isManualReview ? (
+            <Badge variant="pending" className="px-3 py-1 text-xs">
+              ID Verification Pending
+            </Badge>
           ) : (
             <Badge variant="verified" className="px-3 py-1 text-xs">
               New · ID Verified
@@ -367,13 +387,24 @@ export default function LandlordHome() {
         </div>
       </div>
 
-      {/* Verification notice ONLY if ID is in manual review */}
-      {isManualReview && (
+      {/* Verification notice ONLY if ID is really pending; otherwise neutral info line for listings in review */}
+      {isManualReview ? (
         <Card className="border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)]" padding="p-4">
           <div className="flex items-center gap-3">
             <ShieldAlert className="h-5 w-5 text-[var(--lodale-warning)] shrink-0" />
             <p className="text-sm font-medium text-[var(--lodale-ink)]">
               Your identity verification is currently under manual review. Listings will go live once approved.
+            </p>
+          </div>
+        </Card>
+      ) : inReviewProps.length > 0 && (
+        <Card className="border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)]" padding="p-3.5">
+          <div className="flex items-center gap-2.5">
+            <Info className="h-4 w-4 text-[var(--lodale-info)] shrink-0" aria-hidden="true" />
+            <p className="text-sm text-[var(--lodale-ink)]">
+              {inReviewProps.length === 1
+                ? `${inReviewProps[0].title || "Your listing"} is in review. It goes live once approved.`
+                : `${inReviewProps.map((p) => p.title).filter(Boolean).join(", ") || `${inReviewProps.length} listings`} are in review. They go live once approved.`}
             </p>
           </div>
         </Card>
@@ -454,7 +485,7 @@ export default function LandlordHome() {
       )}
 
       {/* Row 3: Rental Income Overview (8 cols) + Needs Attention (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-8">
           <CardHeader className="flex-col sm:flex-row sm:items-center">
             <div>
@@ -529,11 +560,10 @@ export default function LandlordHome() {
           </CardHeader>
           <CardContent>
             {attentionItems.length === 0 ? (
-              <EmptyState
-                icon={CheckCircle2}
-                title="All clear"
-                text="No overdue rent, pending applications, or urgent items right now."
-              />
+              <div className="flex items-center gap-2.5 py-2 text-sm text-[var(--lodale-ink-muted)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--lodale-success)]" aria-hidden="true" />
+                <span>All clear — nothing needs attention right now.</span>
+              </div>
             ) : (
               <div className="divide-y divide-[var(--lodale-border)]">
                 {attentionItems.map((item) => {
@@ -578,7 +608,7 @@ export default function LandlordHome() {
       </div>
 
       {/* Row 4: My Properties (8 cols) + Recent Activity (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-8">
           <CardHeader>
             <CardTitle>My Properties</CardTitle>
@@ -625,7 +655,7 @@ export default function LandlordHome() {
                       </p>
                       <div className="flex items-center justify-between text-xs pt-1 border-t border-[var(--lodale-border)]">
                         <span className="text-[var(--lodale-ink-muted)]">
-                          {plural(prop.bedrooms, "Bed")} · {plural(prop.bathrooms, "Bath")}
+                          {propertyMetaSummary(prop)}
                         </span>
                         <span className="font-bold text-[var(--lodale-ink)] tabular-nums">
                           {rentNum > 0 ? formatNaira(rentNum) : "Rent not set"}
@@ -655,9 +685,10 @@ export default function LandlordHome() {
           </CardHeader>
           <CardContent>
             {recentActivity.length === 0 ? (
-              <p className="py-10 text-center text-sm text-[var(--lodale-ink-muted)]">
-                Activity will appear here.
-              </p>
+              <div className="flex items-center gap-2.5 py-2 text-sm text-[var(--lodale-ink-muted)]">
+                <Clock className="h-4 w-4 shrink-0 text-[var(--lodale-ink-muted)]" aria-hidden="true" />
+                <span>Recent activity will appear here.</span>
+              </div>
             ) : (
               <ul className="divide-y divide-[var(--lodale-border)]">
                 {recentActivity.map((ev) => {
