@@ -79,3 +79,7 @@
 19. **Tenant Autopay & Move-Out Request (`TenantHome.jsx` — `src/services/mock/tenantHomeMock.js`):**
    - `POST /api/rent/autopay` (`{ enabled: boolean }`)
    - `POST /api/leases/:id/move-out` (`{ moveOutDate, reason }`)
+
+20. **Tenant Saved Searches & Notes (`TenantSearch.jsx` — `src/services/mock/savedSearchesMock.js`):**
+   - `GET /api/searches`, `POST /api/searches`, `PATCH /api/searches/:id`, `DELETE /api/searches/:id` (limit 10, 60-day auto-pause, channels + frequency)
+   - `PATCH /api/properties/:id/save-meta` (`{ note, priceAlert }`)
