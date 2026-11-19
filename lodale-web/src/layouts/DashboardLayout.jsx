@@ -30,6 +30,7 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
 import { resetDemoData } from "../lib/demoStore";
+import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
 
 const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
@@ -165,7 +166,7 @@ export default function DashboardLayout({ role = "landlord" }) {
             )}
           </div>
 
-          <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto no-scrollbar pr-1 space-y-1">
+          <nav data-tour="sidebar-nav" aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto no-scrollbar pr-1 space-y-1">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               if (item.children) {
@@ -310,6 +311,7 @@ export default function DashboardLayout({ role = "landlord" }) {
             {role === "manager" && selectedLandlord && (
               landlords.length > 1 ? (
                 <select
+                  data-tour="landlord-switcher"
                   aria-label="Managing for landlord"
                   value={selectedLandlordId}
                   onChange={(e) => setSelectedLandlordId(e.target.value)}
@@ -348,6 +350,7 @@ export default function DashboardLayout({ role = "landlord" }) {
 
             {contextualPrimaryAction && (
               <Button
+                data-tour="primary-action"
                 variant="primary"
                 size="sm"
                 onClick={() => navigate(contextualPrimaryAction.to)}
@@ -359,7 +362,7 @@ export default function DashboardLayout({ role = "landlord" }) {
             )}
 
             {/* Notifications Bell */}
-            <div className="relative">
+            <div className="relative" data-tour="notifications">
               <button
                 type="button"
                 onClick={() => {
@@ -486,12 +489,13 @@ export default function DashboardLayout({ role = "landlord" }) {
                       type="button"
                       onClick={() => {
                         setAvatarMenuOpen(false);
+                        clearTourSeen(role);
                         setTourOpen(true);
                       }}
-                      className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
                     >
                       <Compass className="h-3.5 w-3.5" />
-                      <span>Take a Tour</span>
+                      <span>Restart tours</span>
                     </button>
                   )}
                   <div className="flex md:hidden items-center justify-between rounded-[10px] px-2.5 py-1 text-xs font-medium text-[var(--lodale-ink)]">
