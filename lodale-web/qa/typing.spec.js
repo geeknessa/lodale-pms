@@ -10,6 +10,7 @@ async function loginAs(page, label, urlRegex) {
 async function assertSmoothTyping(page, locator, text = "Chinedu Okeke") {
   await locator.waitFor({ state: "visible", timeout: 10000 });
   await locator.click();
+  await locator.fill("");
   await locator.pressSequentially(text, { delay: 40 });
   await expect(locator).toBeFocused();
   await expect(locator).toHaveValue(text);
@@ -26,16 +27,13 @@ test.describe("Focus Retention & Typing Stability", () => {
     await page.getByRole("button", { name: /Close modal/i }).click();
 
     await page.goto("/dashboard/landlord/finance/receipts", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: /Generate Invoice/i }).click();
-    const noteInput = page.getByPlaceholder(/optional/i).or(page.locator("[role='dialog'] input").first());
-    await assertSmoothTyping(page, noteInput.first());
+    await page.getByRole("main").getByRole("button", { name: /Generate Invoice/i }).click();
+    const noteInput = page.locator("[role='dialog'] input:not([type='date']):not([type='number'])").first();
+    await assertSmoothTyping(page, noteInput);
   });
 
   test("Admin Audit Log filter and Review Document drawer retain focus while typing", async ({ page }) => {
-    await page.goto("/lodale-admin-portal", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: /Demo accounts/i }).click();
-    await page.getByRole("button", { name: /Admin/i }).click();
-    await page.waitForURL(/\/admin\/overview/, { timeout: 20000 });
+    await loginAs(page, /Admin/i, /\/admin\/overview/);
 
     await page.goto("/admin/audit-log", { waitUntil: "domcontentloaded" });
     await assertSmoothTyping(page, page.locator("#aud-act"));
