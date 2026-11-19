@@ -1,184 +1,333 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Search, Send, MessageSquare } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, MessageSquare, Send, UserCheck } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  errorMessage,
+  FilterBar,
+  Input,
+  PageHeader,
+  PreviewTag,
+  Select,
+  SkeletonCard,
+  StatusChip,
+  Tabs,
+} from "../../components/ui";
 import { supportService } from "../../services/supportService";
+import { recordAuditLog } from "../../services/mock/adminStore";
 import { triggerToast } from "../../context/ToastContext";
 
+const SAVED_REPLIES = [
+  "Thanks for reaching out. We are reviewing your ticket and will update you shortly.",
+  "Your verification has been escalated to our compliance desk.",
+  "Please upload a clear copy of your receipt or reference number so we can check.",
+];
+
 export default function AdminSupportChat() {
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
   const [threads, setThreads] = useState([]);
-  const [activeUserId, setActiveUserId] = useState(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [newMessage, setNewMessage] = useState("");
-  const messagesEndRef = useRef(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [paneTab, setPaneTab] = useState("messages"); // "messages" | "internal"
 
-  const fetchThreads = async () => {
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
+
+  const [reply, setReply] = useState("");
+  const [internalNotes, setInternalNotes] = useState({});
+  const [noteDraft, setNoteDraft] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const loadThreads = useCallback(async () => {
+    setLoading(true);
+    setErr("");
     try {
-      const data = await supportService.getAdminThreads();
-      setThreads(data || []);
-    } catch (err) {
-      console.error("Failed to load threads", err);
+      const res = await supportService.getAdminThreads();
+      const list = Array.isArray(res) ? res : res?.threads || [];
+      setThreads(
+        list.map((t) => ({
+          id: String(t.userId || t.user_id || t.id),
+          name: t.userName || t.user_name || t.email || "User",
+          role: String(t.userRole || t.role || "tenant").toLowerCase(),
+          status: String(t.status || "open").toLowerCase(),
+          priority: String(t.priority || "normal").toLowerCase(),
+          assignee: t.assignee || "Unassigned",
+          messages: Array.isArray(t.messages) ? t.messages : [],
+        }))
+      );
+    } catch (e) {
+      setErr(errorMessage(e, "Unable to load support threads."));
+    } finally {
+      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchThreads();
-    const interval = setInterval(fetchThreads, 15000); // Poll every 15s
-    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeUserId, threads]);
+    loadThreads();
+  }, [loadThreads]);
 
-  const activeThread = threads.find(t => t.user_id === activeUserId);
+  const filtered = useMemo(() => {
+    return threads.filter((t) => {
+      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (roleFilter !== "all" && t.role !== roleFilter) return false;
+      if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
+      return true;
+    });
+  }, [threads, statusFilter, roleFilter, priorityFilter]);
 
-  const filteredThreads = threads.filter(t => 
-    (t.user_name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (t.last_message || "").toLowerCase().includes(searchQuery.toLowerCase())
+  const activeThread = useMemo(
+    () => threads.find((t) => t.id === selectedId) || null,
+    [threads, selectedId]
   );
 
-  const handleSendMessage = async (e) => {
+  const handleSend = async (e) => {
     e.preventDefault();
-    if (!newMessage.trim() || !activeUserId) return;
-
+    if (!activeThread || !reply.trim()) return;
+    setSending(true);
     try {
-      const sent = await supportService.adminReply(activeUserId, newMessage);
-      // Optimistically update
-      setThreads(prev => prev.map(t => {
-        if (t.user_id === activeUserId) {
-          return {
-            ...t,
-            last_message: sent.message,
-            last_message_time: sent.created_at,
-            messages: [...(t.messages || []), sent]
-          };
-        }
-        return t;
-      }));
-      setNewMessage("");
-    } catch (err) {
-      triggerToast("Failed to send reply", "error");
+      await supportService.adminReply(activeThread.id, reply.trim());
+      setThreads((prev) =>
+        prev.map((t) =>
+          t.id === activeThread.id
+            ? { ...t, messages: [...t.messages, { id: `loc-${Date.now()}`, sender_role: "admin", message: reply.trim(), created_at: new Date().toISOString() }] }
+            : t
+        )
+      );
+      setReply("");
+    } catch (eSend) {
+      triggerToast(errorMessage(eSend, "Failed to send support reply."), "error");
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <div className="flex h-full bg-white dark:bg-[#09090b] rounded-xl overflow-hidden border border-neutral-200 dark:border-white/10 shadow-sm" style={{ minHeight: "600px" }}>
-      {/* LEFT SIDEBAR: Threads List */}
-      <div className="w-1/3 border-r border-neutral-200 dark:border-white/10 flex flex-col bg-neutral-50 dark:bg-black/20">
-        <div className="p-4 border-b border-neutral-200 dark:border-white/10">
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-3">Support Tickets</h3>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-cream-100/60" />
-            <input 
-              type="text" 
-              placeholder="Search users or messages..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-white dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#3A5A40] dark:text-white"
-            />
-          </div>
+    <div className="space-y-4">
+      <PageHeader title="Support Messages" description="Respond to user tickets, assign owners, and log private internal notes." />
+
+      <FilterBar>
+        <div className="w-full sm:w-40">
+          <Select
+            id="sup-status"
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: "all", label: "All Statuses" },
+              { value: "open", label: "Open" },
+              { value: "pending", label: "Pending" },
+              { value: "resolved", label: "Resolved" },
+            ]}
+          />
         </div>
-        
-        <div className="flex-1 overflow-y-auto">
-          {filteredThreads.length > 0 ? (
-            filteredThreads.map(thread => (
-              <div 
-                key={thread.user_id}
-                onClick={() => setActiveUserId(thread.user_id)}
-                className={`p-4 border-b border-neutral-200 dark:border-white/10 cursor-pointer transition-colors ${activeUserId === thread.user_id ? "bg-[#3A5A40]/10 dark:bg-[#3A5A40]/30" : "hover:bg-neutral-100 dark:hover:bg-white/5"}`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-full bg-[#3A5A40] text-white flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden">
-                    {thread.avatar_url ? (
-                      <img src={thread.avatar_url} alt={thread.user_name} className="h-full w-full object-cover" />
-                    ) : (
-                      thread.user_name ? thread.user_name.charAt(0).toUpperCase() : "U"
-                    )}
+        <div className="w-full sm:w-40">
+          <Select
+            id="sup-role"
+            label="Sender Role"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            options={[
+              { value: "all", label: "All Roles" },
+              { value: "tenant", label: "Tenant" },
+              { value: "landlord", label: "Landlord" },
+              { value: "manager", label: "Manager" },
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-40">
+          <Select
+            id="sup-prio"
+            label="Priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            options={[
+              { value: "all", label: "All Priorities" },
+              { value: "high", label: "High" },
+              { value: "normal", label: "Normal" },
+            ]}
+          />
+        </div>
+      </FilterBar>
+
+      {err && (
+        <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[var(--lodale-danger)]">{err}</p>
+            <Button size="sm" variant="secondary" onClick={loadThreads}>Retry</Button>
+          </div>
+        </Card>
+      )}
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-4"><SkeletonCard /></div>
+          <div className="md:col-span-8"><SkeletonCard /></div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 min-h-[520px]">
+          <Card padding="p-0" className={`md:col-span-4 overflow-y-auto divide-y divide-[var(--lodale-border)] ${activeThread ? "hidden md:block" : "block"}`}>
+            {filtered.length === 0 ? (
+              <div className="p-6">
+                <EmptyState icon={MessageSquare} title="No tickets" text="Support conversations appear here." />
+              </div>
+            ) : (
+              filtered.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSelectedId(t.id)}
+                  className={`w-full text-left p-4 flex items-center justify-between gap-2 cursor-pointer ${
+                    t.id === selectedId ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold truncate">{t.name}</p>
+                    <p className="text-xs text-[var(--lodale-ink-muted)] capitalize">{t.role} · {t.assignee}</p>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between items-baseline mb-0.5">
-                      <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{thread.user_name}</span>
-                      <span className="text-[10px] text-slate-500 whitespace-nowrap ml-2">
-                        {new Date(thread.last_message_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
+                  <StatusChip status={t.status === "resolved" ? "verified" : "pending"} label={t.status} />
+                </button>
+              ))
+            )}
+          </Card>
+
+          <Card padding="p-0" className={`md:col-span-8 flex flex-col overflow-hidden ${activeThread ? "flex" : "hidden md:flex"}`}>
+            {!activeThread ? (
+              <div className="flex-1 flex items-center justify-center p-6">
+                <EmptyState icon={MessageSquare} title="Select a ticket" text="Choose a support thread from the left." />
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lodale-border)] px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="ghost" className="md:hidden" onClick={() => setSelectedId(null)}>
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div>
+                      <p className="text-sm font-bold">{activeThread.name}</p>
+                      <Link to="/admin/users" className="text-xs text-[var(--lodale-primary)] hover:underline">
+                        View user profile
+                      </Link>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 truncate">{thread.last_message}</p>
-                    <span className="text-[10px] font-semibold text-[#3A5A40] dark:text-[#E5C583] uppercase tracking-wider mt-1 inline-block bg-[#3A5A40]/10 dark:bg-[#E5C583]/20 px-1.5 py-0.5 rounded">
-                      {thread.user_role}
-                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setThreads((p) => p.map((t) => (t.id === activeThread.id ? { ...t, assignee: "Me" } : t)));
+                        recordAuditLog({ action: "Assign support ticket", target: activeThread.name });
+                        triggerToast("Assigned to you.", "info");
+                      }}
+                    >
+                      <UserCheck className="h-3.5 w-3.5" /> Assign
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setThreads((p) => p.map((t) => (t.id === activeThread.id ? { ...t, status: "resolved" } : t)));
+                        recordAuditLog({ action: "Resolve support ticket", target: activeThread.name });
+                        triggerToast("Ticket marked resolved.", "success");
+                      }}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Resolve
+                    </Button>
                   </div>
                 </div>
-              </div>
-            ))
-          ) : (
-            <div className="p-8 text-center text-slate-500">
-              <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">No support tickets found.</p>
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* RIGHT PANEL: Chat Thread */}
-      <div className="flex-1 flex flex-col bg-white dark:bg-[#09090b]">
-        {activeThread ? (
-          <>
-            {/* Header */}
-            <div className="p-4 border-b border-neutral-200 dark:border-white/10 flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-[#3A5A40] text-white flex items-center justify-center font-bold text-lg overflow-hidden">
-                {activeThread.avatar_url ? (
-                  <img src={activeThread.avatar_url} alt={activeThread.user_name} className="h-full w-full object-cover" />
-                ) : (
-                  activeThread.user_name ? activeThread.user_name.charAt(0).toUpperCase() : "U"
-                )}
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 dark:text-white">{activeThread.user_name}</h3>
-                <p className="text-xs text-slate-500">{activeThread.user_email} • {activeThread.user_role}</p>
-              </div>
-            </div>
+                <div className="px-4 pt-2 border-b border-[var(--lodale-border)]">
+                  <Tabs
+                    value={paneTab}
+                    onChange={setPaneTab}
+                    tabs={[
+                      { id: "messages", label: "Conversation" },
+                      { id: "internal", label: "Internal Notes (Admin only)" },
+                    ]}
+                  />
+                </div>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {activeThread.messages && activeThread.messages.map((msg, idx) => {
-                const isAdmin = msg.sender_role === 'admin';
-                return (
-                  <div key={msg.id || idx} className={`flex flex-col ${isAdmin ? "items-end" : "items-start"}`}>
-                    <div className={`max-w-[75%] p-3 rounded-2xl ${isAdmin ? "bg-[#3A5A40] text-white rounded-tr-sm" : "bg-neutral-100 dark:bg-white/10 text-slate-900 dark:text-white rounded-tl-sm"}`}>
-                      <p className="text-sm whitespace-pre-wrap">{msg.message}</p>
+                {paneTab === "messages" ? (
+                  <>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[var(--lodale-bg)]">
+                      {activeThread.messages.map((m, idx) => {
+                        const isAdmin = m.sender_role === "admin";
+                        return (
+                          <div key={m.id || idx} className={`flex ${isAdmin ? "justify-end" : "justify-start"}`}>
+                            <div
+                              className={`max-w-[78%] rounded-[14px] px-3.5 py-2 text-sm ${
+                                isAdmin
+                                  ? "bg-[var(--lodale-primary)] text-white"
+                                  : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)]"
+                              }`}
+                            >
+                              {m.message}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <span className="text-[10px] text-slate-500 mt-1">
-                      {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                );
-              })}
-              <div ref={messagesEndRef} />
-            </div>
 
-            {/* Input Form */}
-            <div className="p-4 border-t border-neutral-200 dark:border-white/10">
-              <form onSubmit={handleSendMessage} className="flex gap-2">
-                <input 
-                  type="text" 
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder="Type a reply to the user..."
-                  className="flex-1 p-3 bg-neutral-100 dark:bg-white/5 border-none rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#3A5A40] dark:text-white"
-                />
-                <button type="submit" className="bg-[#3A5A40] hover:bg-[#2C4633] dark:bg-[#E5C583] dark:hover:bg-[#d8b46e] text-white dark:text-[#09090b] p-3 rounded-xl transition-colors shrink-0 cursor-pointer">
-                  <Send className="h-5 w-5" />
-                </button>
-              </form>
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-500 p-8 text-center">
-            <MessageSquare className="h-16 w-16 mb-4 opacity-20" />
-            <h3 className="text-lg font-bold mb-2">Support Center</h3>
-            <p className="text-sm max-w-md">Select a user thread from the sidebar to view their complaints and reply to them.</p>
-          </div>
-        )}
-      </div>
+                    <div className="border-t border-[var(--lodale-border)] p-3 space-y-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {SAVED_REPLIES.map((sr, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setReply(sr)}
+                            className="rounded-full border border-[var(--lodale-border)] px-2.5 py-1 text-[11px] text-[var(--lodale-ink-muted)] hover:border-[var(--lodale-primary)] cursor-pointer"
+                          >
+                            Saved reply #{i + 1}
+                          </button>
+                        ))}
+                      </div>
+                      <form onSubmit={handleSend} className="flex gap-2">
+                        <div className="flex-1">
+                          <Input id="sup-reply" value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write a reply..." />
+                        </div>
+                        <Button type="submit" loading={sending} aria-label="Send reply">
+                          <Send className="h-4 w-4" />
+                        </Button>
+                      </form>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex-1 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="neutral">Hidden from users</Badge>
+                      <PreviewTag />
+                    </div>
+                    {(internalNotes[activeThread.id] || []).map((n, i) => (
+                      <div key={i} className="rounded-[12px] bg-[var(--lodale-surface-muted)] p-3 text-xs">
+                        {n}
+                      </div>
+                    ))}
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <Input id="sup-note" value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} placeholder="Add private admin note..." />
+                      </div>
+                      <Button
+                        onClick={() => {
+                          if (!noteDraft.trim()) return;
+                          setInternalNotes((p) => ({
+                            ...p,
+                            [activeThread.id]: [...(p[activeThread.id] || []), noteDraft.trim()],
+                          }));
+                          setNoteDraft("");
+                        }}
+                      >
+                        Save Note
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

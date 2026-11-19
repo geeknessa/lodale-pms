@@ -26,6 +26,9 @@ const AdminUsers = lazy(() => import("./pages/AdminDashboard/AdminUsers"));
 const AdminVerifications = lazy(() => import("./pages/AdminDashboard/AdminVerifications"));
 const AdminListings = lazy(() => import("./pages/AdminDashboard/AdminListings"));
 const AdminRequests = lazy(() => import("./pages/AdminDashboard/AdminRequests"));
+const AdminReviews = lazy(() => import("./pages/AdminDashboard/AdminReviews"));
+const AdminSupportChat = lazy(() => import("./pages/AdminDashboard/AdminSupportChat"));
+const AdminRecycleBin = lazy(() => import("./pages/AdminDashboard/AdminRecycleBin"));
 const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
 const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
 const LandlordPropertyDetail = lazy(() => import("./pages/LandlordDashboard/PropertyDetailPage"));
@@ -241,9 +244,9 @@ export default function App() {
                   <Route path="verifications" element={<AdminVerifications />} />
                   <Route path="listings" element={<AdminListings />} />
                   <Route path="requests" element={<AdminRequests />} />
-                  <Route path="reviews" element={<ComingSoonPage title="Review Moderation" backTo="/admin/overview" />} />
-                  <Route path="support" element={<ComingSoonPage title="Support Messages" backTo="/admin/overview" />} />
-                  <Route path="recycle-bin" element={<ComingSoonPage title="Recycle Bin" backTo="/admin/overview" />} />
+                  <Route path="reviews" element={<AdminReviews />} />
+                  <Route path="support" element={<AdminSupportChat />} />
+                  <Route path="recycle-bin" element={<AdminRecycleBin />} />
                   <Route path="payments" element={<ComingSoonPage title="Payments & Revenue" backTo="/admin/overview" />} />
                   <Route path="audit-log" element={<ComingSoonPage title="Audit Log" backTo="/admin/overview" />} />
                   <Route path="settings" element={<ComingSoonPage title="Platform Settings" backTo="/admin/overview" />} />
