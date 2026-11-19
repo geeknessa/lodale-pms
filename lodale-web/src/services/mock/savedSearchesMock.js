@@ -1,26 +1,20 @@
-const SEARCHES_KEY = "lodale_saved_searches_v1";
-const SAVED_NOTES_KEY = "lodale_saved_property_notes_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
+import { safeGetItem } from "../../utils/safeStorage";
 
-function readSearches() {
+function currentUserId() {
   try {
-    const raw = localStorage.getItem(SEARCHES_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = safeGetItem("session", "lodale_user");
+    return raw ? JSON.parse(raw)?.id || "usr-tenant-tunde" : "usr-tenant-tunde";
   } catch {
-    return [];
-  }
-}
-
-function writeSearches(list) {
-  try {
-    localStorage.setItem(SEARCHES_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota
+    return "usr-tenant-tunde";
   }
 }
 
 export async function listSavedSearches() {
+  const uid = currentUserId();
+  const list = getDemoStore().savedSearchesByUser?.[uid] || [];
   const now = Date.now();
-  return readSearches().map((s) => {
+  return list.map((s) => {
     const lastActivity = new Date(s.lastActivityAt || s.createdAt || now).getTime();
     const inactiveDays = (now - lastActivity) / 86400000;
     if (inactiveDays >= 60 && !s.paused) {
@@ -31,16 +25,19 @@ export async function listSavedSearches() {
 }
 
 export async function saveSearchConfig(payload) {
-  const current = readSearches();
+  const store = getDemoStore();
+  const uid = currentUserId();
+  const current = store.savedSearchesByUser?.[uid] || [];
   if (!payload.id && current.length >= 10) {
     throw new Error("You can save up to 10 searches. Delete an old search first.");
   }
+  store.savedSearchesByUser = store.savedSearchesByUser || {};
   if (payload.id) {
-    const next = current.map((s) =>
+    store.savedSearchesByUser[uid] = current.map((s) =>
       s.id === payload.id ? { ...s, ...payload, lastActivityAt: new Date().toISOString() } : s
     );
-    writeSearches(next);
-    return next.find((s) => s.id === payload.id);
+    saveDemoStore(store);
+    return store.savedSearchesByUser[uid].find((s) => s.id === payload.id);
   }
   const item = {
     id: `srch-${Date.now()}`,
@@ -51,31 +48,28 @@ export async function saveSearchConfig(payload) {
     createdAt: new Date().toISOString(),
     lastActivityAt: new Date().toISOString(),
   };
-  writeSearches([item, ...current]);
+  store.savedSearchesByUser[uid] = [item, ...current];
+  saveDemoStore(store);
   return item;
 }
 
 export async function deleteSavedSearch(id) {
-  writeSearches(readSearches().filter((s) => s.id !== id));
+  const store = getDemoStore();
+  const uid = currentUserId();
+  store.savedSearchesByUser = store.savedSearchesByUser || {};
+  store.savedSearchesByUser[uid] = (store.savedSearchesByUser[uid] || []).filter((s) => s.id !== id);
+  saveDemoStore(store);
   return { ok: true, id };
 }
 
 export function getSavedPropertyMeta() {
-  try {
-    const raw = localStorage.getItem(SAVED_NOTES_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+  return getDemoStore().savedPropertyMeta || {};
 }
 
 export function setSavedPropertyMeta(propertyId, patch) {
-  const prev = getSavedPropertyMeta();
-  const next = { ...prev, [propertyId]: { ...(prev[propertyId] || {}), ...patch } };
-  try {
-    localStorage.setItem(SAVED_NOTES_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-  return next;
+  const store = getDemoStore();
+  const prev = store.savedPropertyMeta || {};
+  store.savedPropertyMeta = { ...prev, [propertyId]: { ...(prev[propertyId] || {}), ...patch } };
+  saveDemoStore(store);
+  return store.savedPropertyMeta;
 }

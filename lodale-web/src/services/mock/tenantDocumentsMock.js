@@ -1,40 +1,44 @@
-const UPLOADS_KEY = "lodale_tenant_doc_uploads_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
+import { safeGetItem } from "../../utils/safeStorage";
 
-function readUploads() {
+function currentUserId() {
   try {
-    const raw = localStorage.getItem(UPLOADS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = safeGetItem("session", "lodale_user");
+    return raw ? JSON.parse(raw)?.id || "usr-tenant-tunde" : "usr-tenant-tunde";
   } catch {
-    return [];
-  }
-}
-
-function writeUploads(list) {
-  try {
-    localStorage.setItem(UPLOADS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota
+    return "usr-tenant-tunde";
   }
 }
 
 export async function listTenantUploads() {
-  return readUploads();
+  const uid = currentUserId();
+  return getDemoStore().tenantUploads?.[uid] || [];
 }
 
 export async function addTenantUpload({ name, docType, reuseInApplications = true }) {
+  const store = getDemoStore();
+  const uid = currentUserId();
   const item = {
     id: `tu-${Date.now()}`,
     name,
     docType,
+    category: docType,
     reuseInApplications,
     uploadedAt: new Date().toISOString(),
   };
-  writeUploads([item, ...readUploads()]);
+  store.tenantUploads = store.tenantUploads || {};
+  store.tenantUploads[uid] = [item, ...(store.tenantUploads[uid] || [])];
+  saveDemoStore(store);
   return item;
 }
 
 export async function toggleTenantUploadReuse(id, reuseInApplications) {
-  const next = readUploads().map((u) => (u.id === id ? { ...u, reuseInApplications } : u));
-  writeUploads(next);
-  return next.find((u) => u.id === id) || null;
+  const store = getDemoStore();
+  const uid = currentUserId();
+  store.tenantUploads = store.tenantUploads || {};
+  store.tenantUploads[uid] = (store.tenantUploads[uid] || []).map((u) =>
+    u.id === id ? { ...u, reuseInApplications } : u
+  );
+  saveDemoStore(store);
+  return store.tenantUploads[uid].find((u) => u.id === id) || null;
 }

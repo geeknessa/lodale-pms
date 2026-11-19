@@ -100,7 +100,9 @@ export function resolveManagerOrLandlordScope(user, options, store) {
   }
   if (user.role === "manager") {
     const acceptedLinks = (store.managers || []).filter(
-      (m) => (m.userId === user.id || m.email === user.email) && m.status === "accepted"
+      (m) =>
+        (m.userId === user.id || m.email === user.email) &&
+        ["accepted", "active"].includes(String(m.status || "").toLowerCase())
     );
     const requestedId = getActingForLandlordId(options);
     const link =

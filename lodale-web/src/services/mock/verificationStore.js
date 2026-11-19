@@ -1,41 +1,37 @@
-const STORE_KEY = "lodale_verification_store_v1";
-
-function readStore() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeStore(items) {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(items));
-  } catch {
-    // ignore storage quota
-  }
-}
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
 
 export async function listVerificationRequests() {
-  return readStore();
+  return getDemoStore().verifications || [];
 }
 
 export async function submitVerificationRequest(entry) {
+  const store = getDemoStore();
   const item = {
     id: `ver-${Date.now()}`,
     status: "pending",
+    submittedAt: new Date().toISOString(),
     createdAt: new Date().toISOString(),
     ...entry,
   };
-  writeStore([item, ...readStore()]);
+  store.verifications = [item, ...(store.verifications || [])];
+  saveDemoStore(store);
   return item;
 }
 
 export async function updateVerificationRequestStatus(id, status, note = "") {
-  const next = readStore().map((item) =>
+  const store = getDemoStore();
+  store.verifications = (store.verifications || []).map((item) =>
     item.id === id ? { ...item, status, note, reviewedAt: new Date().toISOString() } : item
   );
-  writeStore(next);
-  return next.find((i) => i.id === id) || null;
+  const updated = store.verifications.find((i) => i.id === id) || null;
+  if (updated && status === "approved" && updated.userId) {
+    const u = (store.users || []).find((usr) => usr.id === updated.userId);
+    if (u) {
+      u.nin_verified = true;
+      u.id_verification_status = "verified";
+      u.verification_status = "verified";
+    }
+  }
+  saveDemoStore(store);
+  return updated;
 }

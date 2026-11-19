@@ -1,43 +1,42 @@
-const STORAGE_KEY = "lodale_receipt_registry_v1";
-
-function readRegistry() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function writeRegistry(reg) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(reg));
-  } catch {
-    // ignore storage quota
-  }
-}
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
 
 export function registerReceiptVerification({ code, receiptNumber, amount, date, propertyName }) {
   if (!code) return null;
-  const reg = readRegistry();
-  reg[String(code).toUpperCase()] = {
-    code: String(code).toUpperCase(),
-    receiptNumber,
-    amount: Number(amount || 0),
-    date,
-    propertyName: propertyName || "Lodale Property",
-  };
-  writeRegistry(reg);
-  return reg[String(code).toUpperCase()];
+  const store = getDemoStore();
+  const normalized = String(code).toUpperCase();
+  const existing = (store.receipts || []).find((r) => String(r.code).toUpperCase() === normalized);
+  if (!existing) {
+    store.receipts = [
+      {
+        id: `rcp-${Date.now()}`,
+        code: normalized,
+        receiptNumber,
+        amount: Number(amount || 0),
+        date,
+        propertyName: propertyName || "Lodale Property",
+      },
+      ...(store.receipts || []),
+    ];
+    saveDemoStore(store);
+  }
+  return { code: normalized, receiptNumber, amount: Number(amount || 0), date, propertyName: propertyName || "Lodale Property" };
 }
 
 export async function verifyReceiptCode(code) {
   const normalized = String(code || "").trim().toUpperCase();
   if (!normalized) return { found: false };
-  const reg = readRegistry();
-  if (reg[normalized]) {
-    return { found: true, receipt: reg[normalized] };
+  const match = (getDemoStore().receipts || []).find((r) => String(r.code || "").toUpperCase() === normalized);
+  if (match) {
+    return {
+      found: true,
+      receipt: {
+        code: match.code,
+        receiptNumber: match.receiptNumber,
+        amount: Number(match.amount || 0),
+        date: match.date,
+        propertyName: match.propertyName || "Lodale Property",
+      },
+    };
   }
   return { found: false };
 }
-

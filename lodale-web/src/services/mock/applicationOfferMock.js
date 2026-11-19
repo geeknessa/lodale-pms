@@ -1,35 +1,36 @@
-const DRAFTS_KEY = "lodale_tenant_app_drafts_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
+import { safeGetItem } from "../../utils/safeStorage";
 
-export function listApplicationDrafts() {
+function currentUserId() {
   try {
-    const raw = localStorage.getItem(DRAFTS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = safeGetItem("session", "lodale_user");
+    return raw ? JSON.parse(raw)?.id || "usr-tenant-tunde" : "usr-tenant-tunde";
   } catch {
-    return [];
+    return "usr-tenant-tunde";
   }
 }
 
+export function listApplicationDrafts() {
+  const uid = currentUserId();
+  return (getDemoStore().applicationDrafts || []).filter((d) => !d.tenant_id || d.tenant_id === uid);
+}
+
 export function saveApplicationDraft(draft) {
-  const list = listApplicationDrafts();
+  const store = getDemoStore();
+  const uid = currentUserId();
+  const list = store.applicationDrafts || [];
   const id = draft.id || `draft-${Date.now()}`;
-  const item = { ...draft, id, updatedAt: new Date().toISOString() };
+  const item = { ...draft, id, tenant_id: draft.tenant_id || uid, updatedAt: new Date().toISOString() };
   const idx = list.findIndex((d) => d.id === id);
-  const next = idx >= 0 ? list.map((d) => (d.id === id ? item : d)) : [item, ...list];
-  try {
-    localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage quota
-  }
+  store.applicationDrafts = idx >= 0 ? list.map((d) => (d.id === id ? item : d)) : [item, ...list];
+  saveDemoStore(store);
   return item;
 }
 
 export function removeApplicationDraft(id) {
-  const next = listApplicationDrafts().filter((d) => d.id !== id);
-  try {
-    localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  const store = getDemoStore();
+  store.applicationDrafts = (store.applicationDrafts || []).filter((d) => d.id !== id);
+  saveDemoStore(store);
 }
 
 export function getOfferCountdownLabel(app) {

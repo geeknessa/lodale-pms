@@ -1,27 +1,11 @@
-const DOCS_KEY = "lodale_other_docs_v1";
-
-function readDocs() {
-  try {
-    const raw = localStorage.getItem(DOCS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeDocs(list) {
-  try {
-    localStorage.setItem(DOCS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota
-  }
-}
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
 
 export async function listOtherDocuments() {
-  return readDocs();
+  return getDemoStore().otherDocuments || [];
 }
 
 export async function uploadOtherDocument({ name, category = "Other", size = 0, sharedWithTenant = false }) {
+  const store = getDemoStore();
   const doc = {
     id: `doc-${Date.now()}`,
     name,
@@ -31,14 +15,14 @@ export async function uploadOtherDocument({ name, category = "Other", size = 0, 
     deleted: false,
     uploadedAt: new Date().toISOString(),
   };
-  const next = [doc, ...readDocs()];
-  writeDocs(next);
+  store.otherDocuments = [doc, ...(store.otherDocuments || [])];
+  saveDemoStore(store);
   return doc;
 }
 
 export async function updateOtherDocument(id, patch) {
-  const next = readDocs().map((d) => (d.id === id ? { ...d, ...patch } : d));
-  writeDocs(next);
-  return next.find((d) => d.id === id) || null;
+  const store = getDemoStore();
+  store.otherDocuments = (store.otherDocuments || []).map((d) => (d.id === id ? { ...d, ...patch } : d));
+  saveDemoStore(store);
+  return store.otherDocuments.find((d) => d.id === id) || null;
 }
-

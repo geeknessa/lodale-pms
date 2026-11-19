@@ -1,34 +1,48 @@
-const SETTINGS_KEY = "lodale_landlord_settings_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
+import { safeGetItem } from "../../utils/safeStorage";
 
-function readAll() {
+function currentUserId() {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const raw = safeGetItem("session", "lodale_user");
+    return raw ? JSON.parse(raw)?.id || "usr-landlord-deji" : "usr-landlord-deji";
   } catch {
-    return {};
-  }
-}
-
-function writeAll(next) {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage quota
+    return "usr-landlord-deji";
   }
 }
 
 export async function getLandlordSettingsExtras() {
-  return readAll();
+  const uid = currentUserId();
+  return getDemoStore().landlordSettings?.[uid] || {};
 }
 
 export async function saveLandlordSettingsSection(section, data) {
-  const prev = readAll();
-  const next = { ...prev, [section]: data, updatedAt: new Date().toISOString() };
-  writeAll(next);
+  const store = getDemoStore();
+  const uid = currentUserId();
+  store.landlordSettings = store.landlordSettings || {};
+  const prev = store.landlordSettings[uid] || {};
+  store.landlordSettings[uid] = { ...prev, [section]: data, updatedAt: new Date().toISOString() };
+  saveDemoStore(store);
   return { ok: true, section, data };
 }
 
 export async function requestNameCorrection({ currentName, requestedName, reason }) {
+  const store = getDemoStore();
+  const uid = currentUserId();
+  store.verifications = [
+    {
+      id: `ver-${Date.now()}`,
+      userId: uid,
+      userName: currentName,
+      type: "name_correction",
+      currentName,
+      requestedName,
+      reason,
+      status: "pending",
+      submittedAt: new Date().toISOString(),
+    },
+    ...(store.verifications || []),
+  ];
+  saveDemoStore(store);
   return {
     ok: true,
     currentName,

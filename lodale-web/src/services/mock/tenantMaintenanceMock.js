@@ -1,32 +1,26 @@
-const COMMENTS_KEY = "lodale_tenant_maint_comments_v1";
-
-function readMap() {
-  try {
-    const raw = localStorage.getItem(COMMENTS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
 
 export function getMaintenanceComments(requestId) {
-  return readMap()[String(requestId)] || [];
+  const list = getDemoStore().maintenanceComments?.[String(requestId)] || [];
+  return list.map((c) => ({
+    id: c.id,
+    author: c.author || c.authorName || "User",
+    text: c.text,
+    at: c.at || c.createdAt,
+  }));
 }
 
 export async function addMaintenanceComment(requestId, text) {
-  const map = readMap();
+  const store = getDemoStore();
   const key = String(requestId);
+  store.maintenanceComments = store.maintenanceComments || {};
   const entry = {
     id: `cmt-${Date.now()}`,
     author: "You",
     text,
     at: new Date().toISOString(),
   };
-  map[key] = [...(map[key] || []), entry];
-  try {
-    localStorage.setItem(COMMENTS_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-  return map[key];
+  store.maintenanceComments[key] = [...(store.maintenanceComments[key] || []), entry];
+  saveDemoStore(store);
+  return store.maintenanceComments[key];
 }

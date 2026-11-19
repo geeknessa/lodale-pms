@@ -1,24 +1,26 @@
-const PASSPORT_KEY = "lodale_tenant_passport_extras_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
+import { safeGetItem } from "../../utils/safeStorage";
 
-function readExtras() {
+function currentUserId() {
   try {
-    const raw = localStorage.getItem(PASSPORT_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const raw = safeGetItem("session", "lodale_user");
+    return raw ? JSON.parse(raw)?.id || "usr-tenant-babajide" : "usr-tenant-babajide";
   } catch {
-    return {};
+    return "usr-tenant-babajide";
   }
 }
 
 export function getTenantPassportExtras() {
-  return readExtras();
+  const uid = currentUserId();
+  return getDemoStore().tenantPassportExtras?.[uid] || {};
 }
 
 export async function saveTenantPassportExtras(patch) {
-  const next = { ...readExtras(), ...patch, updatedAt: new Date().toISOString() };
-  try {
-    localStorage.setItem(PASSPORT_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage quota
-  }
+  const store = getDemoStore();
+  const uid = currentUserId();
+  store.tenantPassportExtras = store.tenantPassportExtras || {};
+  const next = { ...(store.tenantPassportExtras[uid] || {}), ...patch, updatedAt: new Date().toISOString() };
+  store.tenantPassportExtras[uid] = next;
+  saveDemoStore(store);
   return next;
 }

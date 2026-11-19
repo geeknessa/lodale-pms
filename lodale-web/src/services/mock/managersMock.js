@@ -1,5 +1,4 @@
-const STORAGE_KEY = "lodale_managers_v1";
-const APPROVALS_KEY = "lodale_manager_approvals_v1";
+import { getDemoStore, saveDemoStore } from "../../lib/demoStore";
 
 export const DEFAULT_MANAGER_PERMISSIONS = [
   { key: "view_properties", label: "View assigned properties", defaultOn: true, locked: true },
@@ -19,49 +18,16 @@ export function buildDefaultPermissionMap() {
   return Object.fromEntries(DEFAULT_MANAGER_PERMISSIONS.map((p) => [p.key, p.defaultOn]));
 }
 
-function readManagers() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeManagers(list) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota
-  }
-}
-
-function readApprovals() {
-  try {
-    const raw = localStorage.getItem(APPROVALS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeApprovals(list) {
-  try {
-    localStorage.setItem(APPROVALS_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota
-  }
-}
-
 export async function listManagers() {
-  return readManagers();
+  return getDemoStore().managers || [];
 }
 
 export async function getManagerById(id) {
-  return readManagers().find((m) => String(m.id) === String(id)) || null;
+  return (getDemoStore().managers || []).find((m) => String(m.id) === String(id)) || null;
 }
 
-export async function inviteManager({ name, email, phone, propertyIds = [], permissions, exclusive = false, landlordName = "Primary Landlord", landlordId = "ll-1", costLimitNgn = 100000 }) {
+export async function inviteManager({ name, email, phone, propertyIds = [], permissions, exclusive = false, landlordName = "Deji Adeyemi", landlordId = "usr-landlord-deji", costLimitNgn = 100000 }) {
+  const store = getDemoStore();
   const manager = {
     id: `mgr-${Date.now()}`,
     landlordId,
@@ -90,14 +56,14 @@ export async function inviteManager({ name, email, phone, propertyIds = [], perm
       collectionRate: 94,
     },
   };
-  const next = [manager, ...readManagers()];
-  writeManagers(next);
+  store.managers = [manager, ...(store.managers || [])];
+  saveDemoStore(store);
   return manager;
 }
 
 export async function updateManager(id, patch) {
-  const list = readManagers();
-  const next = list.map((m) => {
+  const store = getDemoStore();
+  store.managers = (store.managers || []).map((m) => {
     if (String(m.id) !== String(id)) return m;
     const mergedPerms = patch.permissions
       ? { ...m.permissions, ...patch.permissions, view_properties: true }
@@ -111,18 +77,19 @@ export async function updateManager(id, patch) {
         : m.activityLog,
     };
   });
-  writeManagers(next);
-  return next.find((m) => String(m.id) === String(id)) || null;
+  saveDemoStore(store);
+  return store.managers.find((m) => String(m.id) === String(id)) || null;
 }
 
 export async function removeManager(id) {
-  const next = readManagers().filter((m) => String(m.id) !== String(id));
-  writeManagers(next);
+  const store = getDemoStore();
+  store.managers = (store.managers || []).filter((m) => String(m.id) !== String(id));
+  saveDemoStore(store);
   return { ok: true, id };
 }
 
 export function canManagerAcceptNewInvite(email) {
-  const list = readManagers();
+  const list = getDemoStore().managers || [];
   const hasExclusive = list.some(
     (m) =>
       (!email || String(m.email || "").toLowerCase() === String(email).toLowerCase()) &&
@@ -133,20 +100,9 @@ export function canManagerAcceptNewInvite(email) {
 }
 
 export function listLinkedLandlordsForManager() {
-  const list = readManagers().filter((m) => String(m.status).toLowerCase() !== "suspended");
-  if (list.length === 0) {
-    return [
-      {
-        id: "mgr-default",
-        landlordId: "ll-default",
-        landlordName: "Adebayo Properties Ltd",
-        propertyIds: [],
-        permissions: buildDefaultPermissionMap(),
-        costLimitNgn: 100000,
-        exclusive: false,
-      },
-    ];
-  }
+  const list = (getDemoStore().managers || []).filter(
+    (m) => ["active", "accepted"].includes(String(m.status || "").toLowerCase())
+  );
   return list.map((m) => ({
     id: m.id,
     landlordId: m.landlordId || m.id,
@@ -159,50 +115,55 @@ export function listLinkedLandlordsForManager() {
 }
 
 export function listApprovalRequests({ managerId = null } = {}) {
-  const all = readApprovals();
+  const all = getDemoStore().managerApprovals || [];
   if (!managerId) return all;
   return all.filter((r) => String(r.managerId) === String(managerId));
 }
 
 export function createApprovalRequest({ managerId, managerName = "Manager", permKey, target = "", note = "" }) {
+  const store = getDemoStore();
   const req = {
     id: `apr-${Date.now()}`,
-    managerId: managerId || "mgr-default",
+    managerId: managerId || "mgr-chinedu",
     managerName,
     permKey,
     target,
     note,
-    status: "pending", // "pending" | "approved_once" | "granted" | "declined"
+    status: "pending",
     createdAt: new Date().toISOString(),
   };
-  writeApprovals([req, ...readApprovals()]);
+  store.managerApprovals = [req, ...(store.managerApprovals || [])];
   if (managerId) {
-    updateManager(managerId, {
-      logAction: `Requested approval: ${permKey}`,
-      logDetail: target || note,
-    });
+    const mgr = (store.managers || []).find((m) => String(m.id) === String(managerId));
+    if (mgr) {
+      mgr.activityLog = [
+        { id: `act-${Date.now()}`, action: `Requested approval: ${permKey}`, detail: target || note, at: new Date().toISOString() },
+        ...(mgr.activityLog || []),
+      ];
+    }
   }
+  saveDemoStore(store);
   return req;
 }
 
 export function respondToApprovalRequest(reqId, decision) {
-  const all = readApprovals();
+  const store = getDemoStore();
+  const all = store.managerApprovals || [];
   const target = all.find((r) => r.id === reqId);
-  const next = all.map((r) =>
+  store.managerApprovals = all.map((r) =>
     r.id === reqId ? { ...r, status: decision, respondedAt: new Date().toISOString() } : r
   );
-  writeApprovals(next);
 
   if (target && decision === "granted" && target.managerId && target.permKey) {
-    const mgrs = readManagers();
-    const mgr = mgrs.find((m) => String(m.id) === String(target.managerId));
+    const mgr = (store.managers || []).find((m) => String(m.id) === String(target.managerId) || String(m.userId) === String(target.managerId));
     if (mgr) {
-      updateManager(mgr.id, {
-        permissions: { ...mgr.permissions, [target.permKey]: true },
-        logAction: `Granted permanent permission: ${target.permKey}`,
-        logDetail: target.target,
-      });
+      mgr.permissions = { ...mgr.permissions, [target.permKey]: true };
+      mgr.activityLog = [
+        { id: `act-${Date.now()}`, action: `Granted permanent permission: ${target.permKey}`, detail: target.target, at: new Date().toISOString() },
+        ...(mgr.activityLog || []),
+      ];
     }
   }
-  return next;
+  saveDemoStore(store);
+  return store.managerApprovals;
 }

@@ -1493,10 +1493,13 @@ export function seedDemoData() {
     {
       id: "rec-generator",
       landlord_id: "usr-landlord-deji",
+      title: "100kVA Diesel Generator Servicing",
       name: "100kVA Diesel Generator Servicing",
+      category: "generator",
+      property: "Katampe Heights",
       propertyName: "Katampe Heights",
       propertyId: "prop-katampe-heights",
-      cadence: "Every 30 days",
+      cadence: "Monthly",
       nextDue: dateOnly(8),
       vendor: "Mikano Field Services Abuja",
       estimatedCost: 48000,
@@ -1505,7 +1508,10 @@ export function seedDemoData() {
     {
       id: "rec-borehole",
       landlord_id: "usr-landlord-deji",
+      title: "Borehole Treatment & Pump Inspection",
       name: "Borehole Treatment & Pump Inspection",
+      category: "borehole",
+      property: "Palm City",
       propertyName: "Palm City",
       propertyId: "prop-palm-city",
       cadence: "Quarterly",
@@ -1666,15 +1672,15 @@ export function seedDemoData() {
   const defaultPermMap = {
     view_properties: true,
     edit_properties: false,
-    create_listings: false,
-    manage_tenants: true,
+    publish_listings: false,
     review_applications: true,
-    manage_leases: false,
-    manage_maintenance: true,
-    view_finance: true,
-    record_payments: false,
-    manage_documents: true,
-    message_tenants: true,
+    decide_applications: false,
+    handle_maintenance: true,
+    manage_invoices: true,
+    view_financials: false,
+    create_leases: true,
+    sign_leases: false,
+    manage_tenancies: false,
   };
 
   const managers = [
@@ -1686,14 +1692,20 @@ export function seedDemoData() {
       name: "Chinedu Okeke",
       email: "demo-manager@lodale.demo",
       phone: "+234 806 334 4556",
-      status: "accepted",
+      status: "Active",
       exclusive: false,
       costLimitNgn: 50000,
       propertyIds: ["prop-palm-city", "prop-katampe-heights"],
       permissions: { ...defaultPermMap },
       inviteToken: "mgr-demo",
+      lastActive: hoursFromNow(-1),
       acceptedAt: daysFromNow(-180),
       createdAt: daysFromNow(-185),
+      activityLog: [
+        { id: "act-1", action: "Requested approval: approve_maintenance_cost", detail: "₦65,000 ATS replacement at Katampe Heights", at: hoursFromNow(-2) },
+        { id: "act-2", action: "Updated maintenance ticket", detail: "Assigned Abuja Rapid Plumbers to Palm City Unit A1", at: daysFromNow(-1) },
+      ],
+      performance: { responseTimeHours: 1.8, resolutionTimeHours: 14, collectionRate: 96 },
     },
     {
       id: "mgr-chinedu-ngozi",
@@ -1703,13 +1715,18 @@ export function seedDemoData() {
       name: "Chinedu Okeke",
       email: "demo-manager@lodale.demo",
       phone: "+234 806 334 4556",
-      status: "accepted",
+      status: "Active",
       exclusive: false,
       costLimitNgn: 100000,
       propertyIds: ["prop-wuse-terrace", "prop-maitama-gardens", "prop-gwarinpa-court"],
-      permissions: { ...defaultPermMap, record_payments: true, edit_properties: true },
+      permissions: { ...defaultPermMap, view_financials: true, edit_properties: true, decide_applications: true },
+      lastActive: daysFromNow(-1),
       acceptedAt: daysFromNow(-120),
       createdAt: daysFromNow(-125),
+      activityLog: [
+        { id: "act-3", action: "Inspected Maitama Gardens", detail: "Completed quarterly inspection", at: daysFromNow(-3) },
+      ],
+      performance: { responseTimeHours: 2.1, resolutionTimeHours: 16, collectionRate: 98 },
     },
     {
       id: "mgr-aisha",
@@ -1719,13 +1736,18 @@ export function seedDemoData() {
       name: "Aisha Bello",
       email: "aisha.bello.mgr@lodale.demo",
       phone: "+234 808 776 5432",
-      status: "invited",
+      status: "Invited",
       exclusive: false,
       costLimitNgn: 30000,
       propertyIds: ["prop-gwagwalada-court"],
-      permissions: { ...defaultPermMap, view_finance: false },
+      permissions: { ...defaultPermMap, view_financials: false },
       inviteToken: "mgr-aisha-pending",
+      lastActive: daysFromNow(-3),
       createdAt: daysFromNow(-3),
+      activityLog: [
+        { id: "act-4", action: "Invitation sent", detail: "Assigned 1 property (Gwagwalada Court)", at: daysFromNow(-3) },
+      ],
+      performance: { responseTimeHours: 0, resolutionTimeHours: 0, collectionRate: 0 },
     },
   ];
 
@@ -1883,39 +1905,42 @@ export function seedDemoData() {
   const flaggedReviews = [
     {
       id: "frev-1",
-      reviewerName: "Anonymous Tenant",
-      targetName: "Uche Nnamdi",
-      propertyTitle: "Maitama Annex Studio",
+      reporter: "Uche Nnamdi",
+      author: "Anonymous Tenant",
+      targetName: "Maitama Annex Studio",
+      leaseRef: "LSE-2026-019",
       rating: 1,
       text: "Landlord demanded cash inspection fee outside the platform and blocked my number.",
       reason: "Off-platform fee allegation",
-      flaggedBy: "Uche Nnamdi",
+      severity: "high",
       status: "pending",
-      createdAt: daysFromNow(-2),
+      date: daysFromNow(-2),
     },
     {
       id: "frev-2",
-      reviewerName: "Kelechi Iheanacho",
-      targetName: "Deji Adeyemi",
-      propertyTitle: "Gwagwalada Court",
+      reporter: "Deji Adeyemi",
+      author: "Kelechi Iheanacho",
+      targetName: "Gwagwalada Court",
+      leaseRef: "LSE-2026-012",
       rating: 2,
       text: "Application took too long to review without explanation.",
       reason: "Disputed fairness claim",
-      flaggedBy: "Deji Adeyemi",
+      severity: "medium",
       status: "pending",
-      createdAt: daysFromNow(-4),
+      date: daysFromNow(-4),
     },
     {
       id: "frev-3",
-      reviewerName: "Tolu Williams",
-      targetName: "Damilola Adesina",
-      propertyTitle: "Ikoyi Crescent Duplex",
+      reporter: "System Auto-Flag",
+      author: "Tolu Williams",
+      targetName: "Ikoyi Crescent Duplex",
+      leaseRef: "LSE-2026-021",
       rating: 1,
       text: "Photos on listing do not match the actual compound at Bourdillon.",
       reason: "Misleading photos report",
-      flaggedBy: "System Auto-Flag",
+      severity: "high",
       status: "pending",
-      createdAt: daysFromNow(-1),
+      date: daysFromNow(-1),
     },
   ];
 
@@ -2025,14 +2050,21 @@ export function seedDemoData() {
 
   const auditLogs = Array.from({ length: 30 }, (_, idx) => {
     const [action, detail] = auditActions[idx % auditActions.length];
+    const who = idx % 3 === 0 ? "System Admin" : idx % 3 === 1 ? "Deji Adeyemi" : "Chinedu Okeke";
+    const actorRole = idx % 3 === 0 ? "admin" : idx % 3 === 1 ? "landlord" : "manager";
+    const time = hoursFromNow(-(idx * 4 + 1));
     return {
       id: `aud-${idx + 1}`,
-      actorName: idx % 3 === 0 ? "System Admin" : idx % 3 === 1 ? "Deji Adeyemi" : "Chinedu Okeke",
-      actorRole: idx % 3 === 0 ? "admin" : idx % 3 === 1 ? "landlord" : "manager",
+      time,
+      createdAt: time,
+      who,
+      actorName: who,
+      role: actorRole,
+      actorRole,
       action,
       target: detail,
       reason: idx % 2 === 0 ? "Routine platform governance" : "Automated policy trigger",
-      createdAt: hoursFromNow(-(idx * 4 + 1)),
+      device: "Web (Demo)",
     };
   });
 
@@ -2052,69 +2084,70 @@ export function seedDemoData() {
 
   // Admin: 25 Platform Transactions (a few failed, 1 disputed)
   const transactions = Array.from({ length: 25 }, (_, idx) => {
-    const status = idx === 4 || idx === 11 || idx === 19 ? "failed" : idx === 8 ? "disputed" : "completed";
+    const isFailed = idx === 4 || idx === 11 || idx === 19;
+    const isDisputed = idx === 8;
+    const status = isFailed ? "failed" : "success";
+    const payer = idx % 2 === 0 ? "Babajide Adeyemi" : idx % 3 === 0 ? "Amina Bello" : "Funke Ojo";
+    const landlord = idx % 4 === 0 ? "Ngozi Eze" : "Deji Adeyemi";
+    const date = daysFromNow(-idx * 2);
     return {
       id: `txn-${idx + 1}`,
       reference: `LD-TXN-2026-${String(500 + idx)}`,
-      payerName: idx % 2 === 0 ? "Babajide Adeyemi" : idx % 3 === 0 ? "Amina Bello" : "Funke Ojo",
-      recipientName: idx % 4 === 0 ? "Ngozi Eze" : "Deji Adeyemi",
+      partnerRef: `PSK_${99201800 + idx}`,
+      payer,
+      payerName: payer,
+      landlord,
+      recipientName: landlord,
       propertyName: idx % 3 === 0 ? "Palm City" : "Katampe Heights",
       amount: idx % 2 === 0 ? 1200000 : 350000,
       fee: idx % 2 === 0 ? 18000 : 5250,
       method: idx % 2 === 0 ? "Paystack" : "Bank Transfer",
       status,
-      disputeReason: status === "disputed" ? "Duplicate debit reported by tenant bank" : null,
-      refundApprovals: [],
-      createdAt: daysFromNow(-idx * 2),
+      disputed: isDisputed,
+      disputeReason: isDisputed ? "Duplicate debit reported by tenant bank" : null,
+      refundStatus: "none",
+      date,
+      createdAt: date,
     };
   });
 
   // Admin Platform Settings with version history
   const platformSettings = {
     autoApproval: {
-      value: { enabled: true, minScore: 80, delayHours: 24 },
-      updatedAt: daysFromNow(-5),
-      history: [
-        { version: 1, value: { enabled: false, minScore: 90, delayHours: 48 }, updatedAt: daysFromNow(-40), updatedBy: "System Admin" },
-        { version: 2, value: { enabled: true, minScore: 80, delayHours: 24 }, updatedAt: daysFromNow(-5), updatedBy: "System Admin" },
+      current: { maxRentNgn: 15000000, requireVerifiedLandlord: true, requireOwnershipProof: true },
+      versions: [
+        { id: "ver-aa-1", savedAt: daysFromNow(-40), data: { maxRentNgn: 10000000, requireVerifiedLandlord: true, requireOwnershipProof: true }, status: "applied" },
       ],
     },
     verification: {
-      value: { ninRequired: true, maxDailyLookups: 3, manualReviewSlaHours: 48 },
-      updatedAt: daysFromNow(-12),
-      history: [
-        { version: 1, value: { ninRequired: true, maxDailyLookups: 5, manualReviewSlaHours: 72 }, updatedAt: daysFromNow(-60), updatedBy: "System Admin" },
+      current: { maxNinLookupsPerDay: 3, allowAlternativeId: true },
+      versions: [
+        { id: "ver-v-1", savedAt: daysFromNow(-60), data: { maxNinLookupsPerDay: 5, allowAlternativeId: true }, status: "applied" },
       ],
     },
-    fees: {
-      value: { platformFeePercent: 1.5, restorationFeeNgn: 5000, lateFeePercent: 5 },
-      updatedAt: daysFromNow(-20),
-      history: [],
-    },
     paymentPartner: {
-      value: { provider: "Paystack", virtualAccountsEnabled: true },
-      updatedAt: daysFromNow(-30),
-      history: [],
+      current: { provider: "Paystack", settlementWindowHours: 24 },
+      versions: [],
+    },
+    fees: {
+      current: { platformFeePct: 1.5, note: "1.5% platform processing fee." },
+      versions: [],
     },
     notifications: {
-      value: { emailEnabled: true, smsEnabled: true, digestHour: 8 },
-      updatedAt: daysFromNow(-10),
-      history: [],
+      current: { emailFooter: "Lodale Nigeria · Verified Rentals", smsSenderId: "LODALE", whatsappEnabled: false },
+      versions: [],
     },
     legal: {
-      value: { termsVersion: "2026.1", privacyVersion: "2026.1" },
-      updatedAt: daysFromNow(-90),
-      history: [],
+      current: { termsVersion: "v3.0", privacyVersion: "v3.0", noticeDaysDefault: 30 },
+      versions: [],
     },
     adminRoles: {
-      value: { dualApprovalForRefunds: true },
-      updatedAt: daysFromNow(-15),
-      history: [],
+      current: { requireDualApprovalForRiskyChanges: true, twoFactorRequired: true },
+      versions: [],
     },
     siteNotices: {
-      value: { bannerEnabled: false, bannerText: "" },
-      updatedAt: daysFromNow(-3),
-      history: [],
+      current: { bannerText: "", bannerActive: false },
+      versions: [],
     },
   };
 
