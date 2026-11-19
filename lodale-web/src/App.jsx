@@ -42,6 +42,7 @@ const TenantMaintenance = lazy(() => import("./pages/TenantDashboard/TenantMaint
 const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
 const TenantReceipts = lazy(() => import("./pages/TenantDashboard/TenantReceipts"));
 const TenantSettings = lazy(() => import("./pages/TenantDashboard/TenantSettings"));
+const TenantProfile = lazy(() => import("./pages/TenantDashboard/TenantProfile"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -309,7 +310,7 @@ export default function App() {
                   <Route path="chat" element={<TenantChat />} />
                   <Route path="receipts" element={<TenantReceipts />} />
                   <Route path="settings" element={<TenantSettings />} />
-                  <Route path="profile" element={<ComingSoonPage title="Profile" backTo="/dashboard/tenant/home" />} />
+                  <Route path="profile" element={<TenantProfile />} />
                   <Route path="*" element={<Navigate to="home" replace />} />
                 </Route>
               </Routes>

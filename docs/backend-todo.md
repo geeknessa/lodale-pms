@@ -100,3 +100,6 @@
 25. **Tenant Invoice Dispute & Dedicated Virtual Account (`TenantReceipts.jsx`):**
    - `POST /api/rent/invoices/:id/dispute` (`{ reason }`)
    - `GET /api/rent/virtual-account` (dedicated bank transfer account per tenancy)
+
+26. **Tenant Rental Passport Extras (`TenantProfile.jsx` — `src/services/mock/tenantProfileMock.js`):**
+   - `PUT /api/tenant/passport-details` (`{ occupation, employer, monthlyIncome, guarantorName, guarantorPhone, guarantorEmail }`)

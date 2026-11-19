@@ -47,8 +47,7 @@ Colour is used **for meaning only**: green = paid or good, amber = due or pendin
 
 ## 3. Legacy CSS Aliases (To Delete Later)
 
-Kept temporarily so Tenant and Admin dashboards inherit the unified tokens until migrated:
-- **In `TenantDashboard.css`:** `--tenant-canvas`, `--tenant-card-bg`, `--tenant-charcoal`, `--tenant-light-grey`, `--tenant-text-main`, `--tenant-text-sec`, `--tenant-border`, `--active-pill-bg`.
+Kept temporarily so Admin dashboard inherits the unified tokens until migrated:
 - **In `index.css`:** `--lodale-page-bg`, `--color-cream-50`, `--color-cream-100`, `--color-moss-*`, `--color-forest-*`, `--color-ink-*`.
 
 
