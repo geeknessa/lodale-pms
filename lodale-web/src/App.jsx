@@ -251,12 +251,12 @@ export default function App() {
                     <Route path="dashboard" element={<Navigate to="/admin/overview" replace />} />
                     <Route path="overview" element={<AdminOverview />} />
                     <Route path="users" element={<AdminUsers />} />
-                    <Route path="verifications" element={<AdminVerifications />} />
+                    <Route path="verifications" element={<Navigate to="/admin/users?tab=verifications" replace />} />
                     <Route path="listings" element={<AdminListings />} />
-                    <Route path="requests" element={<AdminRequests />} />
+                    <Route path="requests" element={<Navigate to="/admin/listings?tab=flagged" replace />} />
                     <Route path="reviews" element={<AdminReviews />} />
                     <Route path="support" element={<AdminSupportChat />} />
-                    <Route path="recycle-bin" element={<AdminRecycleBin />} />
+                    <Route path="recycle-bin" element={<Navigate to="/admin/platform-settings?tab=recycle-bin" replace />} />
                     <Route path="payments" element={<AdminPayments />} />
                     <Route path="audit-log" element={<AdminAuditLog />} />
                     <Route path="settings" element={<AdminSettings />} />

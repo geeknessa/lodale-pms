@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Eye,
   KeyRound,
@@ -25,8 +26,11 @@ import {
   SkeletonTable,
   StatusChip,
   Table,
+  Tabs,
 } from "../../components/ui";
 import { adminService } from "../../services/adminService";
+import { listVerificationRequests } from "../../services/mock/verificationStore";
+import AdminVerifications from "./AdminVerifications";
 import { recordAuditLog } from "../../services/mock/adminStore";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
@@ -38,11 +42,14 @@ function maskNinLast4(nin) {
 }
 
 export default function AdminUsers() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "verifications" ? "verifications" : "all";
   const myId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [users, setUsers] = useState([]);
+  const [pendingVerCount, setPendingVerCount] = useState(0);
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -62,8 +69,12 @@ export default function AdminUsers() {
     setLoading(true);
     setErr("");
     try {
-      const res = await adminService.getUsers();
+      const [res, verRes] = await Promise.all([
+        adminService.getUsers(),
+        listVerificationRequests().catch(() => []),
+      ]);
       setUsers(Array.isArray(res) ? res : res?.users || []);
+      setPendingVerCount((Array.isArray(verRes) ? verRes : []).filter((v) => v.status === "pending").length);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load users."));
     } finally {
@@ -185,10 +196,10 @@ export default function AdminUsers() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="User Management"
-        description="Search accounts, review verification status, suspend or reactivate users, and inspect profiles."
+        title="Users"
+        description="Manage accounts, verification queue, and user access."
         actions={
-          selectedIds.length > 0 && (
+          selectedIds.length > 0 && activeTab === "all" && (
             <Button
               variant="secondary"
               onClick={() => {
@@ -202,6 +213,20 @@ export default function AdminUsers() {
           )
         }
       />
+
+      <Tabs
+        activeId={activeTab}
+        onChange={(next) => setSearchParams(next === "verifications" ? { tab: "verifications" } : {})}
+        tabs={[
+          { id: "all", label: "All users", count: users.length },
+          { id: "verifications", label: "Verification queue", count: pendingVerCount },
+        ]}
+      />
+
+      {activeTab === "verifications" ? (
+        <AdminVerifications embedded />
+      ) : (
+        <>
 
       <FilterBar>
         <div className="w-full sm:w-56">
@@ -448,6 +473,9 @@ export default function AdminUsers() {
           <Input id="del-reason" label="Reason" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="Account cleanup or duplicate" />
         </div>
       </ConfirmDialog>
+        </>
+      )}
     </div>
   );
 }
+

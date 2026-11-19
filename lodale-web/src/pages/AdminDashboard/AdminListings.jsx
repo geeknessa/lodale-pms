@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, Building2, Home, PauseCircle, Star } from "lucide-react";
 import {
   Badge,
@@ -17,9 +18,11 @@ import {
   SkeletonTable,
   StatusChip,
   Table,
+  Tabs,
 } from "../../components/ui";
 import { propertyService } from "../../services/propertyService";
 import { adminService } from "../../services/adminService";
+import AdminRequests from "./AdminRequests";
 import { recordAuditLog } from "../../services/mock/adminStore";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -52,9 +55,12 @@ function detectFraudSignals(prop, allProps) {
 }
 
 export default function AdminListings() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "flagged" ? "flagged" : "all";
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [listings, setListings] = useState([]);
+  const [flaggedCount, setFlaggedCount] = useState(0);
   const [featuredIds, setFeaturedIds] = useState({});
 
   const [statusFilter, setStatusFilter] = useState("all");
@@ -69,15 +75,18 @@ export default function AdminListings() {
     setLoading(true);
     setErr("");
     try {
-      const [pubRes, pendRes] = await Promise.all([
+      const [pubRes, pendRes, reqRes] = await Promise.all([
         propertyService.getProperties().catch(() => []),
         adminService.getPendingProperties().catch(() => []),
+        adminService.getPendingRequests().catch(() => []),
       ]);
       const pub = Array.isArray(pubRes) ? pubRes : pubRes?.properties || [];
       const pend = Array.isArray(pendRes) ? pendRes : pendRes?.properties || [];
+      const reqs = Array.isArray(reqRes) ? reqRes : [];
       const mergedMap = new Map();
       for (const p of [...pub, ...pend]) mergedMap.set(String(p.id), p);
       setListings([...mergedMap.values()]);
+      setFlaggedCount(pend.length + reqs.length);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load listings."));
     } finally {
@@ -141,7 +150,21 @@ export default function AdminListings() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Listings" description="Monitor live listings, spot fraud signals, and pause non-compliant properties." />
+      <PageHeader title="Listings" description="Monitor live listings, flagged submissions, and property requests." />
+
+      <Tabs
+        activeId={activeTab}
+        onChange={(next) => setSearchParams(next === "flagged" ? { tab: "flagged" } : {})}
+        tabs={[
+          { id: "all", label: "All listings", count: listings.length },
+          { id: "flagged", label: "Flagged for review", count: flaggedCount },
+        ]}
+      />
+
+      {activeTab === "flagged" ? (
+        <AdminRequests embedded />
+      ) : (
+        <>
 
       <FilterBar>
         <div className="w-full sm:w-40">
@@ -263,6 +286,9 @@ export default function AdminListings() {
       >
         <Input id="lst-pause-reason" label="Reason (shown to landlord)" value={pauseReason} onChange={(e) => setPauseReason(e.target.value)} placeholder="Duplicate listing, misleading photos, or unverified ownership" />
       </Modal>
+        </>
+      )}
     </div>
   );
 }
+

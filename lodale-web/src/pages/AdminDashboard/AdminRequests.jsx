@@ -42,7 +42,7 @@ function waitTimerLabel(iso) {
   return hrs >= 24 ? `${Math.floor(hrs / 24)}d ${hrs % 24}h waiting` : `${hrs}h waiting`;
 }
 
-export default function AdminRequests() {
+export default function AdminRequests({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [queue, setQueue] = useState([]);
@@ -162,7 +162,8 @@ export default function AdminRequests() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded && (
+        <PageHeader
         title="Property Requests"
         description="Flagged-only moderation queue (oldest first). Unverified landlords are never auto-approved."
         actions={
@@ -182,6 +183,7 @@ export default function AdminRequests() {
           </div>
         }
       />
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={ShieldCheck} label="Auto-Approved Today" value={stats.autoApprovedToday} state="success" />
@@ -317,3 +319,4 @@ export default function AdminRequests() {
     </div>
   );
 }
+

@@ -48,16 +48,12 @@ export const ROUTES_BY_ROLE = {
   admin: [
     "/admin/overview",
     "/admin/users",
-    "/admin/verifications",
     "/admin/listings",
-    "/admin/requests",
     "/admin/reviews",
     "/admin/support",
-    "/admin/recycle-bin",
     "/admin/payments",
     "/admin/audit",
     "/admin/platform-settings",
-    "/admin/profile",
   ],
 };
 

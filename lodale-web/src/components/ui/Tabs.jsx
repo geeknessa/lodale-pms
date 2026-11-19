@@ -1,4 +1,5 @@
-export default function Tabs({ tabs = [], activeId, onChange, className = "" }) {
+export default function Tabs({ tabs = [], activeId, value, onChange, className = "" }) {
+  const currentId = activeId ?? value;
   return (
     <div className="relative max-w-full overflow-hidden">
       <div
@@ -6,7 +7,7 @@ export default function Tabs({ tabs = [], activeId, onChange, className = "" }) 
         className={`flex max-w-full flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 rounded-[12px] bg-[var(--lodale-surface-muted)] p-1 border border-[var(--lodale-border)] ${className}`}
       >
         {tabs.map((tab) => {
-          const active = tab.id === activeId;
+          const active = tab.id === currentId;
           return (
             <button
               key={tab.id}

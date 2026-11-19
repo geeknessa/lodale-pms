@@ -79,32 +79,14 @@ export const NAVIGATION_BY_ROLE = {
   ],
 
   admin: [
-    { id: "overview", label: "Dashboard Overview", to: "/admin/overview", icon: LayoutDashboard },
-    {
-      id: "safety-group",
-      label: "Safety and Management",
-      icon: ShieldCheck,
-      children: [
-        { id: "users", label: "User Management", to: "/admin/users", icon: Users },
-        { id: "verifications", label: "Verifications", to: "/admin/verifications", icon: ClipboardCheck },
-        { id: "listings", label: "Listings", to: "/admin/listings", icon: Building2 },
-        { id: "requests", label: "Property Requests", to: "/admin/requests", icon: FileText },
-        { id: "reviews", label: "Review Moderation", to: "/admin/reviews", icon: ShieldAlert },
-        { id: "support", label: "Support Messages", to: "/admin/support", icon: MessageSquare },
-        { id: "recycle-bin", label: "Recycle Bin", to: "/admin/recycle-bin", icon: Trash2 },
-      ],
-    },
-    {
-      id: "business-group",
-      label: "Business and System",
-      icon: Activity,
-      children: [
-        { id: "payments", label: "Payments and Revenue", to: "/admin/payments", icon: Wallet },
-        { id: "audit", label: "Audit Log", to: "/admin/audit", icon: FileText },
-        { id: "platform-settings", label: "Platform Settings", to: "/admin/platform-settings", icon: Sliders },
-      ],
-    },
-    { id: "profile", label: "My Profile", to: "/admin/profile", icon: User },
+    { id: "overview", label: "Overview", to: "/admin/overview", icon: LayoutDashboard },
+    { id: "users", label: "Users", to: "/admin/users", icon: Users },
+    { id: "listings", label: "Listings", to: "/admin/listings", icon: Building2 },
+    { id: "reviews", label: "Reviews", to: "/admin/reviews", icon: ShieldAlert },
+    { id: "support", label: "Support", to: "/admin/support", icon: MessageSquare },
+    { id: "payments", label: "Payments", to: "/admin/payments", icon: Wallet },
+    { id: "audit", label: "Audit Log", to: "/admin/audit", icon: FileText },
+    { id: "platform-settings", label: "Settings", to: "/admin/platform-settings", icon: Sliders },
   ],
 };
 
@@ -114,3 +96,4 @@ export const PRIMARY_ACTION_BY_ROLE = {
   manager: { label: "View Properties", to: "/dashboard/manager/properties" },
   admin: null,
 };
+

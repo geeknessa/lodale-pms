@@ -37,7 +37,7 @@ function isOver48Hours(iso) {
   return Date.now() - new Date(iso).getTime() > 48 * 3600000;
 }
 
-export default function AdminVerifications() {
+export default function AdminVerifications({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("name_correction");
@@ -93,11 +93,13 @@ export default function AdminVerifications() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Verifications"
-        description="Review failed NIN lookups, name corrections, and foreign-resident alternative IDs."
-        actions={<PreviewTag />}
-      />
+      {!embedded && (
+        <PageHeader
+          title="Verifications"
+          description="Review failed NIN lookups, name corrections, and foreign-resident alternative IDs."
+          actions={<PreviewTag />}
+        />
+      )}
 
       <Tabs
         value={tab}
@@ -287,3 +289,4 @@ export default function AdminVerifications() {
     </div>
   );
 }
+

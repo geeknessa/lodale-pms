@@ -24,7 +24,7 @@ function daysLeftOf30(deletedAt) {
   return Math.max(0, 30 - elapsed);
 }
 
-export default function AdminRecycleBin() {
+export default function AdminRecycleBin({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("users");
@@ -96,10 +96,12 @@ export default function AdminRecycleBin() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Recycle Bin"
-        description="Soft-deleted items are retained for 30 days. Financial records are never purged."
-      />
+      {!embedded && (
+        <PageHeader
+          title="Recycle Bin"
+          description="Soft-deleted items are retained for 30 days. Financial records are never purged."
+        />
+      )}
 
       <Tabs
         value={tab}
@@ -163,3 +165,4 @@ export default function AdminRecycleBin() {
     </div>
   );
 }
+
