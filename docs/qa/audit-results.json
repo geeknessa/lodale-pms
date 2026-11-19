@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T14:55:30.177Z",
+  "generatedAt": "2026-11-19T21:43:49.818Z",
   "quick": true,
   "results": [
     {
@@ -15,11 +15,7 @@
       "scrollWidth": 390,
       "innerWidth": 390,
       "offendingSelectors": [],
-      "brokenImages": [
-        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-        "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
-        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1600&q=80"
-      ],
+      "brokenImages": [],
       "screenshot": "docs/screenshots/qa/public/explore-390-light.png"
     },
     {
@@ -51,9 +47,7 @@
       "scrollWidth": 390,
       "innerWidth": 390,
       "offendingSelectors": [],
-      "brokenImages": [
-        "/src/assets/skyline_apartment.png"
-      ],
+      "brokenImages": [],
       "screenshot": "docs/screenshots/qa/public/login-390-light.png"
     },
     {
@@ -941,14 +935,10 @@
       "route": "/dashboard/tenant/home",
       "width": 390,
       "theme": "light",
-      "consoleErrors": [
-        "Failed to load resource: net::ERR_NETWORK_CHANGED"
-      ],
+      "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [
-        "GET http://localhost:5173/src/assets/dark_modern_villa_v2.png?import (net::ERR_NETWORK_CHANGED)"
-      ],
+      "failedRequests": [],
       "hasOverflow": false,
       "scrollWidth": 390,
       "innerWidth": 390,

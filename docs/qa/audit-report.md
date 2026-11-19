@@ -1,6 +1,6 @@
 # Lodale QA Browser Audit Report
 
-- **Generated:** 2026-11-19T14:55:30.190Z
+- **Generated:** 2026-11-19T21:43:49.825Z
 - **Mode:** Quick (390px, 1440px · light)
 - **Total checks:** 92
 
@@ -8,9 +8,9 @@
 
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
-| `/explore` | 390 | light | 0 | 0 | 0 | No | 3 |
+| `/explore` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/explore` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/login` | 390 | light | 0 | 0 | 0 | No | 1 |
+| `/login` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/login` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/signup` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/signup` | 1440 | light | 0 | 0 | 0 | No | 0 |
@@ -81,7 +81,7 @@
 
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
-| `/dashboard/tenant/home` | 390 | light | 1 | 0 | 1 | No | 0 |
+| `/dashboard/tenant/home` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/tenant/home` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/tenant/search` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/tenant/search` | 1440 | light | 0 | 0 | 0 | No | 0 |

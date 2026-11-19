@@ -25,18 +25,18 @@ export const reminderService = {
       autoInspectionRemindersEnabled: true,
       inspectionLeadDays: [3, 1], // Days before inspection date
       inspectionCustomMessage: "Hi! This is a reminder regarding your scheduled property inspection for {property} on {inspectionDate} at {inspectionTime}.",
-      
+
       // Auto-Nudge Lease Renewal Settings
       autoNudgeEnabled: true,
       autoNudgeDays: 60,
       autoNudgeRentIncreaseProposed: 0,
       autoNudgeRentIncreaseType: "fixed", // "fixed" or "percentage"
-      
+
       // Smart Rent & Penalty Automations
       gracePeriodDays: 3,
       lateFeeAmount: 0,
       lateFeeType: "fixed", // "fixed" or "percentage"
-      
+
       // Move-out Checklists
       moveOutChecklistDays: 14,
 
@@ -406,7 +406,7 @@ export const reminderService = {
       // If past grace period
       if (diffDays > settings.gracePeriodDays) {
         const feeDispatchId = `late_fee_${invoice.id}_${today.toISOString().split('T')[0]}`;
-        
+
         if (!dispatchLog.includes(feeDispatchId)) {
           try {
             // Generate late fee via rent service API
@@ -414,7 +414,7 @@ export const reminderService = {
             if (settings.lateFeeType === "percentage") {
               feeAmount = (invoice.amount || 0) * (settings.lateFeeAmount / 100);
             }
-            
+
             await apiClient('/rent/invoice', {
               method: 'POST',
               body: {

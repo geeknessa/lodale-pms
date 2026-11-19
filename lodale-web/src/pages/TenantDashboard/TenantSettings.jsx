@@ -155,8 +155,8 @@ export default function TenantSettings() {
                     type="button"
                     onClick={() => setTab(s.id)}
                     className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${active
-                        ? "bg-[var(--lodale-primary)] text-white"
-                        : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] hover:text-[var(--lodale-ink)]"
+                      ? "bg-[var(--lodale-primary)] text-white"
+                      : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] hover:text-[var(--lodale-ink)]"
                       }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
