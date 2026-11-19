@@ -1,529 +1,386 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Search, Phone, Video, Send, Paperclip,
-  Building2, ArrowLeft, Trash2, Loader2, AlertTriangle, RotateCcw,
-  FileText, Download
+  ArrowLeft,
+  BellOff,
+  CheckCheck,
+  FileText,
+  Flag,
+  MessageSquare,
+  Paperclip,
+  Send,
+  UserPlus,
+  Volume2,
 } from "lucide-react";
-import { triggerToast } from "../../context/ToastContext";
-import { supportService } from "../../services/supportService";
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  errorMessage,
+  Input,
+  PageHeader,
+  PreviewTag,
+  SkeletonCard,
+} from "../../components/ui";
 import { chatService } from "../../services/chatService";
-import Avatar from "../../components/Avatar";
-import Button from "../../components/Button";
-import gsap from "gsap";
-import "./TenantChat.css";
+import { supportService } from "../../services/supportService";
+import { reportConversation, uploadChatAttachment } from "../../services/mock/chatAttachmentMock";
+import { safeGetItem } from "../../utils/safeStorage";
+import { triggerToast } from "../../context/ToastContext";
 
-export default function TenantChat({ setActiveTab }) {
-  const [chats, setChats] = useState([]);
-  const [activeChatId, setActiveChatId] = useState(() => sessionStorage.getItem("activeChatPartnerId") || localStorage.getItem("activeChatPartnerId") || null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [newMessage, setNewMessage] = useState("");
-  const [isSending, setIsSending] = useState(false);
-  const [isLoadingData, setIsLoadingData] = useState(true);
-  const [loadingThread, setLoadingThread] = useState(false);
-  const [mobileShowSidebar, setMobileShowSidebar] = useState(true);
+const GROUPS = [
+  { key: "landlords", label: "Landlords" },
+  { key: "managers", label: "Managers" },
+  { key: "support", label: "Support" },
+];
 
+function classifyGroup(conv) {
+  if (conv.isSupport) return "support";
+  const r = String(conv.role || conv.partner_role || "").toLowerCase();
+  if (r.includes("manager")) return "managers";
+  return "landlords";
+}
+
+function formatTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export default function TenantChat() {
+  const myId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
+
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  const [conversations, setConversations] = useState([]);
   const [supportMessages, setSupportMessages] = useState([]);
-  const [threadMessages, setThreadMessages] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadingThread, setLoadingThread] = useState(false);
 
-  const messagesEndRef = useRef(null);
-  const chatListRef = useRef(null);
-  const messageThreadRef = useRef(null);
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [pendingAttachment, setPendingAttachment] = useState(null);
+  const [mutedIds, setMutedIds] = useState({});
+  const [landlordAddedIds, setLandlordAddedIds] = useState({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const bottomRef = useRef(null);
 
-  const [chatError, setChatError] = useState(null);
-
-  const fetchChatData = async () => {
+  const loadConversations = useCallback(async () => {
+    setLoading(true);
+    setErr("");
     try {
-      setChatError(null);
-      // Fetch Chat Conversations
-      const convos = await chatService.getConversations();
-
-      // Inject Support Thread at top
-      const supportThread = {
-        partner_id: "lodale-support",
-        first_name: "Lodale",
-        last_name: "Admin",
-        avatar_url: "/logo_black.svg",
-        last_message: supportMessages.length > 0 ? supportMessages[supportMessages.length - 1].message : "Lodale Official Support Team",
-        last_message_time: supportMessages.length > 0 ? supportMessages[supportMessages.length - 1].created_at : new Date(),
-        isSupport: true
-      };
-
-      const seen = new Set();
-      const uniqueConvos = [];
-      const allConvos = [supportThread, ...(convos || [])];
-      for (const c of allConvos) {
-        const pId = String(c.partner_id || c.id || "lodale-support");
-        if (!seen.has(pId)) {
-          seen.add(pId);
-          uniqueConvos.push(c);
-        }
-      }
-      setChats(uniqueConvos);
-    } catch (err) {
-      console.error(err);
-      setChatError("Failed to sync conversations. Please check your connection.");
+      const [convs, supp] = await Promise.all([
+        chatService.getConversations().catch(() => []),
+        supportService.getUserMessages().catch(() => []),
+      ]);
+      const normalized = (Array.isArray(convs) ? convs : []).map((c) => ({
+        id: String(c.partner_id || c.partnerId || c.id),
+        name: c.partner_name || c.name || "Conversation",
+        role: c.partner_role || c.role || "landlord",
+        lastMessage: c.last_message || c.message || "",
+        unread: Number(c.unread_count || 0),
+        contextLabel: c.property_title || c.application_id || c.request_title || "",
+        propertyId: c.property_id || null,
+      }));
+      const suppList = Array.isArray(supp) ? supp : supp?.messages || [];
+      setSupportMessages(suppList);
+      setConversations([
+        ...normalized,
+        {
+          id: "support",
+          name: "Lodale Support",
+          isSupport: true,
+          lastMessage: suppList[suppList.length - 1]?.message || "Ask Lodale support anything",
+          unread: 0,
+          contextLabel: "Support Desk",
+        },
+      ]);
+    } catch (e) {
+      setErr(errorMessage(e, "Unable to load messages."));
     } finally {
-      setIsLoadingData(false);
+      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    const checkPendingPartner = () => {
-      const pendingPartnerId = sessionStorage.getItem("activeChatPartnerId") || localStorage.getItem("activeChatPartnerId");
-      if (pendingPartnerId) {
-        setActiveChatId(pendingPartnerId);
-        setMobileShowSidebar(false);
-        sessionStorage.removeItem("activeChatPartnerId");
-        localStorage.removeItem("activeChatPartnerId");
-      }
-    };
-    checkPendingPartner();
-    window.addEventListener("focus", checkPendingPartner);
-    return () => window.removeEventListener("focus", checkPendingPartner);
   }, []);
 
-  // Initial Data Fetching
   useEffect(() => {
-    fetchChatData();
-    const interval = setInterval(fetchChatData, 12000);
-    return () => clearInterval(interval);
-  }, [supportMessages]);
+    loadConversations();
+  }, [loadConversations]);
 
-  // Fetch support messages separately
+  const selectedConv = useMemo(
+    () => conversations.find((c) => c.id === selectedId) || null,
+    [conversations, selectedId]
+  );
+
   useEffect(() => {
-    const fetchSupport = async () => {
-      const msgs = await supportService.getUserMessages();
-      setSupportMessages(msgs || []);
-    };
-    fetchSupport();
-    const interval = setInterval(fetchSupport, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Fetch individual thread messages when active chat changes
-  useEffect(() => {
-    if (!activeChatId) return;
-
-    if (activeChatId === "lodale-support") {
-      setThreadMessages(supportMessages.map(m => ({
-        id: m.id,
-        isMine: m.sender_role === 'tenant',
-        text: m.message,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      })));
-      return;
-    }
-
-    const fetchThread = async () => {
-      setLoadingThread(true);
-      try {
-        const msgs = await chatService.getMessages(activeChatId);
-        setThreadMessages(msgs.map(m => ({
-          id: m.id,
-          isMine: m.sender_id !== activeChatId,
+    if (!selectedId) return;
+    if (selectedId === "support") {
+      setMessages(
+        supportMessages.map((m, i) => ({
+          id: m.id || `supp-${i}`,
+          senderId: m.sender_role === "admin" ? "admin" : myId,
           text: m.message,
-          time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        })));
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoadingThread(false);
-      }
-    };
-
-    fetchThread();
-    const interval = setInterval(fetchThread, 4000);
-    return () => clearInterval(interval);
-  }, [activeChatId, supportMessages]);
-
-  // Scroll to bottom of message thread
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [threadMessages]);
-
-  // GSAP animations on active chat change
-  useEffect(() => {
-    if (activeChatId && messageThreadRef.current) {
-      const bubbles = messageThreadRef.current.querySelectorAll(".lc-bubble-wrapper");
-      gsap.fromTo(bubbles,
-        { opacity: 0, y: 15 },
-        { opacity: 1, y: 0, duration: 0.45, stagger: 0.05, ease: "power2.out" }
+          at: m.created_at,
+        }))
       );
-    }
-  }, [activeChatId]);
-
-  const activeChat = chats.find(c => c.partner_id === activeChatId);
-
-  const filteredChats = chats.filter(c => {
-    const name = c.isSupport ? "Lodale Admin" : `${c.first_name || ''} ${c.last_name || ''}`.trim();
-    return name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.last_message || "").toLowerCase().includes(searchQuery.toLowerCase());
-  });
-
-  const handleDeleteConversation = async () => {
-    if (!activeChatId || activeChatId === "lodale-support") return;
-    const confirmDelete = window.confirm("Are you sure you want to delete this conversation? This will clear all messages with this contact.");
-    if (!confirmDelete) return;
-
-    try {
-      await chatService.deleteConversation(activeChatId);
-      triggerToast("Conversation deleted", "info", "Deleted");
-      setActiveChatId(null);
-      fetchChatData();
-    } catch (err) {
-      triggerToast("Failed to delete conversation", "error");
-    }
-  };
-
-  const handleSendMessage = async (e) => {
-    if (e) e.preventDefault();
-    if (!newMessage.trim() || !activeChatId || isSending) return;
-
-    setIsSending(true);
-    if (activeChatId === "lodale-support") {
-      try {
-        const sent = await supportService.sendMessage(newMessage);
-        setSupportMessages(prev => [...prev, sent]);
-        setNewMessage("");
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-      } catch (err) {
-        triggerToast("Failed to send message to Lodale Admin", "error");
-      } finally {
-        setIsSending(false);
-      }
       return;
     }
+    let active = true;
+    setLoadingThread(true);
+    chatService
+      .getMessages(selectedId)
+      .then((res) => {
+        if (!active) return;
+        setMessages(
+          (Array.isArray(res) ? res : []).map((m, i) => ({
+            id: m.id || `msg-${i}`,
+            senderId: String(m.sender_id || m.senderId || ""),
+            text: m.message || m.text || "",
+            at: m.created_at,
+          }))
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingThread(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, supportMessages, myId]);
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = conversations.filter(
+      (c) => !q || c.name.toLowerCase().includes(q) || c.lastMessage.toLowerCase().includes(q)
+    );
+    return GROUPS.map((g) => ({
+      ...g,
+      items: filtered.filter((c) => classifyGroup(c) === g.key),
+    }));
+  }, [conversations, search]);
+
+  const handleAttach = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPendingAttachment(await uploadChatAttachment(file));
+  };
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!selectedConv) return;
+    const text = pendingAttachment
+      ? `${draft.trim() ? `${draft.trim()} ` : ""}[Attachment: ${pendingAttachment.name}]`
+      : draft.trim();
+    if (!text) return;
+    setSending(true);
     try {
-      await chatService.sendMessage(activeChatId, newMessage);
-      setNewMessage("");
-      const msgs = await chatService.getMessages(activeChatId);
-      setThreadMessages(msgs.map(m => ({
-        id: m.id,
-        isMine: m.sender_id !== activeChatId,
-        text: m.message,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      })));
-    } catch (err) {
-      triggerToast("Failed to send message", "error");
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const chatFileInputRef = useRef(null);
-
-  const handlePaperclipFile = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        triggerToast("File size exceeds 5MB limit.", "error");
-        return;
+      if (selectedConv.isSupport) {
+        await supportService.sendMessage(text);
+        setSupportMessages((prev) => [...prev, { id: `local-${Date.now()}`, message: text, created_at: new Date().toISOString() }]);
+      } else {
+        await chatService.sendMessage(selectedConv.id, text, selectedConv.propertyId);
+        setMessages((prev) => [...prev, { id: `local-${Date.now()}`, senderId: String(myId || "me"), text, at: new Date().toISOString() }]);
       }
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const dataUrl = event.target.result;
-        const msg = `[DOCUMENT UPLOADED]\nDocument Type: Chat Attachment\nFile Name: ${file.name}\nData: ${dataUrl}`;
-        if (activeChatId) {
-          try {
-            await chatService.sendMessage(activeChatId, msg);
-            triggerToast(`Sent attachment "${file.name}"`, "success");
-            const msgs = await chatService.getMessages(activeChatId);
-            setThreadMessages(msgs.map(m => ({
-              id: m.id,
-              isMine: m.sender_id !== activeChatId,
-              text: m.message,
-              time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            })));
-          } catch (err) {
-            triggerToast("Failed to send attachment", "error");
-          }
-        }
-      };
-      reader.readAsDataURL(file);
+      setDraft("");
+      setPendingAttachment(null);
+    } catch (errSend) {
+      triggerToast(errorMessage(errSend, "Failed to send message."), "error");
+    } finally {
+      setSending(false);
     }
-  };
-
-  const renderMessageText = (text) => {
-    if (!text) return "";
-    if (text.startsWith("[DOCUMENT UPLOADED]")) {
-      const typeMatch = text.match(/Document Type:\s*(.+)/);
-      const nameMatch = text.match(/File Name:\s*(.+)/);
-      const dataMatch = text.match(/Data:\s*(.+)/);
-
-      const docType = typeMatch ? typeMatch[1].trim() : "Attached Document";
-      const fileName = nameMatch ? nameMatch[1].trim() : "Document File";
-      const dataUrl = dataMatch ? dataMatch[1].trim() : null;
-
-      return (
-        <div className="p-3 bg-white/10 rounded-xl border border-white/20 my-1 space-y-2 text-left">
-          <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-current shrink-0" />
-            <div>
-              <p className="font-bold text-xs">{docType}</p>
-              <p className="text-[11px] opacity-80">{fileName}</p>
-            </div>
-          </div>
-          {dataUrl && (
-            <a
-              href={dataUrl}
-              download={fileName}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1 bg-white text-moss-900 dark:bg-[#07130D] dark:text-white rounded-lg text-xs font-bold shadow-sm hover:opacity-90 transition-opacity"
-            >
-              <Download className="h-3.5 w-3.5" /> Download / View Document
-            </a>
-          )}
-        </div>
-      );
-    }
-    return text;
   };
 
   return (
-    <div className={`lc-container ${mobileShowSidebar ? "mobile-sidebar-active" : "mobile-thread-active"}`}>
-      <input
-        type="file"
-        ref={chatFileInputRef}
-        onChange={handlePaperclipFile}
-        accept="image/*,application/pdf,.doc,.docx"
-        className="hidden"
+    <div className="space-y-4">
+      <PageHeader
+        title="Chat"
+        description="Message landlords or managers after viewing or applying for a listing."
       />
 
-      {/* 1. LEFT COLUMN: Chat List */}
-      <div className="lc-sidebar">
-
-        {/* Header */}
-        <div className="lc-sidebar-header flex items-center justify-between" style={{ padding: "20px 20px 12px 20px", textAlign: "left" }}>
-          <h2 className="lc-sidebar-title" style={{ fontSize: "20px", fontWeight: "850", color: "var(--tenant-text-main)", margin: 0, letterSpacing: "-0.02em" }}>Messages</h2>
-        </div>
-
-        {/* Sort & Search */}
-        <div className="lc-search-bar-row">
-          <div className="lc-search-wrapper" style={{ width: '100%' }}>
-            <Search className="lc-search-icon" />
-            <input
-              type="text"
-              placeholder="Search chats..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="lc-search-input"
-            />
+      {err && (
+        <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[var(--lodale-danger)]">{err}</p>
+            <Button size="sm" variant="secondary" onClick={loadConversations}>Retry</Button>
           </div>
-        </div>
+        </Card>
+      )}
 
-        {/* Chat Thread Cards */}
-        <div className="lc-list-stack" ref={chatListRef}>
-          {isLoadingData ? (
-            <div className="flex flex-col items-center justify-center p-8 text-center space-y-3">
-              <Loader2 className="h-6 w-6 animate-spin text-moss-700 dark:text-[#E5C583]" />
-              <span className="text-xs font-bold text-ink-700 dark:text-cream-100">Syncing conversations...</span>
-            </div>
-          ) : chatError ? (
-            <div className="flex flex-col items-center justify-center p-6 text-center space-y-2">
-              <AlertTriangle className="h-8 w-8 text-rose-500" />
-              <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">{chatError}</p>
-              <button
-                onClick={fetchChatData}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-moss-600 dark:bg-[#E5C583] text-white dark:text-[#263b33] text-xs font-bold rounded-xl cursor-pointer hover:opacity-90 transition-opacity"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Try Again
-              </button>
-            </div>
-          ) : filteredChats.length > 0 ? (
-            filteredChats.map((chat, idx) => {
-              const isActive = chat.partner_id === activeChatId;
-              const name = chat.isSupport ? "Lodale Admin" : `${chat.first_name || ''} ${chat.last_name || ''}`.trim() || "Landlord Partner";
-
-              let timeStr = "Just now";
-              if (chat.last_message_time) {
-                const d = new Date(chat.last_message_time);
-                if (!isNaN(d.getTime())) {
-                  timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                }
-              }
-
-              return (
-                <div
-                  key={chat.partner_id ? `tchat-${chat.partner_id}-${idx}` : `tchat-idx-${idx}`}
-                  className={`lc-chat-card ${isActive ? "active" : ""}`}
-                  onClick={() => {
-                    setActiveChatId(chat.partner_id);
-                    setMobileShowSidebar(false);
-                  }}
-                >
-                  <div className="lc-card-avatar-wrapper">
-                    <Avatar src={chat.avatar_url} name={name} className="lc-card-avatar rounded-full" />
-                    <span className="lc-online-badge" />
-                  </div>
-
-                  <div className="lc-card-info">
-                    <div className="lc-card-header-row">
-                      <span className="lc-card-name">{name}</span>
-                      <span className="lc-card-time">{timeStr}</span>
-                    </div>
-                    <p className="lc-card-snippet">{chat.last_message || "Start a conversation"}</p>
-                  </div>
-
-                  {isActive && <div className="lc-active-indicator" />}
-                </div>
-              );
-            })
-          ) : (
-            <div className="lc-empty-chats flex flex-col items-center justify-center p-6 text-center">
-              <p className="text-xs font-semibold text-ink-700 dark:text-cream-100">No active conversations yet.</p>
-              <span className="text-[11px] text-ink-400 mt-1 mb-3">Initiate a chat from your property applications or search listings.</span>
-              <Button
-                onClick={() => {
-                  if (setActiveTab) setActiveTab(4);
-                }}
-                className="bg-[#2C4633] dark:bg-[#E5C583] text-white dark:text-[#263b33] text-xs font-bold px-3 py-1.5 rounded-xl"
-              >
-                View Applications
-              </Button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* 2. MIDDLE COLUMN: Active Chat Thread */}
-      {activeChat ? (
-        <div className="lc-thread-wrapper">
-          {/* Header */}
-          <div className="lc-thread-header">
-            {/* Mobile Back Button */}
-            <button
-              className="lc-mobile-back-btn p-2 mr-2 text-ink-500 hover:bg-ink-100 rounded-lg lg:hidden"
-              onClick={() => setMobileShowSidebar(true)}
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-
-            <div className="lc-header-tenant-info">
-              <Avatar
-                src={activeChat.avatar_url}
-                name={activeChat.isSupport ? "Lodale Admin" : `${activeChat.first_name || ''} ${activeChat.last_name || ''}`.trim()}
-                className="lc-header-avatar rounded-full"
-              />
-              <div>
-                <h3 className="lc-header-name">
-                  {activeChat.isSupport ? "Lodale Official Support" : `${activeChat.first_name || ''} ${activeChat.last_name || ''}`.trim()}
-                </h3>
-                <span className="lc-header-status text-moss-600 dark:text-moss-400">Online</span>
-              </div>
-            </div>
-
-            <div className="lc-header-actions flex items-center gap-1">
-              <button className="lc-header-btn" title="Voice Call">
-                <Phone className="h-4.5 w-4.5" />
-              </button>
-              <button className="lc-header-btn" title="Video Call">
-                <Video className="h-4.5 w-4.5" />
-              </button>
-              {activeChatId !== "lodale-support" && (
-                <button
-                  className="lc-header-btn text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 p-2 rounded-lg transition-colors cursor-pointer"
-                  title="Delete Conversation"
-                  onClick={handleDeleteConversation}
-                >
-                  <Trash2 className="h-4.5 w-4.5 text-rose-600" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Scrollable messages area */}
-          <div className="lc-messages-container" ref={messageThreadRef}>
-            {activeChatId === "lodale-support" && (
-              <div className="p-3 mb-4 mx-4 rounded-xl bg-emerald-50 dark:bg-[#1A2E22] border border-emerald-200 dark:border-[#2A4B36] text-center shadow-sm">
-                <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                  Lodale Official Support
-                </p>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 leading-tight">
-                  Send a message here if you have any problems or complaints. Our team will respond shortly.
-                </p>
-              </div>
-            )}
-
-            <div className="lc-date-divider">
-              <span>Today</span>
-            </div>
-
-            {loadingThread ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center space-y-3 my-auto">
-                <Loader2 className="h-7 w-7 animate-spin text-moss-700 dark:text-[#E5C583]" />
-                <span className="text-xs font-bold text-ink-600 dark:text-cream-100/70">Syncing conversation messages...</span>
-              </div>
-            ) : threadMessages.length === 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "60px 20px", color: "var(--text-muted)", textAlign: "center" }}>
-                <span style={{ fontSize: "28px" }}>💬</span>
-                <p style={{ fontSize: "13px", fontWeight: "700", color: "var(--text-primary)", margin: "12px 0 4px 0" }}>No Messages Yet</p>
-                <p style={{ fontSize: "11.5px", margin: 0, maxWidth: "200px", lineHeight: "1.4" }}>Send a message to start the conversation.</p>
-              </div>
-            ) : (
-              threadMessages.map((msg, index) => {
-                const isMine = msg.isMine;
-                return (
-                  <div key={msg.id ? `tmsg-${msg.id}-${index}` : `tmsg-idx-${index}`} className={`lc-bubble-wrapper ${isMine ? "outgoing" : "incoming"}`}>
-                    {!isMine && (
-                      <Avatar
-                        src={activeChat.avatar_url}
-                        name={activeChat.isSupport ? "Lodale Admin" : `${activeChat.first_name || ''} ${activeChat.last_name || ''}`.trim()}
-                        className="lc-bubble-avatar rounded-full"
-                      />
-                    )}
-                    <div className="lc-bubble-content">
-                      <div className="lc-bubble text-[13px]">{renderMessageText(msg.text)}</div>
-                      <span className="lc-bubble-time">{msg.time}</span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          {/* Form input */}
-          <form className="lc-input-form" onSubmit={handleSendMessage}>
-            <button
-              type="button"
-              className="lc-input-btn"
-              title="Attach Document or Image"
-              onClick={() => chatFileInputRef.current?.click()}
-            >
-              <Paperclip className="h-5 w-5" />
-            </button>
-
-            <input
-              type="text"
-              placeholder="Type your message..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              className="lc-input-field text-[13.5px]"
-            />
-
-            <button
-              type="submit"
-              disabled={isSending || !newMessage.trim()}
-              className="lc-send-btn disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer"
-              title="Send Message"
-            >
-              {isSending ? (
-                <Loader2 className="h-4.5 w-4.5 animate-spin text-white shrink-0" />
-              ) : (
-                <Send className="h-4.5 w-4.5 text-white" />
-              )}
-            </button>
-          </form>
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-4"><SkeletonCard /></div>
+          <div className="md:col-span-8"><SkeletonCard /></div>
         </div>
       ) : (
-        <div className="lc-thread-wrapper lc-no-active hidden lg:flex">
-          <Building2 className="h-14 w-14 text-ink-200 mb-2 animate-bounce" />
-          <h3>Select a conversation</h3>
-          <p>Choose a chat from the list on the left to view messages.</p>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 min-h-[540px]">
+          <Card padding="p-0" className={`md:col-span-4 flex flex-col overflow-hidden ${selectedConv ? "hidden md:flex" : "flex"}`}>
+            <div className="p-3 border-b border-[var(--lodale-border)]">
+              <Input id="tchat-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search conversations..." />
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[var(--lodale-border)]">
+              {grouped.map((group) => (
+                <div key={group.key} className="py-2">
+                  <p className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">{group.label}</p>
+                  {group.items.length === 0 ? (
+                    <p className="px-4 py-2 text-xs text-[var(--lodale-ink-muted)]">No {group.label.toLowerCase()} yet</p>
+                  ) : (
+                    group.items.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setSelectedId(c.id)}
+                        className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 cursor-pointer ${
+                          c.id === selectedId ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-[var(--lodale-ink)] truncate">{c.name}</p>
+                          <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{c.lastMessage}</p>
+                        </div>
+                        {c.unread > 0 && <Badge variant="info">{c.unread}</Badge>}
+                      </button>
+                    ))
+                  )}
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card padding="p-0" className={`md:col-span-8 flex flex-col overflow-hidden ${selectedConv ? "flex" : "hidden md:flex"}`}>
+            {!selectedConv ? (
+              <div className="flex-1 flex items-center justify-center p-6">
+                <EmptyState
+                  icon={MessageSquare}
+                  title="Select a conversation"
+                  text="You can message a landlord or manager after viewing or applying for a listing."
+                />
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lodale-border)] px-4 py-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Button size="sm" variant="ghost" className="md:hidden" onClick={() => setSelectedId(null)} aria-label="Back">
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[var(--lodale-ink)] truncate">{selectedConv.name}</p>
+                      {selectedConv.contextLabel && <Badge variant="neutral" className="mt-0.5">{selectedConv.contextLabel}</Badge>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {classifyGroup(selectedConv) === "managers" && !landlordAddedIds[selectedConv.id] && (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setLandlordAddedIds((p) => ({ ...p, [selectedConv.id]: true }));
+                            triggerToast("Landlord added to this conversation.", "success");
+                          }}
+                        >
+                          <UserPlus className="h-3.5 w-3.5" /> Add landlord to this chat
+                        </Button>
+                        <PreviewTag />
+                      </div>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setMutedIds((m) => ({ ...m, [selectedConv.id]: !m[selectedConv.id] }))}
+                      aria-label="Mute"
+                    >
+                      {mutedIds[selectedConv.id] ? <Volume2 className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setReportOpen(true)} aria-label="Report">
+                      <Flag className="h-4 w-4 text-[var(--lodale-danger)]" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[var(--lodale-bg)]">
+                  {loadingThread ? (
+                    <SkeletonCard />
+                  ) : messages.length === 0 ? (
+                    <p className="text-center text-xs text-[var(--lodale-ink-muted)] py-8">No messages yet.</p>
+                  ) : (
+                    messages.map((m) => {
+                      const mine = String(m.senderId) === String(myId || "me");
+                      return (
+                        <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                          <div
+                            className={`max-w-[78%] rounded-[16px] px-3.5 py-2.5 text-sm ${
+                              mine
+                                ? "bg-[var(--lodale-primary)] text-white"
+                                : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)] text-[var(--lodale-ink)]"
+                            }`}
+                          >
+                            <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            <div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-white/75" : "text-[var(--lodale-ink-muted)]"}`}>
+                              <span>{formatTime(m.at)}</span>
+                              {mine && <CheckCheck className="h-3 w-3" />}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={bottomRef} />
+                </div>
+
+                <form onSubmit={handleSend} className="border-t border-[var(--lodale-border)] p-3 space-y-2 bg-[var(--lodale-surface)]">
+                  {pendingAttachment && (
+                    <div className="flex items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-1.5 text-xs">
+                      <span className="flex items-center gap-1.5 truncate">
+                        <FileText className="h-3.5 w-3.5 text-[var(--lodale-primary)]" />
+                        {pendingAttachment.name}
+                      </span>
+                      <PreviewTag />
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="rounded-[10px] border border-[var(--lodale-border)] p-2.5 text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer">
+                      <Paperclip className="h-4 w-4" />
+                      <input type="file" accept="image/*,.pdf" className="hidden" onChange={handleAttach} />
+                    </label>
+                    <div className="flex-1">
+                      <Input id="tchat-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message..." />
+                    </div>
+                    <Button type="submit" loading={sending} aria-label="Send">
+                      <Send className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </form>
+              </>
+            )}
+          </Card>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
+        onConfirm={async () => {
+          if (!selectedConv) return;
+          await reportConversation({ partnerId: selectedConv.id, reason: reportReason || "Reported by tenant" });
+          triggerToast("Conversation reported.", "info");
+          setReportOpen(false);
+          setReportReason("");
+        }}
+        title="Report Conversation"
+        message={`Report ${selectedConv?.name}?`}
+        confirmLabel="Submit Report"
+      >
+        <div className="mt-3">
+          <Input id="trpt-reason" label="Reason" value={reportReason} onChange={(e) => setReportReason(e.target.value)} placeholder="Describe the issue" />
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }

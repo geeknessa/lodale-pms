@@ -93,3 +93,10 @@
 
 23. **Tenant Maintenance Comments (`TenantMaintenance.jsx` — `src/services/mock/tenantMaintenanceMock.js`):**
    - `GET /api/maintenance/:id/comments`, `POST /api/maintenance/:id/comments` (`{ text }`)
+
+24. **Tenant Chat Manager Escalation (`TenantChat.jsx`):**
+   - `POST /api/chat/:partnerId/add-landlord` (tenant-initiated addition of landlord to a manager thread)
+
+25. **Tenant Invoice Dispute & Dedicated Virtual Account (`TenantReceipts.jsx`):**
+   - `POST /api/rent/invoices/:id/dispute` (`{ reason }`)
+   - `GET /api/rent/virtual-account` (dedicated bank transfer account per tenancy)
