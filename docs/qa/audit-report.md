@@ -1,16 +1,16 @@
 # Lodale QA Browser Audit Report
 
-- **Generated:** 2026-11-19T13:51:27.433Z
+- **Generated:** 2026-11-19T14:55:30.190Z
 - **Mode:** Quick (390px, 1440px · light)
-- **Total checks:** 100
+- **Total checks:** 92
 
 ## Role: `public`
 
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
-| `/explore` | 390 | light | 0 | 0 | 1 | No | 1 |
-| `/explore` | 1440 | light | 0 | 0 | 1 | No | 1 |
-| `/login` | 390 | light | 0 | 0 | 0 | No | 0 |
+| `/explore` | 390 | light | 0 | 0 | 0 | No | 3 |
+| `/explore` | 1440 | light | 0 | 0 | 0 | No | 0 |
+| `/login` | 390 | light | 0 | 0 | 0 | No | 1 |
 | `/login` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/signup` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/signup` | 1440 | light | 0 | 0 | 0 | No | 0 |
@@ -41,7 +41,7 @@
 | `/dashboard/landlord/finance/receipts` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/documents` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/documents` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/dashboard/landlord/managers` | 390 | light | 0 | 0 | 0 | YES (span.text-right.text-[var(--lodale-ink)] (+47px), div.flex.items-center (+47px), div.min-w-0 (+47px), p.text-sm.font-semibold (+47px), p.text-xs.text-[var(--lodale-ink-muted)] (+47px)) | 0 |
+| `/dashboard/landlord/managers` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/managers` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/chat` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/chat` | 1440 | light | 0 | 0 | 0 | No | 0 |
@@ -81,7 +81,7 @@
 
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
-| `/dashboard/tenant/home` | 390 | light | 0 | 0 | 0 | No | 0 |
+| `/dashboard/tenant/home` | 390 | light | 1 | 0 | 1 | No | 0 |
 | `/dashboard/tenant/home` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/tenant/search` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/tenant/search` | 1440 | light | 0 | 0 | 0 | No | 0 |
@@ -108,23 +108,15 @@
 | `/admin/overview` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/users` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/users` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/verifications` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/verifications` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/listings` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/listings` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/requests` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/requests` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/reviews` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/reviews` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/support` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/support` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/recycle-bin` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/recycle-bin` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/payments` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/payments` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/audit` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/audit` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/platform-settings` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/admin/platform-settings` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/profile` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/admin/profile` | 1440 | light | 0 | 0 | 0 | No | 0 |

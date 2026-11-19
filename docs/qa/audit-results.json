@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T13:51:27.428Z",
+  "generatedAt": "2026-11-19T14:55:30.177Z",
   "quick": true,
   "results": [
     {
@@ -10,15 +10,15 @@
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [
-        "GET https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80 (net::ERR_BLOCKED_BY_ORB)"
-      ],
+      "failedRequests": [],
       "hasOverflow": false,
       "scrollWidth": 390,
       "innerWidth": 390,
       "offendingSelectors": [],
       "brokenImages": [
-        "https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80"
+        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+        "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1600&q=80"
       ],
       "screenshot": "docs/screenshots/qa/public/explore-390-light.png"
     },
@@ -30,16 +30,12 @@
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [
-        "GET https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80 (net::ERR_BLOCKED_BY_ORB)"
-      ],
+      "failedRequests": [],
       "hasOverflow": false,
       "scrollWidth": 1440,
       "innerWidth": 1440,
       "offendingSelectors": [],
-      "brokenImages": [
-        "https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80"
-      ],
+      "brokenImages": [],
       "screenshot": "docs/screenshots/qa/public/explore-1440-light.png"
     },
     {
@@ -55,7 +51,9 @@
       "scrollWidth": 390,
       "innerWidth": 390,
       "offendingSelectors": [],
-      "brokenImages": [],
+      "brokenImages": [
+        "/src/assets/skyline_apartment.png"
+      ],
       "screenshot": "docs/screenshots/qa/public/login-390-light.png"
     },
     {
@@ -467,16 +465,10 @@
       "consoleWarnings": [],
       "pageErrors": [],
       "failedRequests": [],
-      "hasOverflow": true,
-      "scrollWidth": 437,
+      "hasOverflow": false,
+      "scrollWidth": 390,
       "innerWidth": 390,
-      "offendingSelectors": [
-        "span.text-right.text-[var(--lodale-ink)] (+47px)",
-        "div.flex.items-center (+47px)",
-        "div.min-w-0 (+47px)",
-        "p.text-sm.font-semibold (+47px)",
-        "p.text-xs.text-[var(--lodale-ink-muted)] (+47px)"
-      ],
+      "offendingSelectors": [],
       "brokenImages": [],
       "screenshot": "docs/screenshots/qa/landlord/dashboard_landlord_managers-390-light.png"
     },
@@ -949,10 +941,14 @@
       "route": "/dashboard/tenant/home",
       "width": 390,
       "theme": "light",
-      "consoleErrors": [],
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_NETWORK_CHANGED"
+      ],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [],
+      "failedRequests": [
+        "GET http://localhost:5173/src/assets/dark_modern_villa_v2.png?import (net::ERR_NETWORK_CHANGED)"
+      ],
       "hasOverflow": false,
       "scrollWidth": 390,
       "innerWidth": 390,
@@ -1298,38 +1294,6 @@
     },
     {
       "role": "admin",
-      "route": "/admin/verifications",
-      "width": 390,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 390,
-      "innerWidth": 390,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_verifications-390-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/verifications",
-      "width": 1440,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 1440,
-      "innerWidth": 1440,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_verifications-1440-light.png"
-    },
-    {
-      "role": "admin",
       "route": "/admin/listings",
       "width": 390,
       "theme": "light",
@@ -1359,38 +1323,6 @@
       "offendingSelectors": [],
       "brokenImages": [],
       "screenshot": "docs/screenshots/qa/admin/admin_listings-1440-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/requests",
-      "width": 390,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 390,
-      "innerWidth": 390,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_requests-390-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/requests",
-      "width": 1440,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 1440,
-      "innerWidth": 1440,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_requests-1440-light.png"
     },
     {
       "role": "admin",
@@ -1455,38 +1387,6 @@
       "offendingSelectors": [],
       "brokenImages": [],
       "screenshot": "docs/screenshots/qa/admin/admin_support-1440-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/recycle-bin",
-      "width": 390,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 390,
-      "innerWidth": 390,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_recycle-bin-390-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/recycle-bin",
-      "width": 1440,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 1440,
-      "innerWidth": 1440,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_recycle-bin-1440-light.png"
     },
     {
       "role": "admin",
@@ -1583,38 +1483,6 @@
       "offendingSelectors": [],
       "brokenImages": [],
       "screenshot": "docs/screenshots/qa/admin/admin_platform-settings-1440-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/profile",
-      "width": 390,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 390,
-      "innerWidth": 390,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_profile-390-light.png"
-    },
-    {
-      "role": "admin",
-      "route": "/admin/profile",
-      "width": 1440,
-      "theme": "light",
-      "consoleErrors": [],
-      "consoleWarnings": [],
-      "pageErrors": [],
-      "failedRequests": [],
-      "hasOverflow": false,
-      "scrollWidth": 1440,
-      "innerWidth": 1440,
-      "offendingSelectors": [],
-      "brokenImages": [],
-      "screenshot": "docs/screenshots/qa/admin/admin_profile-1440-light.png"
     }
   ]
 }

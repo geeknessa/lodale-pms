@@ -106,7 +106,7 @@ function HeroSection({ C, isDark }) {
         <p
           style={{
             margin: 0,
-            fontFamily: "'Playfair Display', Georgia, serif",
+            fontFamily: "'Inria Serif', Georgia, serif",
             fontStyle: "italic",
             fontWeight: 400,
             fontSize: "clamp(0.6rem,0.85vw,0.78rem)",
@@ -155,7 +155,7 @@ function HeroSection({ C, isDark }) {
         <h1
           style={{
             margin: "0 0 22px 0",
-            fontFamily: "'Playfair Display', Georgia, serif",
+            fontFamily: "'Inria Serif', Georgia, serif",
             fontSize: "clamp(2.8rem,5.4vw,5.2rem)",
             fontWeight: 400,
             lineHeight: 1.06,
@@ -566,7 +566,7 @@ function HowItWorksSection({ C, isDark }) {
             FEATURES
           </span>
           <h2 style={{
-            fontFamily: "'Playfair Display', Georgia, serif",
+            fontFamily: "'Inria Serif', Georgia, serif",
             fontSize: "clamp(2.4rem, 3.8vw, 3.8rem)",
             fontWeight: 400,
             lineHeight: 1.1,
@@ -763,7 +763,7 @@ function AboutLodaleSection({ C, isDark }) {
           ABOUT LODALE
         </span>
         <h2 style={{
-          fontFamily: "'Playfair Display', Georgia, serif",
+          fontFamily: "'Inria Serif', Georgia, serif",
           fontSize: "clamp(2.5rem, 4vw, 3.5rem)",
           fontWeight: 400,
           lineHeight: 1.15,
@@ -835,7 +835,7 @@ function FinalCtaSection({ C, isDark }) {
           }}>
             READY TO GET STARTED?
           </span>
-          <h2 style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "clamp(2.5rem, 4vw, 3.5rem)", fontWeight: 400, color: "#EDE8DF", margin: 0, lineHeight: 1.1 }}>
+          <h2 style={{ fontFamily: "'Inria Serif', Georgia, serif", fontSize: "clamp(2.5rem, 4vw, 3.5rem)", fontWeight: 400, color: "#EDE8DF", margin: 0, lineHeight: 1.1 }}>
             Property Management,<br />
             <em style={{ fontStyle: "italic", color: "#E5C583" }}>Simplified.</em>
           </h2>
@@ -858,7 +858,7 @@ function FinalCtaSection({ C, isDark }) {
               <div className="w-[20px] h-[20px] bg-[#EDE8DF] rounded-sm flex items-center justify-center">
                 <Building2 style={{ width: "13px", height: "13px", color: "#1C1917" }} />
               </div>
-              <span style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: "22px", color: "#EDE8DF", letterSpacing: "0.02em" }}>Lodale</span>
+              <span style={{ fontFamily: "'Inria Serif', Georgia, serif", fontSize: "22px", color: "#EDE8DF", letterSpacing: "0.02em" }}>Lodale</span>
             </div>
             <span style={{ fontSize: "9px", color: "rgba(237,232,223,0.4)", textTransform: "uppercase", letterSpacing: "0.1em" }}>Property Management, Simplified.</span>
           </div>
@@ -1042,7 +1042,7 @@ export default function GuestDashboard() {
               <h2
                 style={{
                   margin: "0 0 18px 0",
-                  fontFamily: "'Playfair Display', Georgia, serif",
+                  fontFamily: "'Inria Serif', Georgia, serif",
                   fontSize: "clamp(1.9rem, 3.2vw, 3rem)",
                   fontWeight: 400,
                   lineHeight: 1.1,
@@ -1133,7 +1133,7 @@ export default function GuestDashboard() {
                 <AlertTriangle style={{ width: "22px", height: "22px", margin: "0 auto 16px", color: isDark ? "rgba(237,232,223,0.35)" : "rgba(28,25,23,0.28)" }} />
                 <h3
                   style={{
-                    fontFamily: "'Playfair Display', Georgia, serif",
+                    fontFamily: "'Inria Serif', Georgia, serif",
                     fontSize: "17px",
                     fontWeight: 400,
                     color: isDark ? "#EDE8DF" : "#1C1917",
@@ -1221,7 +1221,7 @@ export default function GuestDashboard() {
                   <>
                     <p
                       style={{
-                        fontFamily: "'Playfair Display', Georgia, serif",
+                        fontFamily: "'Inria Serif', Georgia, serif",
                         fontSize: "20px",
                         fontWeight: 400,
                         color: isDark ? "#EDE8DF" : "#1C1917",
@@ -1252,7 +1252,7 @@ export default function GuestDashboard() {
                 ) : (
                   <p
                     style={{
-                      fontFamily: "'Playfair Display', Georgia, serif",
+                      fontFamily: "'Inria Serif', Georgia, serif",
                       fontSize: "20px",
                       fontWeight: 400,
                       color: isDark ? "#EDE8DF" : "#1C1917",

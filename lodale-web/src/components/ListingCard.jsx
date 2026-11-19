@@ -72,7 +72,7 @@ export default function ListingCard({ listing }) {
           <h3
             style={{
               margin: 0,
-              fontFamily: "'Playfair Display', Georgia, serif",
+              fontFamily: "'Inria Serif', Georgia, serif",
               fontSize: "16px",
               fontWeight: 600,
               lineHeight: 1.3,
