@@ -26,3 +26,8 @@
 
 8. **Needs Attention Snooze (`LandlordHome.jsx`):**
    - Currently stored in `localStorage` (`lodale_needs_attention_snooze`). Needs `POST /api/notifications/snooze` (`{ key, until }`) and `GET /api/notifications/snooze` (`{ snoozed: Record<string, number> }`).
+
+9. **Tenant Payment Confirmation (`Tenants.jsx` — `src/services/mock/tenantConfirmationMock.js`):**
+   - `POST /api/rent/payments/:paymentId/request-confirmation`
+   - Request: `{ leaseId, invoiceId, amount, method, reference, note }`
+   - Response: `{ ok: true, confirmationStatus: "pending_tenant_confirmation", reference, requestedAt }`
