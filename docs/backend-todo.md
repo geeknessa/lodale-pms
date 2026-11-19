@@ -71,3 +71,7 @@
    - `POST /api/auth/2fa/toggle` (`{ enabled: boolean }`)
    - `POST /api/profile/name-correction` (`{ currentName, requestedName, reason }`)
    - `PUT /api/settings/notifications`, `PUT /api/settings/rent-rules`, `PUT /api/settings/invoice-branding`
+
+18. **Landlord Profile Review Reply & Flag (`ProfilePage.jsx` — `src/services/mock/profileReviewMock.js`):**
+   - `POST /api/ratings/:id/reply` (`{ replyText }`)
+   - `POST /api/ratings/:id/flag` (`{ reason }`)
