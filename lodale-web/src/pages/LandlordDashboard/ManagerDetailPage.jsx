@@ -10,6 +10,7 @@ import {
   EmptyState,
   errorMessage,
   formatDate,
+  Input,
   PageHeader,
   PreviewTag,
   SkeletonCard,
@@ -179,7 +180,28 @@ export default function ManagerDetailPage() {
 
       {tab === "permissions" && (
         <Card>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-3">
+            <div className="rounded-[12px] border border-[var(--lodale-border)] p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="flex-1">
+                <Input
+                  id="mgr-cost-limit"
+                  label="Maintenance Cost Limit (NGN)"
+                  type="number"
+                  value={manager.costLimitNgn ?? 100000}
+                  onChange={async (e) => {
+                    const updated = await updateManager(manager.id, {
+                      costLimitNgn: Number(e.target.value || 0),
+                      logAction: "Updated maintenance cost limit",
+                      logDetail: `₦${Number(e.target.value || 0).toLocaleString()}`,
+                    });
+                    setManager(updated);
+                  }}
+                />
+              </div>
+              <p className="text-xs text-[var(--lodale-ink-muted)]">
+                Costs above this limit require landlord approval before assigning a vendor.
+              </p>
+            </div>
             {DEFAULT_MANAGER_PERMISSIONS.map((perm) => (
               <div key={perm.key} className="flex items-center justify-between rounded-[12px] border border-[var(--lodale-border)] px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -231,7 +253,7 @@ export default function ManagerDetailPage() {
         title={confirmAction === "remove" ? "Remove Manager" : isSuspended ? "Reactivate Manager" : "Suspend Manager"}
         message={
           confirmAction === "remove"
-            ? `Remove ${manager.name} from your properties?`
+            ? `Remove ${manager.name} from your properties? Any open maintenance requests assigned to them will be reassigned to you (or another active manager).`
             : isSuspended
               ? `Reactivate ${manager.name}?`
               : `Suspend ${manager.name}? They will immediately lose access to your properties.`
@@ -241,3 +263,4 @@ export default function ManagerDetailPage() {
     </div>
   );
 }
+

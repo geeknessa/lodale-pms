@@ -1,4 +1,5 @@
 const STORAGE_KEY = "lodale_managers_v1";
+const APPROVALS_KEY = "lodale_manager_approvals_v1";
 
 export const DEFAULT_MANAGER_PERMISSIONS = [
   { key: "view_properties", label: "View assigned properties", defaultOn: true, locked: true },
@@ -35,6 +36,23 @@ function writeManagers(list) {
   }
 }
 
+function readApprovals() {
+  try {
+    const raw = localStorage.getItem(APPROVALS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeApprovals(list) {
+  try {
+    localStorage.setItem(APPROVALS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota
+  }
+}
+
 export async function listManagers() {
   return readManagers();
 }
@@ -43,15 +61,18 @@ export async function getManagerById(id) {
   return readManagers().find((m) => String(m.id) === String(id)) || null;
 }
 
-export async function inviteManager({ name, email, phone, propertyIds = [], permissions, exclusive = false }) {
+export async function inviteManager({ name, email, phone, propertyIds = [], permissions, exclusive = false, landlordName = "Primary Landlord", landlordId = "ll-1", costLimitNgn = 100000 }) {
   const manager = {
     id: `mgr-${Date.now()}`,
+    landlordId,
+    landlordName,
     name,
     email,
     phone,
     photo: "",
     propertyIds,
     permissions: { ...buildDefaultPermissionMap(), ...(permissions || {}), view_properties: true },
+    costLimitNgn: Number(costLimitNgn || 100000),
     exclusive: Boolean(exclusive),
     status: "Invited",
     lastActive: new Date().toISOString(),
@@ -98,4 +119,90 @@ export async function removeManager(id) {
   const next = readManagers().filter((m) => String(m.id) !== String(id));
   writeManagers(next);
   return { ok: true, id };
+}
+
+export function canManagerAcceptNewInvite(email) {
+  const list = readManagers();
+  const hasExclusive = list.some(
+    (m) =>
+      (!email || String(m.email || "").toLowerCase() === String(email).toLowerCase()) &&
+      m.exclusive &&
+      String(m.status).toLowerCase() !== "suspended"
+  );
+  return !hasExclusive;
+}
+
+export function listLinkedLandlordsForManager() {
+  const list = readManagers().filter((m) => String(m.status).toLowerCase() !== "suspended");
+  if (list.length === 0) {
+    return [
+      {
+        id: "mgr-default",
+        landlordId: "ll-default",
+        landlordName: "Adebayo Properties Ltd",
+        propertyIds: [],
+        permissions: buildDefaultPermissionMap(),
+        costLimitNgn: 100000,
+        exclusive: false,
+      },
+    ];
+  }
+  return list.map((m) => ({
+    id: m.id,
+    landlordId: m.landlordId || m.id,
+    landlordName: m.landlordName || "Landlord Portfolio",
+    propertyIds: m.propertyIds || [],
+    permissions: m.permissions || buildDefaultPermissionMap(),
+    costLimitNgn: Number(m.costLimitNgn ?? 100000),
+    exclusive: Boolean(m.exclusive),
+  }));
+}
+
+export function listApprovalRequests({ managerId = null } = {}) {
+  const all = readApprovals();
+  if (!managerId) return all;
+  return all.filter((r) => String(r.managerId) === String(managerId));
+}
+
+export function createApprovalRequest({ managerId, managerName = "Manager", permKey, target = "", note = "" }) {
+  const req = {
+    id: `apr-${Date.now()}`,
+    managerId: managerId || "mgr-default",
+    managerName,
+    permKey,
+    target,
+    note,
+    status: "pending", // "pending" | "approved_once" | "granted" | "declined"
+    createdAt: new Date().toISOString(),
+  };
+  writeApprovals([req, ...readApprovals()]);
+  if (managerId) {
+    updateManager(managerId, {
+      logAction: `Requested approval: ${permKey}`,
+      logDetail: target || note,
+    });
+  }
+  return req;
+}
+
+export function respondToApprovalRequest(reqId, decision) {
+  const all = readApprovals();
+  const target = all.find((r) => r.id === reqId);
+  const next = all.map((r) =>
+    r.id === reqId ? { ...r, status: decision, respondedAt: new Date().toISOString() } : r
+  );
+  writeApprovals(next);
+
+  if (target && decision === "granted" && target.managerId && target.permKey) {
+    const mgrs = readManagers();
+    const mgr = mgrs.find((m) => String(m.id) === String(target.managerId));
+    if (mgr) {
+      updateManager(mgr.id, {
+        permissions: { ...mgr.permissions, [target.permKey]: true },
+        logAction: `Granted permanent permission: ${target.permKey}`,
+        logDetail: target.target,
+      });
+    }
+  }
+  return next;
 }

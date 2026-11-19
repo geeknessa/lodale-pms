@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
+import { ActingForProvider } from "./context/ActingForContext";
 import {
   BrowserRouter,
   Routes,
@@ -208,7 +209,8 @@ export default function App() {
   return (
     <ToastProvider>
       <ThemeProvider>
-        <BrowserRouter>
+        <ActingForProvider>
+          <BrowserRouter>
           <ErrorBoundary>
             <ScrollToTop />
             <Suspense fallback={<PageLoader />}>
@@ -335,6 +337,7 @@ export default function App() {
             </Suspense>
           </ErrorBoundary>
         </BrowserRouter>
+        </ActingForProvider>
       </ThemeProvider>
     </ToastProvider>
   );

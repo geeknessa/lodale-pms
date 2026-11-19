@@ -123,3 +123,9 @@
    - `GET /api/admin/audit-log`, `POST /api/admin/audit-log` (append-only)
    - `GET /api/admin/health`, `GET /api/admin/transactions`, `POST /api/admin/transactions/:id/refund` (dual admin approval)
    - `GET /api/admin/settings`, `PUT /api/admin/settings/:section`, `POST /api/admin/settings/:section/rollback`
+
+32. **Manager Acting-For Scoping, Permissions & Approvals (`ActingForContext.jsx`, `usePermissions.js`, `managersMock.js`):**
+   - Support `X-Acting-For: <landlordId>` request header on all manager API calls and scope returned properties/leases/invoices/maintenance
+   - `GET /api/manager/landlords`, `GET /api/manager/approvals`, `POST /api/manager/approvals` (`{ permKey, target, note }`)
+   - `POST /api/landlord/manager-approvals/:id/respond` (`{ decision: "approved_once" | "granted" | "declined" }`)
+   - `PATCH /api/managers/:id/cost-limit` (`{ costLimitNgn }`)

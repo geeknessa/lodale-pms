@@ -24,6 +24,7 @@ import { NAVIGATION_BY_ROLE, PRIMARY_ACTION_BY_ROLE } from "../config/navigation
 import { useNotifications } from "../hooks/useNotifications";
 import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
+import { useActingFor } from "../context/ActingForContext";
 
 function formatToday() {
   return new Intl.DateTimeFormat("en-NG", {
@@ -46,7 +47,7 @@ export default function DashboardLayout({ role = "landlord" }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [actingFor, setActingFor] = useState("Default Portfolio");
+  const { landlords, selectedLandlordId, selectedLandlord, setSelectedLandlordId } = useActingFor();
 
   const navItems = NAVIGATION_BY_ROLE[role] || NAVIGATION_BY_ROLE.landlord;
   const primaryAction = PRIMARY_ACTION_BY_ROLE[role];
@@ -259,15 +260,25 @@ export default function DashboardLayout({ role = "landlord" }) {
                 </h2>
               </div>
             )}
-            {role === "manager" && (
-              <select
-                aria-label="Managing for landlord"
-                value={actingFor}
-                onChange={(e) => setActingFor(e.target.value)}
-                className="hidden sm:block h-8 rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 text-xs font-medium text-[var(--lodale-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
-              >
-                <option value="Default Portfolio">Managing for: Primary Landlord</option>
-              </select>
+            {role === "manager" && selectedLandlord && (
+              landlords.length > 1 ? (
+                <select
+                  aria-label="Managing for landlord"
+                  value={selectedLandlordId}
+                  onChange={(e) => setSelectedLandlordId(e.target.value)}
+                  className="hidden sm:block h-8 rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 text-xs font-medium text-[var(--lodale-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
+                >
+                  {landlords.map((l) => (
+                    <option key={l.landlordId} value={l.landlordId}>
+                      Managing for {l.landlordName}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="hidden sm:inline-flex items-center rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 py-1 text-xs font-medium text-[var(--lodale-ink)]">
+                  Managing for {selectedLandlord.landlordName}
+                </span>
+              )
             )}
           </div>
 
@@ -423,7 +434,40 @@ export default function DashboardLayout({ role = "landlord" }) {
 
         {/* Page Content */}
         <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <Outlet />
+          {role === "manager" && !selectedLandlord ? (
+            <div className="max-w-lg mx-auto my-12 rounded-[24px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-6 sm:p-8 space-y-5 shadow-[var(--shadow-sm)]">
+              <div>
+                <h1 className="font-display text-2xl font-bold text-[var(--lodale-ink)]">Choose a landlord</h1>
+                <p className="text-sm text-[var(--lodale-ink-muted)] mt-1">
+                  Select which landlord&apos;s portfolio you are managing right now.
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                {landlords.map((l) => (
+                  <button
+                    key={l.landlordId}
+                    type="button"
+                    onClick={() => setSelectedLandlordId(l.landlordId)}
+                    className="w-full text-left rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 hover:border-[var(--lodale-primary)] transition-colors cursor-pointer"
+                  >
+                    <p className="font-semibold text-sm text-[var(--lodale-ink)]">{l.landlordName}</p>
+                    <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+                      {(l.propertyIds || []).length > 0 ? `${l.propertyIds.length} assigned properties` : "Assigned portfolio"}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {role === "manager" && selectedLandlord && (
+                <div className="mb-4 rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-4 py-2 text-xs font-medium text-[var(--lodale-ink)]">
+                  Managing for <strong>{selectedLandlord.landlordName}</strong>
+                </div>
+              )}
+              <Outlet />
+            </>
+          )}
         </main>
       </div>
 

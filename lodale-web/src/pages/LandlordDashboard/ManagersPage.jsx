@@ -25,7 +25,9 @@ import {
   buildDefaultPermissionMap,
   DEFAULT_MANAGER_PERMISSIONS,
   inviteManager,
+  listApprovalRequests,
   listManagers,
+  respondToApprovalRequest,
 } from "../../services/mock/managersMock";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
@@ -44,6 +46,7 @@ export default function ManagersPage() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [managers, setManagers] = useState([]);
+  const [approvals, setApprovals] = useState(() => listApprovalRequests());
   const [properties, setProperties] = useState([]);
 
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -147,6 +150,63 @@ export default function ManagersPage() {
           </div>
         </Card>
       </div>
+
+      {approvals.filter((a) => a.status === "pending").length > 0 && (
+        <Card>
+          <CardContent className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">Approval requests</h3>
+              <PreviewTag />
+            </div>
+            <div className="divide-y divide-[var(--lodale-border)]">
+              {approvals
+                .filter((a) => a.status === "pending")
+                .map((req) => (
+                  <div key={req.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <p className="font-semibold text-[var(--lodale-ink)]">
+                        {req.managerName}: {req.target || req.permKey}
+                      </p>
+                      {req.note && <p className="text-[var(--lodale-ink-muted)]">{req.note}</p>}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setApprovals(respondToApprovalRequest(req.id, "approved_once"));
+                          triggerToast("Approved once.", "success");
+                        }}
+                      >
+                        Approve once
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setApprovals(respondToApprovalRequest(req.id, "granted"));
+                          loadData();
+                          triggerToast("Permission granted permanently.", "success");
+                        }}
+                      >
+                        Grant permanently
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setApprovals(respondToApprovalRequest(req.id, "declined"));
+                          triggerToast("Request declined.", "info");
+                        }}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {err && (
         <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
@@ -339,3 +399,4 @@ export default function ManagersPage() {
     </div>
   );
 }
+
