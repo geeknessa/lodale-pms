@@ -5,7 +5,7 @@ import estateScapeImg from "../../assets/estate_scape.png";
 import darkModernVillaImg from "../../assets/dark_modern_villa.png";
 import darkModernVillaV2Img from "../../assets/dark_modern_villa_v2.png";
 
-export const DEMO_STORE_VERSION = 1;
+export const DEMO_STORE_VERSION = 2;
 
 const daysFromNow = (days) => new Date(Date.now() + days * 86400000).toISOString();
 const hoursFromNow = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
@@ -412,9 +412,9 @@ export function seedDemoData() {
       risk_level: "low",
       blocks: [{ id: "blk-palm-a", name: "Block A" }],
       units: [
-        { id: "unit-palm-a1", name: "Unit A1", block: "Block A", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-amina" },
-        { id: "unit-palm-a2", name: "Unit A2", block: "Block A", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-chika" },
-        { id: "unit-palm-a3", name: "Unit A3", block: "Block A", rent: 1350000, status: "vacant", tenant_id: null },
+        { id: "unit-palm-a1", name: "Unit 1", block: "Block A", annualRent: 1200000, paymentPlan: "annual", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-amina" },
+        { id: "unit-palm-a2", name: "Unit 2", block: "Block A", annualRent: 1200000, paymentPlan: "bi-annual", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-chika" },
+        { id: "unit-palm-a3", name: "Unit 3", block: "Block A", annualRent: 1350000, paymentPlan: "annual", rent: 1350000, status: "vacant", tenant_id: null },
       ],
       created_at: daysFromNow(-300),
     },
@@ -449,9 +449,9 @@ export function seedDemoData() {
       risk_level: "low",
       blocks: [{ id: "blk-kat-b", name: "Block B" }],
       units: [
-        { id: "unit-kat-b1", name: "Unit B1", block: "Block B", rent: 4200000, status: "occupied", tenant_id: "usr-tenant-babajide" },
-        { id: "unit-kat-b2", name: "Unit B2", block: "Block B", rent: 4200000, status: "occupied", tenant_id: "usr-tenant-ibrahim" },
-        { id: "unit-kat-b3", name: "Unit B3", block: "Block B", rent: 4500000, status: "occupied", tenant_id: "usr-tenant-funke" },
+        { id: "unit-kat-b1", name: "Unit B1", block: "Block B", annualRent: 1400000, paymentPlan: "quarterly", rent: 1400000, status: "occupied", tenant_id: "usr-tenant-babajide" },
+        { id: "unit-kat-b2", name: "Unit B2", block: "Block B", annualRent: 4200000, paymentPlan: "quarterly", rent: 4200000, status: "occupied", tenant_id: "usr-tenant-ibrahim" },
+        { id: "unit-kat-b3", name: "Unit B3", block: "Block B", annualRent: 4500000, paymentPlan: "annual", rent: 4500000, status: "occupied", tenant_id: "usr-tenant-funke" },
       ],
       created_at: daysFromNow(-400),
     },
@@ -560,8 +560,8 @@ export function seedDemoData() {
       risk_level: "low",
       blocks: [{ id: "blk-wus-1", name: "Block 1" }],
       units: [
-        { id: "unit-wus-1", name: "Terrace 1", block: "Block 1", rent: 5500000, status: "occupied", tenant_id: null },
-        { id: "unit-wus-2", name: "Terrace 2", block: "Block 1", rent: 5500000, status: "vacant", tenant_id: null },
+        { id: "unit-wus-1", name: "Terrace 1", block: "Block 1", annualRent: 5500000, paymentPlan: "annual", rent: 5500000, status: "occupied", tenant_id: "usr-extra-4" },
+        { id: "unit-wus-2", name: "Terrace 2", block: "Block 1", annualRent: 5500000, paymentPlan: "annual", rent: 5500000, status: "vacant", tenant_id: null },
       ],
       created_at: daysFromNow(-280),
     },
@@ -595,7 +595,7 @@ export function seedDemoData() {
       risk_level: "low",
       blocks: [{ id: "blk-mai-1", name: "Wing A" }],
       units: [
-        { id: "unit-mai-1", name: "Villa 1", block: "Wing A", rent: 6200000, status: "vacant", tenant_id: null },
+        { id: "unit-mai-1", name: "Villa 1", block: "Wing A", annualRent: 6200000, paymentPlan: "annual", rent: 6200000, status: "occupied", tenant_id: "usr-extra-15" },
       ],
       created_at: daysFromNow(-200),
     },
@@ -756,12 +756,12 @@ export function seedDemoData() {
       tenant_name: "Babajide Adeyemi",
       tenant_email: "demo-tenant-babajide@lodale.demo",
       application_id: "app-babajide",
-      start_date: dateOnly(-305),
-      end_date: dateOnly(60), // Ends in 60 days!
-      rent_amount: 4200000,
-      rent_period: "annual",
-      security_deposit: 420000,
-      service_charge: 350000,
+      start_date: "2026-01-18",
+      end_date: "2027-01-18",
+      rent_amount: 1400000,
+      rent_period: "quarterly",
+      security_deposit: 350000,
+      service_charge: 150000,
       status: "signed",
       tenant_signed: true,
       landlord_signed: true,
@@ -774,7 +774,7 @@ export function seedDemoData() {
       propertyId: "prop-palm-city",
       property_name: "Palm City",
       propertyName: "Palm City",
-      unit_name: "Unit A1",
+      unit_name: "Unit 1",
       landlord_id: "usr-landlord-deji",
       landlordId: "usr-landlord-deji",
       landlord_name: "Deji Adeyemi",
@@ -838,10 +838,10 @@ export function seedDemoData() {
       unit_name: "Unit B1",
       landlord_id: "usr-landlord-deji",
       lease_id: "lease-babajide",
-      lease_start: dateOnly(-305),
-      lease_end: dateOnly(60),
-      rent_amount: 4200000,
-      rent_period: "annual",
+      lease_start: "2026-01-18",
+      lease_end: "2027-01-18",
+      rent_amount: 1400000,
+      rent_period: "quarterly",
       status: "active",
       nin_verified: true,
       rating: 4.8,
@@ -857,7 +857,7 @@ export function seedDemoData() {
       phone: "+234 803 556 6778",
       property_id: "prop-palm-city",
       property_name: "Palm City",
-      unit_name: "Unit A1",
+      unit_name: "Unit 1",
       landlord_id: "usr-landlord-deji",
       lease_id: "lease-amina",
       lease_start: dateOnly(-15),
@@ -954,18 +954,60 @@ export function seedDemoData() {
       rating: 4.5,
       review_count: 1,
     },
+    {
+      id: "usr-extra-4",
+      tenant_id: "usr-extra-4",
+      first_name: "Halima",
+      last_name: "Usman",
+      name: "Halima Usman",
+      email: "halima.usman4@lodale.demo",
+      phone: "+234 804 103 4003",
+      property_id: "prop-wuse-terrace",
+      property_name: "Wuse II Terrace",
+      unit_name: "Terrace 1",
+      landlord_id: "usr-landlord-ngozi",
+      lease_start: dateOnly(-150),
+      lease_end: dateOnly(215),
+      rent_amount: 5500000,
+      rent_period: "annual",
+      status: "active",
+      nin_verified: true,
+      rating: 4.9,
+      review_count: 2,
+    },
+    {
+      id: "usr-extra-15",
+      tenant_id: "usr-extra-15",
+      first_name: "Chisom",
+      last_name: "Eze",
+      name: "Chisom Eze",
+      email: "chisom.eze15@lodale.demo",
+      phone: "+234 806 114 4014",
+      property_id: "prop-maitama-gardens",
+      property_name: "Maitama Gardens",
+      unit_name: "Villa 1",
+      landlord_id: "usr-landlord-ngozi",
+      lease_start: dateOnly(-60),
+      lease_end: dateOnly(305),
+      rent_amount: 6200000,
+      rent_period: "annual",
+      status: "active",
+      nin_verified: true,
+      rating: 4.8,
+      review_count: 1,
+    },
   ];
 
-  // 14 Invoices (paid, due soon [5 days], 2 overdue, 1 part-paid)
-  const makeInvoice = (idx, { tenantId, tenantName, propertyId, propertyName, unitName, amount, paidAmount = 0, status, dueOffset, issueOffset, description, appId = null }) => ({
+  // 14+ Invoices (paid, due soon [5 days], 2 overdue, 1 part-paid, 1 scheduled for Babajide)
+  const makeInvoice = (idx, { tenantId, tenantName, landlordId = "usr-landlord-deji", propertyId, propertyName, unitName, amount, paidAmount = 0, status, dueOffset, issueOffset, description, appId = null }) => ({
     id: `inv-${String(idx).padStart(3, "0")}`,
     invoiceNumber: `INV-2026-${String(1000 + idx)}`,
     invoice_number: `INV-2026-${String(1000 + idx)}`,
     tenant_id: tenantId,
     tenantId,
     tenant_name: tenantName,
-    landlord_id: "usr-landlord-deji",
-    landlordId: "usr-landlord-deji",
+    landlord_id: landlordId,
+    landlordId,
     property_id: propertyId,
     propertyId,
     property_name: propertyName,
@@ -990,7 +1032,7 @@ export function seedDemoData() {
   });
 
   const invoices = [
-    // Overdue #1: Babajide service charge overdue 12 days
+    // Overdue #1: Babajide Q3 quarterly rent overdue 12 days (₦350,000)
     makeInvoice(1, {
       tenantId: "usr-tenant-babajide",
       tenantName: "Babajide Adeyemi",
@@ -1002,7 +1044,7 @@ export function seedDemoData() {
       status: "overdue",
       dueOffset: -12,
       issueOffset: -26,
-      description: "Annual Estate Service Charge & Security Levy",
+      description: "Q3 Quarterly Rent — Katampe Heights Unit B1",
       appId: "app-babajide",
     }),
     // Overdue #2: Emeka monthly rent overdue 28 days
@@ -1039,81 +1081,85 @@ export function seedDemoData() {
       tenantName: "Chika Nwosu",
       propertyId: "prop-palm-city",
       propertyName: "Palm City",
-      unitName: "Unit A2",
+      unitName: "Unit 2",
       amount: 600000,
       paidAmount: 350000,
       status: "partial",
       dueOffset: 10,
       issueOffset: -14,
-      description: "Bi-Annual Rent — Palm City Unit A2 (Part-paid)",
+      description: "Bi-Annual Rent — Palm City Unit 2 (Part-paid)",
     }),
-    // Paid invoices (#5 to #14) -> 14 invoices total, with Babajide's long payment history & Amina's initial paid rent
+    // Paid #5: Amina annual rent
     makeInvoice(5, {
       tenantId: "usr-tenant-amina",
       tenantName: "Amina Bello",
       propertyId: "prop-palm-city",
       propertyName: "Palm City",
-      unitName: "Unit A1",
+      unitName: "Unit 1",
       amount: 1200000,
       paidAmount: 1200000,
       status: "paid",
       dueOffset: -15,
       issueOffset: -20,
-      description: "Annual Rent — Palm City Unit A1",
+      description: "Annual Rent — Palm City Unit 1",
       appId: "app-amina",
     }),
+    // Paid #6: Babajide Q1 quarterly rent (₦350,000)
     makeInvoice(6, {
       tenantId: "usr-tenant-babajide",
       tenantName: "Babajide Adeyemi",
       propertyId: "prop-katampe-heights",
       propertyName: "Katampe Heights",
       unitName: "Unit B1",
-      amount: 4200000,
-      paidAmount: 4200000,
+      amount: 350000,
+      paidAmount: 350000,
       status: "paid",
-      dueOffset: -305,
-      issueOffset: -315,
-      description: "Annual Rent — Katampe Heights Unit B1",
+      dueOffset: -210,
+      issueOffset: -220,
+      description: "Q1 Quarterly Rent — Katampe Heights Unit B1",
       appId: "app-babajide",
     }),
+    // Paid #7: Babajide Q2 quarterly rent (₦350,000)
     makeInvoice(7, {
       tenantId: "usr-tenant-babajide",
       tenantName: "Babajide Adeyemi",
       propertyId: "prop-katampe-heights",
       propertyName: "Katampe Heights",
       unitName: "Unit B1",
-      amount: 420000,
-      paidAmount: 420000,
+      amount: 350000,
+      paidAmount: 350000,
       status: "paid",
-      dueOffset: -305,
-      issueOffset: -315,
-      description: "Refundable Caution Deposit — Katampe Heights",
+      dueOffset: -102,
+      issueOffset: -116,
+      description: "Q2 Quarterly Rent — Katampe Heights Unit B1",
     }),
+    // Scheduled #8: Babajide Q4 quarterly rent (due in 23 days, ₦350,000)
     makeInvoice(8, {
       tenantId: "usr-tenant-babajide",
       tenantName: "Babajide Adeyemi",
       propertyId: "prop-katampe-heights",
       propertyName: "Katampe Heights",
       unitName: "Unit B1",
-      amount: 120000,
-      paidAmount: 120000,
-      status: "paid",
-      dueOffset: -180,
-      issueOffset: -195,
-      description: "Generator Diesel Pool Levy Q2",
+      amount: 350000,
+      paidAmount: 0,
+      status: "scheduled",
+      dueOffset: 23,
+      issueOffset: -1,
+      description: "Q4 Quarterly Rent — Katampe Heights Unit B1",
     }),
+    // Paid #9: Babajide Caution Deposit
     makeInvoice(9, {
       tenantId: "usr-tenant-babajide",
       tenantName: "Babajide Adeyemi",
       propertyId: "prop-katampe-heights",
       propertyName: "Katampe Heights",
       unitName: "Unit B1",
-      amount: 120000,
-      paidAmount: 120000,
+      amount: 350000,
+      paidAmount: 350000,
       status: "paid",
-      dueOffset: -90,
-      issueOffset: -105,
-      description: "Generator Diesel Pool Levy Q3",
+      dueOffset: -305,
+      issueOffset: -315,
+      description: "Refundable Caution Deposit — Katampe Heights Unit B1",
     }),
     makeInvoice(10, {
       tenantId: "usr-tenant-funke",
@@ -1172,37 +1218,63 @@ export function seedDemoData() {
       tenantName: "Chika Nwosu",
       propertyId: "prop-palm-city",
       propertyName: "Palm City",
-      unitName: "Unit A2",
+      unitName: "Unit 2",
       amount: 600000,
       paidAmount: 600000,
       status: "paid",
       dueOffset: -190,
       issueOffset: -205,
-      description: "Bi-Annual Rent — Palm City Unit A2",
+      description: "Bi-Annual Rent — Palm City Unit 2",
+    }),
+    // Ngozi Eze's invoices so Chinedu's Ngozi switcher shows real finance data
+    makeInvoice(15, {
+      tenantId: "usr-extra-4",
+      tenantName: "Halima Usman",
+      landlordId: "usr-landlord-ngozi",
+      propertyId: "prop-wuse-terrace",
+      propertyName: "Wuse II Terrace",
+      unitName: "Terrace 1",
+      amount: 5500000,
+      paidAmount: 5500000,
+      status: "paid",
+      dueOffset: -150,
+      issueOffset: -165,
+      description: "Annual Rent — Wuse II Terrace 1",
+    }),
+    makeInvoice(16, {
+      tenantId: "usr-extra-15",
+      tenantName: "Chisom Eze",
+      landlordId: "usr-landlord-ngozi",
+      propertyId: "prop-maitama-gardens",
+      propertyName: "Maitama Gardens",
+      unitName: "Villa 1",
+      amount: 6200000,
+      paidAmount: 0,
+      status: "pending",
+      dueOffset: 5,
+      issueOffset: -10,
+      description: "Annual Rent — Maitama Gardens Villa 1",
     }),
   ];
 
-  // 14 Receipts with sequential numbers & verification codes
-  const receipts = Array.from({ length: 14 }, (_, idx) => {
-    const inv = invoices[idx] || invoices[4];
-    const num = `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
-    const code = `LD-${String(100001 + idx)}`;
-    return {
+  // Receipts ONLY for paid/part-paid invoices with exact matching amounts
+  const receipts = invoices
+    .filter((inv) => Number(inv.paid_amount) > 0)
+    .map((inv, idx) => ({
       id: `rcp-${idx + 1}`,
-      receiptNumber: num,
-      code,
+      receiptNumber: `RCP-2026-${String(idx + 1).padStart(4, "0")}`,
+      code: `LD-${String(100001 + idx)}`,
       invoice_id: inv.id,
       tenant_id: inv.tenant_id,
       tenantName: inv.tenant_name,
-      landlord_id: "usr-landlord-deji",
+      landlord_id: inv.landlord_id,
       property_id: inv.property_id,
       propertyName: inv.property_name,
-      amount: inv.paid_amount > 0 ? inv.paid_amount : inv.amount,
+      amount: Number(inv.paid_amount),
       date: inv.paid_at || inv.issue_date,
       method: idx % 2 === 0 ? "Bank Transfer" : "Paystack",
       reference: `PAY-NG-${202600 + idx}`,
-    };
-  });
+    }));
 
   // 7 Applications spread across the pipeline
   const applications = [
@@ -1382,7 +1454,7 @@ export function seedDemoData() {
       id: "maint-2",
       property_id: "prop-palm-city",
       property_name: "Palm City",
-      unit_name: "Unit A1",
+      unit_name: "Unit 1",
       landlord_id: "usr-landlord-deji",
       tenant_id: "usr-tenant-amina",
       tenant_name: "Amina Bello",
@@ -1718,7 +1790,7 @@ export function seedDemoData() {
       status: "Active",
       exclusive: false,
       costLimitNgn: 100000,
-      propertyIds: ["prop-wuse-terrace", "prop-maitama-gardens", "prop-gwarinpa-court"],
+      propertyIds: ["prop-wuse-terrace", "prop-maitama-gardens"],
       permissions: { ...defaultPermMap, view_financials: true, edit_properties: true, decide_applications: true },
       lastActive: daysFromNow(-1),
       acceptedAt: daysFromNow(-120),
@@ -1831,7 +1903,7 @@ export function seedDemoData() {
     ],
   };
 
-  // Admin: 5 Pending Verifications (lookup failed, name correction, alternative ID, >48h overdue)
+  // Admin: Pending Alternative ID Document Reviews only (NIN lookups are instant)
   const verifications = [
     {
       id: "ver-1",
@@ -1842,36 +1914,10 @@ export function seedDemoData() {
       type: "alternative_id",
       reason: "Submitted Nigerian International Passport for manual verification",
       documentType: "International Passport",
+      documentUrl: "/auth/house-1.jpg",
       status: "pending",
-      submittedAt: daysFromNow(-3), // > 48 hours overdue!
+      submittedAt: daysFromNow(-3),
       overdue: true,
-    },
-    {
-      id: "ver-2",
-      userId: "usr-extra-1",
-      userName: "Sadiq Abubakar",
-      email: "sadiq.abubakar1@lodale.demo",
-      role: "tenant",
-      type: "lookup_failed",
-      reason: "NIMC lookup timed out twice; manual NIN slip uploaded",
-      documentType: "NIN Slip",
-      status: "pending",
-      submittedAt: hoursFromNow(-30),
-      overdue: false,
-    },
-    {
-      id: "ver-3",
-      userId: "usr-extra-2",
-      userName: "Yetunde Bakare",
-      email: "yetunde.bakare2@lodale.demo",
-      role: "tenant",
-      type: "name_correction",
-      currentName: "Yetunde O. Bakare",
-      requestedName: "Yetunde Olubunmi Bakare",
-      reason: "Middle name abbreviated on NIMC record vs bank statement",
-      status: "pending",
-      submittedAt: hoursFromNow(-18),
-      overdue: false,
     },
     {
       id: "ver-4",
@@ -1880,23 +1926,11 @@ export function seedDemoData() {
       email: "bimpe.lawal7@lodale.demo",
       role: "tenant",
       type: "alternative_id",
-      reason: "Resident permit / Permanent Voter's Card uploaded",
-      documentType: "PVC",
+      reason: "CERPAC residence permit uploaded for manual verification",
+      documentType: "Residence Permit",
+      documentUrl: "/auth/house-2.jpg",
       status: "pending",
       submittedAt: hoursFromNow(-10),
-      overdue: false,
-    },
-    {
-      id: "ver-5",
-      userId: "usr-extra-10",
-      userName: "Rukayat Suleiman",
-      email: "rukayat.suleiman10@lodale.demo",
-      role: "tenant",
-      type: "lookup_failed",
-      reason: "NIN verification returned mismatch on date of birth",
-      documentType: "Driver's Licence",
-      status: "pending",
-      submittedAt: hoursFromNow(-5),
       overdue: false,
     },
   ];
@@ -2082,34 +2116,69 @@ export function seedDemoData() {
     ],
   };
 
-  // Admin: 25 Platform Transactions (a few failed, 1 disputed)
-  const transactions = Array.from({ length: 25 }, (_, idx) => {
-    const isFailed = idx === 4 || idx === 11 || idx === 19;
-    const isDisputed = idx === 8;
-    const status = isFailed ? "failed" : "success";
-    const payer = idx % 2 === 0 ? "Babajide Adeyemi" : idx % 3 === 0 ? "Amina Bello" : "Funke Ojo";
-    const landlord = idx % 4 === 0 ? "Ngozi Eze" : "Deji Adeyemi";
-    const date = daysFromNow(-idx * 2);
-    return {
-      id: `txn-${idx + 1}`,
-      reference: `LD-TXN-2026-${String(500 + idx)}`,
-      partnerRef: `PSK_${99201800 + idx}`,
-      payer,
-      payerName: payer,
-      landlord,
-      recipientName: landlord,
-      propertyName: idx % 3 === 0 ? "Palm City" : "Katampe Heights",
-      amount: idx % 2 === 0 ? 1200000 : 350000,
-      fee: idx % 2 === 0 ? 18000 : 5250,
-      method: idx % 2 === 0 ? "Paystack" : "Bank Transfer",
-      status,
-      disputed: isDisputed,
-      disputeReason: isDisputed ? "Duplicate debit reported by tenant bank" : null,
+  // Admin: Transactions derived directly from real receipts + 2 failed/disputed attempts
+  const transactions = [
+    ...receipts.map((r, idx) => {
+      const ll = users.find((u) => u.id === r.landlord_id);
+      return {
+        id: `txn-${idx + 1}`,
+        reference: r.reference,
+        partnerRef: `PSK_${99201800 + idx}`,
+        payer: r.tenantName,
+        payerName: r.tenantName,
+        landlord: ll?.full_name || "Deji Adeyemi",
+        recipientName: ll?.full_name || "Deji Adeyemi",
+        propertyName: r.propertyName,
+        amount: r.amount,
+        fee: Math.round(r.amount * 0.015),
+        method: r.method,
+        status: "success",
+        disputed: idx === 2,
+        disputeReason: idx === 2 ? "Duplicate bank alert reported by tenant" : null,
+        refundStatus: "none",
+        date: r.date,
+        createdAt: r.date,
+      };
+    }),
+    {
+      id: "txn-failed-1",
+      reference: "LD-TXN-2026-FAIL1",
+      partnerRef: "PSK_99201901",
+      payer: "Emeka Okafor",
+      payerName: "Emeka Okafor",
+      landlord: "Deji Adeyemi",
+      recipientName: "Deji Adeyemi",
+      propertyName: "Gwagwalada Court",
+      amount: 150000,
+      fee: 2250,
+      method: "Paystack",
+      status: "failed",
+      disputed: false,
+      disputeReason: null,
       refundStatus: "none",
-      date,
-      createdAt: date,
-    };
-  });
+      date: daysFromNow(-4),
+      createdAt: daysFromNow(-4),
+    },
+    {
+      id: "txn-failed-2",
+      reference: "LD-TXN-2026-FAIL2",
+      partnerRef: "PSK_99201902",
+      payer: "Babajide Adeyemi",
+      payerName: "Babajide Adeyemi",
+      landlord: "Deji Adeyemi",
+      recipientName: "Deji Adeyemi",
+      propertyName: "Katampe Heights",
+      amount: 350000,
+      fee: 5250,
+      method: "Paystack",
+      status: "failed",
+      disputed: false,
+      disputeReason: null,
+      refundStatus: "none",
+      date: daysFromNow(-2),
+      createdAt: daysFromNow(-2),
+    },
+  ];
 
   // Admin Platform Settings with version history
   const platformSettings = {

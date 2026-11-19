@@ -10,7 +10,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "qa:audit": "node qa/run-audit.mjs",
-    "qa:audit:quick": "node qa/run-audit.mjs --quick"
+    "qa:audit:quick": "node qa/run-audit.mjs --quick",
+    "qa:data": "npx playwright test qa/dataIntegrity.spec.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
