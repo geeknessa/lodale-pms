@@ -14,6 +14,8 @@ export default function Modal({
   size = "md",
 }) {
   const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -25,7 +27,7 @@ export default function Modal({
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (e.key === "Tab" && panel) {
@@ -48,7 +50,7 @@ export default function Modal({
       document.removeEventListener("keydown", onKeyDown);
       if (prev && typeof prev.focus === "function") prev.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

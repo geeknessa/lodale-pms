@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Calendar, CheckCircle2, ClipboardList, Columns3, List, MessageSquare, ShieldCheck, Star } from "lucide-react";
+import { Calendar, CheckCircle2, ClipboardList, MessageSquare, ShieldCheck, Star } from "lucide-react";
 import {
   Badge,
   Button,
@@ -60,7 +60,8 @@ export default function LandlordApplications({ managerMode = false } = {}) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [apps, setApps] = useState([]);
-  const [viewMode, setViewMode] = useState("pipeline");
+  const [stageFilter, setStageFilter] = useState("all");
+  const [propertyFilter, setPropertyFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [compareIds, setCompareIds] = useState([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -89,10 +90,9 @@ export default function LandlordApplications({ managerMode = false } = {}) {
     load();
   }, [load]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return apps
-      .map((a) => ({
+  const normalizedApps = useMemo(
+    () =>
+      apps.map((a) => ({
         ...a,
         stage: normalizeStage(a.status),
         applicantName:
@@ -100,10 +100,34 @@ export default function LandlordApplications({ managerMode = false } = {}) {
           [a.first_name, a.last_name].filter(Boolean).join(" ") ||
           a.tenant?.first_name ||
           "Applicant",
+        propertyTitle: a.property_title || a.property?.title || "Property",
         unitLabel: [a.property_title || a.property?.title || "Property", a.unit_name].filter(Boolean).join(" · "),
-      }))
-      .filter((a) => (!q ? true : `${a.applicantName} ${a.unitLabel}`.toLowerCase().includes(q)));
-  }, [apps, search]);
+      })),
+    [apps]
+  );
+
+  const propertyOptions = useMemo(() => {
+    const names = [...new Set(normalizedApps.map((a) => a.propertyTitle).filter(Boolean))];
+    return [{ value: "all", label: "All Properties" }, ...names.map((n) => ({ value: n, label: n }))];
+  }, [normalizedApps]);
+
+  const stageCounts = useMemo(() => {
+    const map = { all: normalizedApps.length, pending: 0, under_review: 0, shortlisted: 0, approved: 0, rejected: 0 };
+    for (const a of normalizedApps) {
+      map[a.stage] = (map[a.stage] || 0) + 1;
+    }
+    return map;
+  }, [normalizedApps]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return normalizedApps.filter((a) => {
+      if (stageFilter !== "all" && a.stage !== stageFilter) return false;
+      if (propertyFilter !== "all" && a.propertyTitle !== propertyFilter) return false;
+      if (q && !`${a.applicantName} ${a.unitLabel}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [normalizedApps, stageFilter, propertyFilter, search]);
 
   const openDrawer = async (app) => {
     setActiveApp(app);
@@ -193,26 +217,50 @@ export default function LandlordApplications({ managerMode = false } = {}) {
         }
       />
 
-      <FilterBar search={search} onSearchChange={setSearch} searchPlaceholder="Search applicants or properties...">
-        <div className="inline-flex rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] p-0.5">
-          <button
-            type="button"
-            onClick={() => setViewMode("pipeline")}
-            aria-label="Pipeline view"
-            className={`p-2 rounded-[8px] cursor-pointer ${viewMode === "pipeline" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"}`}
-          >
-            <Columns3 className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("list")}
-            aria-label="List view"
-            className={`p-2 rounded-[8px] cursor-pointer ${viewMode === "list" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"}`}
-          >
-            <List className="h-4 w-4" />
-          </button>
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search applicants or units..."
+        activeCount={(search ? 1 : 0) + (propertyFilter !== "all" ? 1 : 0) + (stageFilter !== "all" ? 1 : 0)}
+        onClear={() => {
+          setSearch("");
+          setPropertyFilter("all");
+          setStageFilter("all");
+        }}
+      >
+        <div className="w-full md:w-48">
+          <Select
+            id="app-prop-filter"
+            label="Property"
+            value={propertyFilter}
+            onChange={(e) => setPropertyFilter(e.target.value)}
+            options={propertyOptions}
+          />
         </div>
       </FilterBar>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {[{ id: "all", label: "All" }, ...COLUMNS].map((chip) => {
+          const active = stageFilter === chip.id;
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setStageFilter(chip.id)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
+                  : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+              }`}
+            >
+              <span>{chip.label}</span>
+              <span className={`tabular-nums ${active ? "text-white/85" : "text-[var(--lodale-ink-muted)]"}`}>
+                ({stageCounts[chip.id] || 0})
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {err && (
         <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
@@ -224,62 +272,16 @@ export default function LandlordApplications({ managerMode = false } = {}) {
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
+        <div className="space-y-3">
+          <SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={ClipboardList}
-          title="No applications yet"
-          text="When tenants apply to your live properties, they will appear in this pipeline."
+          title="No matching applications"
+          text="When tenants apply to your live properties, they will appear here."
           action={<Button onClick={() => navigate("/dashboard/landlord/properties")}>View Properties</Button>}
         />
-      ) : viewMode === "pipeline" ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
-          {COLUMNS.map((col) => {
-            const colItems = filtered.filter((a) => a.stage === col.id);
-            return (
-              <div key={col.id} className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)]/60 p-3 space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--lodale-ink)]">{col.label}</h3>
-                  <Badge variant="neutral" className="tabular-nums">{colItems.length}</Badge>
-                </div>
-                <div className="space-y-2.5">
-                  {colItems.map((app) => (
-                    <Card
-                      key={app.id}
-                      padding="p-3.5"
-                      className="cursor-pointer hover:border-[var(--lodale-primary)] transition-colors space-y-2.5"
-                      onClick={() => openDrawer(app)}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-bold text-[var(--lodale-ink)]">{app.applicantName}</p>
-                          <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{app.unitLabel}</p>
-                        </div>
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <Checkbox id={`cmp-${app.id}`} checked={compareIds.includes(app.id)} onChange={() => toggleCompare(app.id)} />
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-[var(--lodale-ink-muted)]">
-                        <span>{formatDate(app.created_at)}</span>
-                        <Badge variant="verified">New · ID Verified</Badge>
-                      </div>
-                      <div onClick={(e) => e.stopPropagation()}>
-                        <Select
-                          id={`move-${app.id}`}
-                          value={app.stage}
-                          onChange={(e) => updateStage(app, e.target.value)}
-                          options={COLUMNS.map((c) => ({ value: c.id, label: `Move: ${c.label}` }))}
-                        />
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
       ) : (
         <Table
           data={filtered}
@@ -310,6 +312,18 @@ export default function LandlordApplications({ managerMode = false } = {}) {
             </div>
           )}
         />
+      )}
+
+      {compareIds.length >= 2 && (
+        <div className="sticky bottom-4 z-30 flex items-center justify-between rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4 py-3 shadow-[var(--shadow-lg)]">
+          <span className="text-sm font-medium text-[var(--lodale-ink)]">
+            {compareIds.length} applicants selected for comparison
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setCompareIds([])}>Clear</Button>
+            <Button size="sm" onClick={() => setCompareOpen(true)}>Compare ({compareIds.length})</Button>
+          </div>
+        </div>
       )}
 
       {/* Applicant Detail Drawer */}

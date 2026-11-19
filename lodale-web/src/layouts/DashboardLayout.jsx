@@ -51,7 +51,11 @@ export default function DashboardLayout({ role = "landlord" }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState({ finance: true, "safety-group": true, "business-group": true });
+  const [openGroups, setOpenGroups] = useState(() => ({
+    finance: location.pathname.includes("/finance"),
+    "safety-group": true,
+    "business-group": true,
+  }));
   const [notifOpen, setNotifOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -161,7 +165,7 @@ export default function DashboardLayout({ role = "landlord" }) {
             )}
           </div>
 
-          <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto pr-1 space-y-1">
+          <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto no-scrollbar pr-1 space-y-1">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               if (item.children) {
@@ -550,14 +554,7 @@ export default function DashboardLayout({ role = "landlord" }) {
               </div>
             </div>
           ) : (
-            <>
-              {role === "manager" && selectedLandlord && (
-                <div className="mb-4 rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-4 py-2 text-xs font-medium text-[var(--lodale-ink)]">
-                  Managing for <strong>{selectedLandlord.landlordName}</strong>
-                </div>
-              )}
-              <Outlet />
-            </>
+            <Outlet />
           )}
         </main>
       </div>

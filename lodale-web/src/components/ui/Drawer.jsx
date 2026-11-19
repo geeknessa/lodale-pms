@@ -6,6 +6,8 @@ const FOCUSABLE =
 
 export default function Drawer({ isOpen, onClose, title, description, children, footer }) {
   const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -17,7 +19,7 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose?.();
+        onCloseRef.current?.();
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -25,7 +27,7 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
       document.removeEventListener("keydown", onKeyDown);
       if (prev && typeof prev.focus === "function") prev.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

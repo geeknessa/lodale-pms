@@ -349,11 +349,9 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
       />
 
       {managerMode && (
-        <Card className="bg-[var(--lodale-surface-muted)]" padding="p-3.5">
-          <p className="text-xs text-[var(--lodale-ink)]">
-            Online payments always go to the landlord&apos;s payout account.
-          </p>
-        </Card>
+        <p className="text-xs text-[var(--lodale-ink-muted)]">
+          Online payments always go to the landlord&apos;s payout account.
+        </p>
       )}
 
       <Tabs

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Columns3, List, Wrench } from "lucide-react";
+import { Wrench } from "lucide-react";
 import {
   Badge,
   Button,
@@ -52,10 +52,13 @@ function ageLabel(iso) {
   return days === 0 ? "Today" : `${days}d ago`;
 }
 
+const PRIORITY_ORDER = { emergency: 0, urgent: 1, high: 2, medium: 3, low: 4 };
+
 export default function LandlordMaintenance({ managerMode = false } = {}) {
   const { costLimitNgn } = usePermissions();
   const [tab, setTab] = useState("requests");
-  const [viewMode, setViewMode] = useState("board");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priorityFilter, setPriorityFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [requests, setRequests] = useState([]);
@@ -89,17 +92,37 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
     load();
   }, [load]);
 
+  const normalizedRequests = useMemo(
+    () =>
+      requests
+        .map((r) => ({
+          ...r,
+          col: normalizeCol(r.status),
+          priorityNorm: String(r.priority || "medium").toLowerCase(),
+          category: CATEGORIES.includes(String(r.category).toLowerCase()) ? String(r.category).toLowerCase() : "other",
+          unitLabel: r.property_title || r.unit_name || "Property Unit",
+        }))
+        .sort((a, b) => (PRIORITY_ORDER[a.priorityNorm] ?? 3) - (PRIORITY_ORDER[b.priorityNorm] ?? 3)),
+    [requests]
+  );
+
+  const statusCounts = useMemo(() => {
+    const map = { all: normalizedRequests.length, pending: 0, acknowledged: 0, assigned: 0, in_progress: 0, resolved: 0 };
+    for (const r of normalizedRequests) {
+      map[r.col] = (map[r.col] || 0) + 1;
+    }
+    return map;
+  }, [normalizedRequests]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return requests
-      .map((r) => ({
-        ...r,
-        col: normalizeCol(r.status),
-        category: CATEGORIES.includes(String(r.category).toLowerCase()) ? String(r.category).toLowerCase() : "other",
-        unitLabel: r.property_title || r.unit_name || "Property Unit",
-      }))
-      .filter((r) => (!q ? true : `${r.title} ${r.unitLabel} ${r.category}`.toLowerCase().includes(q)));
-  }, [requests, search]);
+    return normalizedRequests.filter((r) => {
+      if (statusFilter !== "all" && r.col !== statusFilter) return false;
+      if (priorityFilter !== "all" && r.priorityNorm !== priorityFilter) return false;
+      if (q && !`${r.title} ${r.unitLabel} ${r.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [normalizedRequests, statusFilter, priorityFilter, search]);
 
   const openDrawer = (r) => {
     setActiveReq(r);
@@ -157,26 +180,56 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
 
       {tab === "requests" ? (
         <>
-          <FilterBar search={search} onSearchChange={setSearch} searchPlaceholder="Search maintenance requests...">
-            <div className="inline-flex rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("board")}
-                aria-label="Board view"
-                className={`p-2 rounded-[8px] cursor-pointer ${viewMode === "board" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"}`}
-              >
-                <Columns3 className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                aria-label="List view"
-                className={`p-2 rounded-[8px] cursor-pointer ${viewMode === "list" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"}`}
-              >
-                <List className="h-4 w-4" />
-              </button>
+          <FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search maintenance requests..."
+            activeCount={(search ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (priorityFilter !== "all" ? 1 : 0)}
+            onClear={() => {
+              setSearch("");
+              setStatusFilter("all");
+              setPriorityFilter("all");
+            }}
+          >
+            <div className="w-full md:w-40">
+              <Select
+                id="mnt-prio"
+                label="Priority"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+                options={[
+                  { value: "all", label: "All Priorities" },
+                  { value: "urgent", label: "Urgent" },
+                  { value: "high", label: "High" },
+                  { value: "medium", label: "Medium" },
+                  { value: "low", label: "Low" },
+                ]}
+              />
             </div>
           </FilterBar>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {[{ id: "all", label: "All" }, ...BOARD_COLS].map((chip) => {
+              const active = statusFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setStatusFilter(chip.id)}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
+                      : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span className={`tabular-nums ${active ? "text-white/85" : "text-[var(--lodale-ink-muted)]"}`}>
+                    ({statusCounts[chip.id] || 0})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
           {err && (
             <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
@@ -188,8 +241,8 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
+            <div className="space-y-3">
+              <SkeletonCard /><SkeletonCard /><SkeletonCard />
             </div>
           ) : filtered.length === 0 ? (
             <EmptyState
@@ -197,47 +250,6 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
               title="No maintenance requests"
               text="All properties are in good shape. Tenant repair requests will appear here."
             />
-          ) : viewMode === "board" ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
-              {BOARD_COLS.map((col) => {
-                const items = filtered.filter((r) => r.col === col.id);
-                return (
-                  <div key={col.id} className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)]/60 p-3 space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                      <h3 className="text-xs font-bold uppercase text-[var(--lodale-ink)]">{col.label}</h3>
-                      <Badge variant="neutral" className="tabular-nums">{items.length}</Badge>
-                    </div>
-                    <div className="space-y-2.5">
-                      {items.map((r) => {
-                        const urgent = String(r.priority).toLowerCase() === "urgent" || String(r.priority).toLowerCase() === "emergency";
-                        return (
-                          <Card
-                            key={r.id}
-                            padding="p-3.5"
-                            onClick={() => openDrawer(r)}
-                            className="cursor-pointer hover:border-[var(--lodale-primary)] space-y-2"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <p className="text-sm font-bold text-[var(--lodale-ink)]">{r.title}</p>
-                              {urgent && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lodale-danger-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--lodale-danger)]">
-                                  <AlertTriangle className="h-3 w-3" /> Urgent
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{r.unitLabel}</p>
-                            <div className="flex items-center justify-between text-[11px]">
-                              <Badge variant="neutral" className="capitalize">{r.category}</Badge>
-                              <span className="text-[var(--lodale-ink-muted)]">{ageLabel(r.created_at)}</span>
-                            </div>
-                          </Card>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           ) : (
             <Table
               data={filtered}
@@ -246,7 +258,7 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
                 { key: "title", label: "Title", sortable: true },
                 { key: "unitLabel", label: "Unit" },
                 { key: "category", label: "Category", render: (r) => <Badge variant="neutral" className="capitalize">{r.category}</Badge> },
-                { key: "priority", label: "Priority", render: (r) => <StatusChip status={String(r.priority).toLowerCase() === "urgent" ? "overdue" : "neutral"} label={r.priority || "medium"} /> },
+                { key: "priority", label: "Priority", render: (r) => <StatusChip status={r.priorityNorm === "urgent" || r.priorityNorm === "emergency" ? "overdue" : "neutral"} label={r.priority || "medium"} /> },
                 { key: "status", label: "Status", render: (r) => <StatusChip status={r.col === "resolved" ? "paid" : "pending"} label={r.col.replace("_", " ")} /> },
               ]}
             />
@@ -258,29 +270,26 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
             <p className="text-sm text-[var(--lodale-ink-muted)]">Scheduled building services &amp; meter reminders</p>
             <PreviewTag />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="divide-y divide-[var(--lodale-border)] rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4">
             {recurring.map((svc) => (
-              <Card key={svc.id} className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="font-display font-bold text-base">{svc.title}</h4>
-                    <p className="text-xs text-[var(--lodale-ink-muted)]">{svc.property}</p>
+              <div key={svc.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-[var(--lodale-ink)]">{svc.title}</p>
+                    <Badge variant="neutral" className="capitalize">{svc.category}</Badge>
+                    <Badge variant={svc.paused ? "neutral" : "info"}>{svc.paused ? "Paused" : svc.cadence || "Monthly"}</Badge>
                   </div>
-                  <Badge variant="neutral" className="capitalize">{svc.category}</Badge>
+                  <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+                    {svc.property || "All properties"} · Next due: {svc.nextDue ? formatDate(svc.nextDue) : "Scheduled"}
+                  </p>
                 </div>
-                <div className="text-xs text-[var(--lodale-ink-muted)] space-y-1">
-                  <p>Cadence: <strong className="text-[var(--lodale-ink)]">{svc.cadence}</strong></p>
-                  <p>Next due: <strong className="text-[var(--lodale-ink)]">{formatDate(svc.nextDue)}</strong></p>
-                </div>
-                <div className="pt-2 border-t border-[var(--lodale-border)] flex items-center justify-between">
-                  <Switch
-                    id={`pause-${svc.id}`}
-                    checked={svc.paused}
-                    onChange={(val) => handleTogglePause(svc, val)}
-                    label={svc.paused ? "Paused" : "Active"}
-                  />
-                </div>
-              </Card>
+                <Switch
+                  id={`pause-${svc.id}`}
+                  checked={svc.paused}
+                  onChange={(val) => handleTogglePause(svc, val)}
+                  label={svc.paused ? "Paused" : "Active"}
+                />
+              </div>
             ))}
           </div>
         </div>
