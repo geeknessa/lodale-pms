@@ -110,3 +110,7 @@
 28. **Name Correction & Foreign-Resident ID Manual Review (`SignUp.jsx` — `src/services/mock/verificationStore.js`):**
    - `GET /api/admin/verifications`, `POST /api/verifications/request` (`{ type: "name_correction" | "alternative_id", ... }`), `PATCH /api/admin/verifications/:id`
    - `POST /api/auth/send-otp` & `POST /api/auth/verify-otp` (`{ phone, code }`)
+
+29. **Invite Token Lookup & Response (`InvitePage.jsx` — `src/services/mock/inviteMock.js`):**
+   - `GET /api/invites/:token` -> `{ valid, role, landlordName, properties }`
+   - `POST /api/invites/:token/respond` (`{ decision: "accepted" | "declined" }`)

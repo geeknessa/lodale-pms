@@ -34,6 +34,7 @@ const LandlordManagers = lazy(() => import("./pages/LandlordDashboard/ManagersPa
 const LandlordManagerDetail = lazy(() => import("./pages/LandlordDashboard/ManagerDetailPage"));
 const LandlordProfile = lazy(() => import("./pages/LandlordDashboard/ProfilePage"));
 const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
+const InvitePage = lazy(() => import("./pages/InvitePage"));
 const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
 const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
 const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
@@ -208,6 +209,7 @@ export default function App() {
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/verify" element={<Navigate to="/signup" replace />} />
                 <Route path="/verify/:code" element={<VerifyReceiptPage />} />
+                <Route path="/invite/:token" element={<InvitePage />} />
                 <Route path="/admin/login" element={<Login />} />
                 <Route path="/access-denied" element={<AccessDenied />} />
                 {import.meta.env.DEV && DevUiGallery && (
