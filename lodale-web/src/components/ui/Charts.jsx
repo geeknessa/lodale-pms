@@ -21,7 +21,17 @@ const CHART_PALETTE = [
   "var(--lodale-danger)",
 ];
 
-export function AreaChart({ data = [], xKey = "name", yKey = "value", height = 240 }) {
+export function AreaChart({
+  data = [],
+  xKey = "name",
+  yKey = "value",
+  series,
+  height = 240,
+}) {
+  const areas = series && series.length > 0
+    ? series
+    : [{ key: yKey, label: yKey, color: "var(--lodale-primary)" }];
+
   return (
     <div className="w-full h-60">
       <ResponsiveContainer width="100%" height={height}>
@@ -30,14 +40,18 @@ export function AreaChart({ data = [], xKey = "name", yKey = "value", height = 2
           <XAxis dataKey={xKey} stroke="var(--lodale-ink-muted)" fontSize={12} />
           <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} />
           <Tooltip />
-          <Area
-            type="monotone"
-            dataKey={yKey}
-            stroke="var(--lodale-primary)"
-            fill="var(--lodale-primary)"
-            fillOpacity={0.18}
-            strokeWidth={2}
-          />
+          {areas.map((s) => (
+            <Area
+              key={s.key}
+              type="monotone"
+              dataKey={s.key}
+              name={s.label || s.key}
+              stroke={s.color || "var(--lodale-primary)"}
+              fill={s.color || "var(--lodale-primary)"}
+              fillOpacity={0.16}
+              strokeWidth={2}
+            />
+          ))}
         </RechartsAreaChart>
       </ResponsiveContainer>
     </div>
@@ -50,6 +64,7 @@ export function BarChart({
   yKey = "value",
   series,
   height = 240,
+  onBarClick,
 }) {
   const bars = series && series.length > 0
     ? series
@@ -70,6 +85,8 @@ export function BarChart({
               name={s.label || s.key}
               fill={s.color || "var(--lodale-primary)"}
               radius={[6, 6, 0, 0]}
+              cursor={onBarClick ? "pointer" : undefined}
+              onClick={onBarClick ? (entry) => onBarClick(entry?.payload || entry) : undefined}
             />
           ))}
         </RechartsBarChart>

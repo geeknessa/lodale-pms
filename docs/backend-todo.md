@@ -41,3 +41,9 @@
    - `GET /api/maintenance/recurring` & `PATCH /api/maintenance/recurring/:id`
    - Request: `{ paused: boolean }`
    - Response: `{ ok: true, id, paused, updatedAt }`
+
+12. **Finance Performance & Overdue Reminders (`PerformanceOverview.jsx` — `src/services/mock/financePerformanceMock.js`):**
+   - `GET /api/finance/performance` (portfolio collection rate, vacancy loss, ageing buckets)
+   - `POST /api/rent/invoices/:id/remind`
+   - Request: `{ tenantId, invoiceId, bucket }`
+   - Response: `{ ok: true, sentAt }`

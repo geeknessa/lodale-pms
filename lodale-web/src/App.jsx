@@ -27,6 +27,7 @@ const LandlordApplications = lazy(() => import("./pages/LandlordDashboard/compon
 const LandlordMaintenance = lazy(() => import("./pages/LandlordDashboard/components/LandlordMaintenance"));
 const LandlordChat = lazy(() => import("./pages/LandlordDashboard/components/Landllordchat"));
 const LandlordSettings = lazy(() => import("./pages/LandlordDashboard/Settings"));
+const LandlordPerformance = lazy(() => import("./pages/LandlordDashboard/PerformanceOverview"));
 const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboard"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
@@ -255,7 +256,8 @@ export default function App() {
                   <Route path="maintenance" element={<LandlordMaintenance />} />
                   <Route path="chat" element={<LandlordChat />} />
                   <Route path="settings" element={<LandlordSettings />} />
-                  <Route path="finance/overview" element={<ComingSoonPage title="Performance Overview" description="Portfolio collection rates, overdue ageing, and income statements are coming soon." />} />
+                  <Route path="finance/overview" element={<LandlordPerformance />} />
+                  <Route path="finance/performance" element={<LandlordPerformance />} />
                   <Route path="finance/receipts" element={<ComingSoonPage title="Receipts & Invoices" description="Sequential QR receipts and invoice management are coming soon." />} />
                   <Route path="documents" element={<ComingSoonPage title="Documents" description="Unified leases, inspection reports, and property documents are coming soon." />} />
                   <Route path="managers" element={<ComingSoonPage title="Managers" description="Invite property managers and configure granular permissions." />} />

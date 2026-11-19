@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-@view-transition { navigation: auto; }
+@view-transition {
+  navigation: auto;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -216,10 +218,17 @@ body.dark ::-webkit-scrollbar-thumb {
 body.dark ::-webkit-scrollbar-thumb:hover {
   background: #D8B672;
 }
+
 @keyframes scrollDown {
-  0% { transform: translateY(-100%); }
-  100% { transform: translateY(100%); }
+  0% {
+    transform: translateY(-100%);
+  }
+
+  100% {
+    transform: translateY(100%);
+  }
 }
+
 .animate-scroll-down {
   animation: scrollDown 2s infinite linear;
 }
@@ -439,3 +448,14 @@ body.dark button[disabled] {
   cursor: not-allowed !important;
 }
 
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
