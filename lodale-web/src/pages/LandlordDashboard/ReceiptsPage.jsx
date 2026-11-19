@@ -78,7 +78,7 @@ function downloadCsv(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
-export default function ReceiptsPage() {
+export default function ReceiptsPage({ managerMode = false } = {}) {
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -252,7 +252,7 @@ export default function ReceiptsPage() {
         deliveryChannel: genChannel,
       });
       if (genChannel === "link") {
-        await navigator.clipboard?.writeText(`${window.location.origin}/dashboard/tenant/receipts`).catch(() => {});
+        await navigator.clipboard?.writeText(`${window.location.origin}/dashboard/tenant/receipts`).catch(() => { });
         triggerToast("Invoice created and payment link copied.", "success");
       } else {
         triggerToast(`Invoice sent via ${genChannel.toUpperCase()}.`, "success");
@@ -342,6 +342,14 @@ export default function ReceiptsPage() {
           </div>
         }
       />
+
+      {managerMode && (
+        <Card className="bg-[var(--lodale-surface-muted)]" padding="p-3.5">
+          <p className="text-xs text-[var(--lodale-ink)]">
+            Online payments always go to the landlord&apos;s payout account.
+          </p>
+        </Card>
+      )}
 
       <Tabs
         value={tab}
@@ -460,7 +468,7 @@ export default function ReceiptsPage() {
                 <Button size="sm" variant="ghost" onClick={() => window.print()} aria-label="Download PDF">
                   <Download className="h-3.5 w-3.5" />
                 </Button>
-                {inv.statusMeta.label !== "Void" && (
+                {!managerMode && inv.statusMeta.label !== "Void" && (
                   <Button size="sm" variant="ghost" onClick={() => setVoidTarget(inv)} aria-label="Void invoice">
                     <Ban className="h-3.5 w-3.5 text-[var(--lodale-danger)]" />
                   </Button>

@@ -21,6 +21,8 @@ import {
   Tabs,
   Timeline,
 } from "../../../components/ui";
+import { LockedAction } from "../../../components/Permitted";
+import { usePermissions } from "../../../hooks/usePermissions";
 import { maintenanceService } from "../../../services/maintenanceService";
 import { listRecurringServices, toggleRecurringServicePause } from "../../../services/mock/recurringServicesMock";
 import { triggerToast } from "../../../context/ToastContext";
@@ -50,7 +52,8 @@ function ageLabel(iso) {
   return days === 0 ? "Today" : `${days}d ago`;
 }
 
-export default function LandlordMaintenance() {
+export default function LandlordMaintenance({ managerMode = false } = {}) {
+  const { costLimitNgn } = usePermissions();
   const [tab, setTab] = useState("requests");
   const [viewMode, setViewMode] = useState("board");
   const [loading, setLoading] = useState(true);
@@ -313,9 +316,18 @@ export default function LandlordMaintenance() {
               options={BOARD_COLS.map((c) => ({ value: c.id, label: c.label }))}
             />
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--lodale-border)]">
-              <Button loading={saving} onClick={() => updateRequest(activeReq, "resolved")}>
-                <CheckCircle2 className="h-4 w-4" /><span>Mark resolved</span>
-              </Button>
+              {managerMode && Number(costInput || 0) > costLimitNgn ? (
+                <LockedAction
+                  perm="approve_high_cost"
+                  target={`${activeReq.title} (₦${Number(costInput).toLocaleString()})`}
+                  label="Confirm vendor"
+                  onAction={() => updateRequest(activeReq, "assigned")}
+                />
+              ) : (
+                <Button loading={saving} onClick={() => updateRequest(activeReq, "resolved")}>
+                  <CheckCircle2 className="h-4 w-4" /><span>Mark resolved</span>
+                </Button>
+              )}
             </div>
           </div>
         )}

@@ -25,6 +25,7 @@ import {
   Table,
   Tabs,
 } from "../../components/ui";
+import { LockedAction } from "../../components/Permitted";
 import { leaseService } from "../../services/leaseService";
 import { rentService } from "../../services/rentService";
 import { maintenanceService } from "../../services/maintenanceService";
@@ -46,7 +47,7 @@ function rentStatusOf(invoices) {
   return { status: "due", label: "Due soon", balance };
 }
 
-export default function Tenants() {
+export default function Tenants({ managerMode = false } = {}) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -318,9 +319,13 @@ export default function Tenants() {
                   <Button size="sm" variant="secondary" onClick={() => { setPayModalTenant(r); setPayAmount(String(r.balance || "")); }}>
                     Record payment
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => navigate("/dashboard/landlord/chat")}>Message</Button>
+                  <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/${managerMode ? "manager" : "landlord"}/chat`)}>Message</Button>
                   <Button size="sm" variant="ghost" onClick={() => openDrawer(r)}>Lease</Button>
-                  <Button size="sm" variant="danger" onClick={() => setEndTarget(r)}>End</Button>
+                  {managerMode ? (
+                    <LockedAction perm="manage_tenancies" target={r.name} label="End" onAction={() => setEndTarget(r)} />
+                  ) : (
+                    <Button size="sm" variant="danger" onClick={() => setEndTarget(r)}>End</Button>
+                  )}
                 </div>
               )}
             />

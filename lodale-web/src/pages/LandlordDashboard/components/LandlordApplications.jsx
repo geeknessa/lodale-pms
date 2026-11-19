@@ -26,6 +26,7 @@ import { ratingService } from "../../../services/ratingService";
 import { chatService } from "../../../services/chatService";
 import { inspectionService } from "../../../services/inspectionService";
 import { requestGuarantorConfirmation } from "../../../services/mock/guarantorMock";
+import { usePermissions } from "../../../hooks/usePermissions";
 import { triggerToast } from "../../../context/ToastContext";
 
 const COLUMNS = [
@@ -52,7 +53,9 @@ function stageChip(stage) {
   return "pending";
 }
 
-export default function LandlordApplications() {
+export default function LandlordApplications({ managerMode = false } = {}) {
+  const { hasPerm } = usePermissions();
+  const canDecide = !managerMode || hasPerm("decide_applications");
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -298,7 +301,11 @@ export default function LandlordApplications() {
           ]}
           rowActions={(a) => (
             <div className="inline-flex gap-1">
-              <Button size="sm" variant="secondary" onClick={() => updateStage(a, "approved")}>Approve</Button>
+              {canDecide ? (
+                <Button size="sm" variant="secondary" onClick={() => updateStage(a, "approved")}>Approve</Button>
+              ) : (
+                <Button size="sm" variant="secondary" onClick={() => { triggerToast("Recommended to landlord for approval.", "success"); }}>Recommend</Button>
+              )}
               <Button size="sm" variant="danger" onClick={() => { setActiveApp(a); setRejectOpen(true); }}>Reject</Button>
             </div>
           )}
@@ -364,9 +371,15 @@ export default function LandlordApplications() {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-3 border-t border-[var(--lodale-border)]">
-              <Button size="sm" onClick={() => updateStage(activeApp, "approved")} loading={submitting}>
-                <CheckCircle2 className="h-4 w-4" /><span>Approve</span>
-              </Button>
+              {canDecide ? (
+                <Button size="sm" onClick={() => updateStage(activeApp, "approved")} loading={submitting}>
+                  <CheckCircle2 className="h-4 w-4" /><span>Approve</span>
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => triggerToast("Recommended to landlord for approval.", "success")}>
+                  <CheckCircle2 className="h-4 w-4" /><span>Recommend</span>
+                </Button>
+              )}
               <Button size="sm" variant="secondary" onClick={() => updateStage(activeApp, "shortlisted")} loading={submitting}>Shortlist</Button>
               <Button size="sm" variant="secondary" onClick={() => updateStage(activeApp, "under_review")} loading={submitting}>Request more info</Button>
               <Button size="sm" variant="ghost" onClick={() => handleMessageApplicant(activeApp)}>

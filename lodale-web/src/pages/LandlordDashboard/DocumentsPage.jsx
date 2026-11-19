@@ -42,6 +42,7 @@ import { leaseService } from "../../services/leaseService";
 import { inspectionService } from "../../services/inspectionService";
 import { propertyService } from "../../services/propertyService";
 import { listOtherDocuments, updateOtherDocument, uploadOtherDocument } from "../../services/mock/documentsMock";
+import { LockedAction } from "../../components/Permitted";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -66,7 +67,7 @@ function isExpiringWithin60Days(lease) {
   return diffDays >= 0 && diffDays <= 60;
 }
 
-export default function DocumentsPage() {
+export default function DocumentsPage({ managerMode = false } = {}) {
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -338,9 +339,13 @@ export default function DocumentsPage() {
                     <RefreshCw className="h-3.5 w-3.5" />
                   </Button>
                   {l.statusMeta.label !== "Terminated" && (
-                    <Button size="sm" variant="ghost" onClick={() => setTerminateTarget(l)} title="Terminate">
-                      <Trash2 className="h-3.5 w-3.5 text-[var(--lodale-danger)]" />
-                    </Button>
+                    managerMode ? (
+                      <LockedAction perm="manage_tenancies" target={l.propertyUnit} label="Terminate" onAction={() => setTerminateTarget(l)} />
+                    ) : (
+                      <Button size="sm" variant="ghost" onClick={() => setTerminateTarget(l)} title="Terminate">
+                        <Trash2 className="h-3.5 w-3.5 text-[var(--lodale-danger)]" />
+                      </Button>
+                    )
                   )}
                 </div>
               );
@@ -415,11 +420,10 @@ export default function DocumentsPage() {
                 setDragOver(false);
                 handleFiles(e.dataTransfer.files);
               }}
-              className={`flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
-                dragOver
+              className={`flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${dragOver
                   ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]"
                   : "border-[var(--lodale-border)] hover:border-[var(--lodale-primary)]"
-              }`}
+                }`}
             >
               <Upload className="h-6 w-6 text-[var(--lodale-primary)]" />
               <p className="text-sm font-semibold text-[var(--lodale-ink)]">Drag and drop files here, or click to browse</p>

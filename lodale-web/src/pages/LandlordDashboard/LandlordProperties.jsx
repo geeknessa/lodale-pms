@@ -36,7 +36,7 @@ function occupancyText(prop) {
   return prop.is_occupied ? "1 of 1 unit occupied" : "0 of 1 unit occupied";
 }
 
-export default function LandlordProperties() {
+export default function LandlordProperties({ managerMode = false } = {}) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -234,12 +234,14 @@ export default function LandlordProperties() {
                       <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/landlord/properties/${prop.id}`)} aria-label="View property">
                         <Eye className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/landlord/properties/${prop.id}/edit`)} aria-label="Edit property">
+                      <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/${managerMode ? "manager" : "landlord"}/properties/${prop.id}/edit`)} aria-label="Edit property">
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => setArchiveTarget(prop)} aria-label="Archive property">
-                        <Trash2 className="h-4 w-4 text-[var(--lodale-danger)]" />
-                      </Button>
+                      {!managerMode && (
+                        <Button size="sm" variant="ghost" onClick={() => setArchiveTarget(prop)} aria-label="Archive property">
+                          <Trash2 className="h-4 w-4 text-[var(--lodale-danger)]" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -260,8 +262,10 @@ export default function LandlordProperties() {
           ]}
           rowActions={(p) => (
             <div className="inline-flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/landlord/properties/${p.id}/edit`)}>Edit</Button>
-              <Button size="sm" variant="danger" onClick={() => setArchiveTarget(p)}>Archive</Button>
+              <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/${managerMode ? "manager" : "landlord"}/properties/${p.id}/edit`)}>Edit</Button>
+              {!managerMode && (
+                <Button size="sm" variant="danger" onClick={() => setArchiveTarget(p)}>Archive</Button>
+              )}
             </div>
           )}
         />

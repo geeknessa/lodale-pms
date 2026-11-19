@@ -58,6 +58,10 @@ const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
 const TenantReceipts = lazy(() => import("./pages/TenantDashboard/TenantReceipts"));
 const TenantSettings = lazy(() => import("./pages/TenantDashboard/TenantSettings"));
 const TenantProfile = lazy(() => import("./pages/TenantDashboard/TenantProfile"));
+const ManagerHome = lazy(() => import("./pages/ManagerDashboard/ManagerHome"));
+const ManagerFinanceOverview = lazy(() => import("./pages/ManagerDashboard/ManagerFinanceOverview"));
+const ManagerSettings = lazy(() => import("./pages/ManagerDashboard/ManagerSettings"));
+const ManagerProfile = lazy(() => import("./pages/ManagerDashboard/ManagerProfile"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -311,7 +315,20 @@ export default function App() {
                   }
                 >
                   <Route index element={<Navigate to="home" replace />} />
-                  <Route path="*" element={<ComingSoonPage title="Manager Workspace" backTo="/dashboard/manager/home" />} />
+                  <Route path="home" element={<ManagerHome />} />
+                  <Route path="properties" element={<LandlordProperties managerMode />} />
+                  <Route path="properties/:id" element={<LandlordPropertyDetail managerMode />} />
+                  <Route path="tenants" element={<LandlordTenants managerMode />} />
+                  <Route path="applications" element={<LandlordApplications managerMode />} />
+                  <Route path="maintenance" element={<LandlordMaintenance managerMode />} />
+                  <Route path="finance/overview" element={<ManagerFinanceOverview />} />
+                  <Route path="finance/performance" element={<ManagerFinanceOverview />} />
+                  <Route path="finance/receipts" element={<LandlordReceipts managerMode />} />
+                  <Route path="documents" element={<LandlordDocuments managerMode />} />
+                  <Route path="chat" element={<LandlordChat managerMode />} />
+                  <Route path="settings" element={<ManagerSettings />} />
+                  <Route path="profile" element={<ManagerProfile />} />
+                  <Route path="*" element={<Navigate to="home" replace />} />
                 </Route>
                 <Route
                   path="/dashboard/tenant"

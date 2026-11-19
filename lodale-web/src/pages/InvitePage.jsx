@@ -5,6 +5,7 @@ import { Badge, Button, Card, CardContent, PreviewTag, SkeletonCard } from "../c
 import { Logo } from "../components/Logo";
 import SignUp from "./SignUp";
 import { lookupInviteToken, respondToInvite } from "../services/mock/inviteMock";
+import { canManagerAcceptNewInvite } from "../services/mock/managersMock";
 import { triggerToast } from "../context/ToastContext";
 
 export default function InvitePage() {
@@ -105,6 +106,10 @@ export default function InvitePage() {
                   </Button>
                   <Button
                     onClick={async () => {
+                      if (!canManagerAcceptNewInvite()) {
+                        triggerToast("You are currently linked as an Exclusive manager and cannot accept other invitations.", "error");
+                        return;
+                      }
                       await respondToInvite(token, "accepted");
                       setAccepted(true);
                     }}
@@ -124,3 +129,4 @@ export default function InvitePage() {
     </div>
   );
 }
+

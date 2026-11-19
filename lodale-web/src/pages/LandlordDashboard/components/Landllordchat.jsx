@@ -50,7 +50,7 @@ function formatTime(iso) {
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-export default function LandlordChat() {
+export default function LandlordChat({ managerMode = false } = {}) {
   const myId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -216,6 +216,14 @@ export default function LandlordChat() {
     <div className="space-y-4">
       <PageHeader title="Chat" description="Direct conversations with your tenants, applicants, managers, and support." />
 
+      {managerMode && (
+        <Card className="bg-[var(--lodale-surface-muted)]" padding="p-3.5">
+          <p className="text-xs text-[var(--lodale-ink)]">
+            Conversations between you and a tenant are private. The landlord sees response times and your activity log, not message text.
+          </p>
+        </Card>
+      )}
+
       {err && (
         <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
           <div className="flex items-center justify-between">
@@ -262,9 +270,8 @@ export default function LandlordChat() {
                           key={c.id}
                           type="button"
                           onClick={() => setSelectedId(c.id)}
-                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            active ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
-                          }`}
+                          className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer ${active ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
+                            }`}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
@@ -349,11 +356,10 @@ export default function LandlordChat() {
                       return (
                         <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                           <div
-                            className={`max-w-[78%] rounded-[16px] px-3.5 py-2.5 text-sm ${
-                              mine
+                            className={`max-w-[78%] rounded-[16px] px-3.5 py-2.5 text-sm ${mine
                                 ? "bg-[var(--lodale-primary)] text-white"
                                 : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)] text-[var(--lodale-ink)]"
-                            }`}
+                              }`}
                           >
                             <p className="whitespace-pre-wrap break-words">{m.text}</p>
                             <div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-white/75" : "text-[var(--lodale-ink-muted)]"}`}>
