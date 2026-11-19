@@ -29,7 +29,7 @@ export function handleAuthRoute(method, path, options, store) {
     if (user.status === "suspended") {
       throw new MockHttpError(403, "Your account is currently suspended. Contact support for assistance.");
     }
-    const safeUser = { ...user };
+    const safeUser = { ...user, primary_role: user.primary_role || user.role };
     delete safeUser.password;
     return {
       user: safeUser,
@@ -69,7 +69,7 @@ export function handleAuthRoute(method, path, options, store) {
     };
     store.users.unshift(newUser);
     saveDemoStore(store);
-    const safeUser = { ...newUser };
+    const safeUser = { ...newUser, primary_role: newUser.primary_role || newUser.role };
     delete safeUser.password;
     return {
       user: safeUser,
@@ -79,7 +79,7 @@ export function handleAuthRoute(method, path, options, store) {
 
   if (method === "GET" && path === "/auth/me") {
     const user = requireAuth(options, store);
-    const safeUser = { ...user };
+    const safeUser = { ...user, primary_role: user.primary_role || user.role };
     delete safeUser.password;
     return { user: safeUser };
   }

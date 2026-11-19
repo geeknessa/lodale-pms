@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AlertCircle, Eye, EyeOff, ShieldAlert } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, ShieldAlert, Sparkles } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, Modal } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { authService } from "../services/authService";
 import { userService } from "../services/userService";
+import { DEMO_ACCOUNTS } from "../lib/demoStore";
 import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
 import { triggerToast } from "../context/ToastContext";
+
+const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
 
 export function redirectPathForRole(primaryRole) {
   const r = String(primaryRole || "").toLowerCase();
@@ -29,10 +32,11 @@ export default function Login() {
 
   const [restorationFeeInfo, setRestorationFeeInfo] = useState(null);
   const [isPayingFee, setIsPayingFee] = useState(false);
+  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
 
   const persistSession = (res) => {
     const u = res?.user || {};
-    const primaryRole = String(u.primary_role || (isAdminLogin ? "admin" : "tenant")).toLowerCase();
+    const primaryRole = String(u.primary_role || u.role || (isAdminLogin ? "admin" : "tenant")).toLowerCase();
     const fullName = `${u.first_name || ""} ${u.last_name || ""}`.trim() || "User";
 
     safeSetItem("session", "isAuthenticated", "true");
@@ -83,6 +87,30 @@ export default function Login() {
         return;
       }
       setInlineError(errorMessage(apiErr, "Unable to sign in. Check your email and password."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async (account) => {
+    const demoPass = "Demo@1234";
+    setEmail(account.email);
+    setPassword(demoPass);
+    setLoading(true);
+    setInlineError("");
+    try {
+      const res = await authService.signIn({
+        email: account.email,
+        password: demoPass,
+      });
+      if (res?.user) {
+        const role = persistSession(res);
+        navigate(redirectPathForRole(role), { replace: true });
+        return;
+      }
+      setInlineError("Unable to sign in with demo account.");
+    } catch (apiErr) {
+      setInlineError(errorMessage(apiErr, "Unable to sign in with demo account."));
     } finally {
       setLoading(false);
     }
@@ -198,6 +226,38 @@ export default function Login() {
               </form>
             </CardContent>
           </Card>
+
+          {IS_MOCK_MODE && (
+            <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setDemoPanelOpen((o) => !o)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--lodale-primary)]" />
+                  <span>Demo accounts</span>
+                </span>
+                {demoPanelOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+              </button>
+              {demoPanelOpen && (
+                <div className="border-t border-[var(--lodale-border)] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      key={acc.key}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleDemoLogin(acc)}
+                      className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-left hover:border-[var(--lodale-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <p className="text-xs font-semibold text-[var(--lodale-ink)]">{acc.label}</p>
+                      <p className="text-[11px] text-[var(--lodale-ink-muted)] truncate">{acc.subtitle}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </main>
 

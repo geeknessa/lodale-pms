@@ -10,6 +10,7 @@ import {
   Menu,
   MessageSquare,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   User,
@@ -25,6 +26,10 @@ import { useNotifications } from "../hooks/useNotifications";
 import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
+import { resetDemoData } from "../lib/demoStore";
+import { triggerToast } from "../context/ToastContext";
+
+const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
 
 function formatToday() {
   return new Intl.DateTimeFormat("en-NG", {
@@ -211,6 +216,11 @@ export default function DashboardLayout({ role = "landlord" }) {
           <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
           {(!collapsed || isMobile) && <span>Sign Out</span>}
         </button>
+        {IS_MOCK_MODE && (!collapsed || isMobile) && (
+          <p className="px-3 pt-1 text-[11px] font-medium text-white/50">
+            Demo data
+          </p>
+        )}
       </div>
     </div>
   );
@@ -418,6 +428,21 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <Settings className="h-3.5 w-3.5" />
                     <span>Settings</span>
                   </button>
+                  {IS_MOCK_MODE && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarMenuOpen(false);
+                        resetDemoData();
+                        triggerToast("Demo data has been reset to initial seed.", "success");
+                        window.location.reload();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset demo data</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={signOut}
