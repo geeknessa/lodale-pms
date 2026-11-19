@@ -61,7 +61,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4 bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={title || "Dialog"}
@@ -69,11 +69,11 @@ export default function Modal({
     >
       <div
         ref={panelRef}
-        className={`w-full ${sizes[size] || sizes.md} rounded-[24px] bg-[var(--lodale-surface)] border border-[var(--lodale-border)] shadow-[var(--shadow-lg)] text-[var(--lodale-ink)] overflow-hidden`}
+        className={`w-full ${sizes[size] || sizes.md} h-dvh md:h-auto max-h-dvh md:max-h-[90vh] flex flex-col rounded-none md:rounded-[24px] bg-[var(--lodale-surface)] border border-[var(--lodale-border)] shadow-[var(--shadow-lg)] text-[var(--lodale-ink)] overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         {(title || onClose) && (
-          <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--lodale-border)]">
+          <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--lodale-border)] shrink-0">
             <div>
               {title && <h2 className="font-display text-xl font-bold">{title}</h2>}
               {description && (
@@ -85,16 +85,16 @@ export default function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close modal"
-                className="rounded-[12px] p-1.5 text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+                className="rounded-[12px] p-1.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
             )}
           </div>
         )}
-        <div className="p-6 max-h-[75vh] overflow-y-auto">{children}</div>
+        <div className="flex-1 p-6 overflow-y-auto">{children}</div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)]/50">
+          <div className="sticky bottom-0 flex items-center justify-end gap-2 px-6 py-4 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)] shrink-0">
             {footer}
           </div>
         )}
@@ -102,3 +102,4 @@ export default function Modal({
     </div>
   );
 }
+

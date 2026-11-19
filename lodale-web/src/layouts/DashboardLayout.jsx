@@ -5,10 +5,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Compass,
+  LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
+  MoreHorizontal,
   Plus,
   RotateCcw,
   Search,
@@ -103,9 +106,16 @@ export default function DashboardLayout({ role = "landlord" }) {
     location.pathname === `/dashboard/${role}/home` ||
     (role === "admin" && location.pathname === "/admin/overview");
 
-  const renderNavContent = (isMobile = false) => (
+  const renderNavContent = (isMobile = false) => {
+    const tenantBottomIds = ["home", "search", "applications", "chat"];
+    const visibleNavItems =
+      isMobile && role === "tenant"
+        ? navItems.filter((item) => !tenantBottomIds.includes(item.id))
+        : navItems;
+
+    return (
     <div className="flex h-full flex-col justify-between p-3 text-[var(--lodale-sidebar-ink)]">
-      <div className="flex-1 min-h-0 flex flex-col space-y-4">
+      <div className="flex-1 min-h-0 flex flex-col space-y-4 overflow-y-auto no-scrollbar">
         <div className="flex items-center justify-between px-2 py-1 shrink-0">
           {(!collapsed || isMobile) && <Logo variant="white" />}
           {isMobile ? (
@@ -130,7 +140,7 @@ export default function DashboardLayout({ role = "landlord" }) {
         </div>
 
         <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto pr-1 space-y-1">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             if (item.children) {
               const isOpen = Boolean(openGroups[item.id]);
@@ -223,7 +233,8 @@ export default function DashboardLayout({ role = "landlord" }) {
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="min-h-screen flex bg-[var(--lodale-bg)] text-[var(--lodale-ink)]">
@@ -301,7 +312,7 @@ export default function DashboardLayout({ role = "landlord" }) {
               variant="ghost"
               size="sm"
               onClick={() => setTourOpen(true)}
-              className="hidden sm:inline-flex"
+              className="hidden md:inline-flex"
             >
               <Compass className="h-4 w-4" />
               <span>Take a Tour</span>
@@ -312,9 +323,10 @@ export default function DashboardLayout({ role = "landlord" }) {
                 variant="primary"
                 size="sm"
                 onClick={() => navigate(primaryAction.to)}
+                className="hidden md:inline-flex"
               >
                 {role === "tenant" ? <Search className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                <span className="hidden sm:inline">{primaryAction.label}</span>
+                <span>{primaryAction.label}</span>
               </Button>
             )}
 
@@ -374,17 +386,19 @@ export default function DashboardLayout({ role = "landlord" }) {
               )}
             </div>
 
-            {/* Messages shortcut */}
+            {/* Messages shortcut (desktop; inside avatar menu on mobile) */}
             <button
               type="button"
               onClick={() => navigate(chatPath)}
               aria-label="Messages"
-              className="rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+              className="hidden md:inline-flex rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
             >
               <MessageSquare className="h-4 w-4" />
             </button>
 
-            <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
+            <div className="hidden md:block">
+              <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
+            </div>
 
             {/* Avatar Menu */}
             <div className="relative">
@@ -423,11 +437,37 @@ export default function DashboardLayout({ role = "landlord" }) {
                       setAvatarMenuOpen(false);
                       navigate(settingsPath);
                     }}
-                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
                   >
                     <Settings className="h-3.5 w-3.5" />
                     <span>Settings</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      navigate(chatPath);
+                    }}
+                    className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    <span>Messages</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      setTourOpen(true);
+                    }}
+                    className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <Compass className="h-3.5 w-3.5" />
+                    <span>Take a Tour</span>
+                  </button>
+                  <div className="flex md:hidden items-center justify-between rounded-[10px] px-2.5 py-1 text-xs font-medium text-[var(--lodale-ink)]">
+                    <span>Theme</span>
+                    <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
+                  </div>
                   {IS_MOCK_MODE && (
                     <button
                       type="button"
@@ -458,7 +498,7 @@ export default function DashboardLayout({ role = "landlord" }) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
+        <main className={`flex-1 min-w-0 p-4 md:p-6 lg:p-8 ${role === "tenant" ? "pb-24 md:pb-8" : ""}`}>
           {role === "manager" && !selectedLandlord ? (
             <div className="max-w-lg mx-auto my-12 rounded-[24px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-6 sm:p-8 space-y-5 shadow-[var(--shadow-sm)]">
               <div>
@@ -495,6 +535,44 @@ export default function DashboardLayout({ role = "landlord" }) {
           )}
         </main>
       </div>
+
+      {role === "tenant" && (
+        <nav
+          aria-label="Tenant mobile navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)]/95 backdrop-blur px-1 py-1"
+        >
+          {[
+            { label: "Home", to: "/dashboard/tenant/home", icon: LayoutDashboard },
+            { label: "Search", to: "/dashboard/tenant/search", icon: Search },
+            { label: "Apps", to: "/dashboard/tenant/applications", icon: ClipboardList },
+            { label: "Chat", to: "/dashboard/tenant/chat", icon: MessageSquare },
+          ].map((tab) => {
+            const TabIcon = tab.icon;
+            return (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                className={({ isActive }) =>
+                  `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${
+                    isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
+                  }`
+                }
+              >
+                <TabIcon className="h-4 w-4" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </NavLink>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium text-[var(--lodale-ink-muted)] cursor-pointer"
+          >
+            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            <span>More</span>
+          </button>
+        </nav>
+      )}
 
       <DashboardTour isOpen={tourOpen} onClose={() => setTourOpen(false)} role={role} />
     </div>

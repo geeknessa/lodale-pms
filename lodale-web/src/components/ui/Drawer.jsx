@@ -31,7 +31,7 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-black/50 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={title || "Detail drawer"}
@@ -39,7 +39,7 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
     >
       <div
         ref={panelRef}
-        className="w-full max-w-md h-full flex flex-col bg-[var(--lodale-surface)] border-l border-[var(--lodale-border)] shadow-[var(--shadow-lg)] text-[var(--lodale-ink)]"
+        className="w-full md:max-w-md h-[92dvh] md:h-full flex flex-col bg-[var(--lodale-surface)] border-t md:border-t-0 md:border-l border-[var(--lodale-border)] rounded-t-[24px] md:rounded-none shadow-[var(--shadow-lg)] text-[var(--lodale-ink)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--lodale-border)]">
@@ -70,3 +70,4 @@ export default function Drawer({ isOpen, onClose, title, description, children, 
     </div>
   );
 }
+

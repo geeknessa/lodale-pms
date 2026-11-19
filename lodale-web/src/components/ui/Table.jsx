@@ -126,21 +126,21 @@ export default function Table({
           <div
             key={row?.[keyField] ?? idx}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
-            className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-4 space-y-2 shadow-[var(--shadow-sm)]"
+            className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-4 space-y-2 shadow-[var(--shadow-sm)] min-w-0"
           >
-            {columns.map((col) => (
-              <div key={col.key} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-xs font-medium text-[var(--lodale-ink-muted)]">
+            {columns.slice(0, 2).map((col) => (
+              <div key={col.key} className="flex items-start justify-between gap-3 text-sm min-w-0">
+                <span className="text-xs font-medium text-[var(--lodale-ink-muted)] shrink-0">
                   {col.label}
                 </span>
-                <span className={`text-right text-[var(--lodale-ink)] ${col.numeric ? "tabular-nums" : ""}`}>
+                <span className={`min-w-0 break-words text-right text-[var(--lodale-ink)] ${col.numeric ? "tabular-nums" : ""}`}>
                   {col.render ? col.render(row) : row?.[col.key] ?? "—"}
                 </span>
               </div>
             ))}
             {rowActions && (
               <div
-                className="pt-2 border-t border-[var(--lodale-border)] flex justify-end gap-2"
+                className="pt-2 border-t border-[var(--lodale-border)] flex flex-wrap justify-end gap-2"
                 onClick={(e) => e.stopPropagation()}
               >
                 {rowActions(row)}
@@ -181,3 +181,4 @@ export default function Table({
     </div>
   );
 }
+
