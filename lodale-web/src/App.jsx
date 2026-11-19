@@ -20,7 +20,6 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Application = lazy(() => import("./pages/Application"));
 const AccessDenied = lazy(() => import("./pages/AccessDenied"));
-const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"));
 const AdminOverview = lazy(() => import("./pages/AdminDashboard/AdminOverview"));
 const AdminUsers = lazy(() => import("./pages/AdminDashboard/AdminUsers"));
 const AdminVerifications = lazy(() => import("./pages/AdminDashboard/AdminVerifications"));
@@ -29,6 +28,10 @@ const AdminRequests = lazy(() => import("./pages/AdminDashboard/AdminRequests"))
 const AdminReviews = lazy(() => import("./pages/AdminDashboard/AdminReviews"));
 const AdminSupportChat = lazy(() => import("./pages/AdminDashboard/AdminSupportChat"));
 const AdminRecycleBin = lazy(() => import("./pages/AdminDashboard/AdminRecycleBin"));
+const AdminPayments = lazy(() => import("./pages/AdminDashboard/AdminPayments"));
+const AdminAuditLog = lazy(() => import("./pages/AdminDashboard/AdminAuditLog"));
+const AdminSettings = lazy(() => import("./pages/AdminDashboard/AdminSettings"));
+const AdminProfile = lazy(() => import("./pages/AdminDashboard/AdminProfile"));
 const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
 const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
 const LandlordPropertyDetail = lazy(() => import("./pages/LandlordDashboard/PropertyDetailPage"));
@@ -247,10 +250,10 @@ export default function App() {
                   <Route path="reviews" element={<AdminReviews />} />
                   <Route path="support" element={<AdminSupportChat />} />
                   <Route path="recycle-bin" element={<AdminRecycleBin />} />
-                  <Route path="payments" element={<ComingSoonPage title="Payments & Revenue" backTo="/admin/overview" />} />
-                  <Route path="audit-log" element={<ComingSoonPage title="Audit Log" backTo="/admin/overview" />} />
-                  <Route path="settings" element={<ComingSoonPage title="Platform Settings" backTo="/admin/overview" />} />
-                  <Route path="profile" element={<ComingSoonPage title="My Profile" backTo="/admin/overview" />} />
+                  <Route path="payments" element={<AdminPayments />} />
+                  <Route path="audit-log" element={<AdminAuditLog />} />
+                  <Route path="settings" element={<AdminSettings />} />
+                  <Route path="profile" element={<AdminProfile />} />
                   <Route path="*" element={<Navigate to="overview" replace />} />
                 </Route>
                 <Route path="/dashboard/admin" element={<Navigate to="/admin/overview" replace />} />
