@@ -32,3 +32,4 @@ export function StatusChip({ status = "neutral", label, className = "" }) {
 }
 
 export default Badge;
+

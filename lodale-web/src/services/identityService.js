@@ -100,3 +100,4 @@ export const identityService = {
     return mockLookupNin(clean);
   },
 };
+

@@ -557,7 +557,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
   const markAllNotifsRead = async () => {
     try {
       await notificationService.markAsRead('all');
-    } catch (_e) {}
+    } catch (_e) { }
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true, is_read: true })));
   };
 

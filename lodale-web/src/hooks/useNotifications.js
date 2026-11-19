@@ -67,3 +67,4 @@ export function useNotifications({ pollMs = 15000, onNewNotification } = {}) {
     markAllAsRead,
   };
 }
+

@@ -421,8 +421,8 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 handleFiles(e.dataTransfer.files);
               }}
               className={`flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${dragOver
-                  ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]"
-                  : "border-[var(--lodale-border)] hover:border-[var(--lodale-primary)]"
+                ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]"
+                : "border-[var(--lodale-border)] hover:border-[var(--lodale-primary)]"
                 }`}
             >
               <Upload className="h-6 w-6 text-[var(--lodale-primary)]" />

@@ -56,12 +56,12 @@ export default function AdminSettings() {
   const currentSec =
     tab === "templatesLegal"
       ? {
-          current: {
-            ...(settings.notifications?.current || {}),
-            ...(settings.legal?.current || {}),
-          },
-          versions: [...(settings.notifications?.versions || []), ...(settings.legal?.versions || [])],
-        }
+        current: {
+          ...(settings.notifications?.current || {}),
+          ...(settings.legal?.current || {}),
+        },
+        versions: [...(settings.notifications?.versions || []), ...(settings.legal?.versions || [])],
+      }
       : settings[tab] || { current: {}, versions: [] };
 
   const updateDraftField = (key, val) => {
@@ -127,11 +127,10 @@ export default function AdminSettings() {
                   key={s.id}
                   type="button"
                   onClick={() => selectTab(s.id)}
-                  className={`flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${
-                    tab === s.id
-                      ? "bg-[var(--lodale-primary)] text-white"
-                      : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)]"
-                  }`}
+                  className={`flex min-h-[44px] items-center gap-2.5 rounded-[12px] px-3 py-2 text-sm font-medium whitespace-nowrap cursor-pointer ${tab === s.id
+                    ? "bg-[var(--lodale-primary)] text-white"
+                    : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)]"
+                    }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{s.label}</span>

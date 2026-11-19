@@ -44,3 +44,4 @@ export const TOUR_STEPS_BY_ROLE = {
     },
   ],
 };
+

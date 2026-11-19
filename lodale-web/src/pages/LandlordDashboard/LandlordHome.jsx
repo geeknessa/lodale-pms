@@ -499,18 +499,16 @@ export default function LandlordHome() {
                 <button
                   type="button"
                   onClick={() => setIncomeMode("cash")}
-                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${
-                    incomeMode === "cash" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
-                  }`}
+                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${incomeMode === "cash" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
+                    }`}
                 >
                   Cash received
                 </button>
                 <button
                   type="button"
                   onClick={() => setIncomeMode("earned")}
-                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${
-                    incomeMode === "earned" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
-                  }`}
+                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${incomeMode === "earned" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
+                    }`}
                 >
                   Rent earned
                 </button>

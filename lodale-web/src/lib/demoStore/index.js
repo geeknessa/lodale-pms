@@ -66,3 +66,4 @@ export function resetDemoData() {
   writeStorage(fresh);
   return fresh;
 }
+

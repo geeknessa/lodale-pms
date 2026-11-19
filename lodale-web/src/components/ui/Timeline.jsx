@@ -12,9 +12,8 @@ export default function Timeline({ items = [], className = "" }) {
       {items.map((item, idx) => (
         <li key={item.id ?? idx} className="ml-5">
           <span
-            className={`absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full ring-4 ring-[var(--lodale-surface)] ${
-              TONE_DOTS[item.tone] || TONE_DOTS.neutral
-            }`}
+            className={`absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full ring-4 ring-[var(--lodale-surface)] ${TONE_DOTS[item.tone] || TONE_DOTS.neutral
+              }`}
             aria-hidden="true"
           />
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -31,3 +30,4 @@ export default function Timeline({ items = [], className = "" }) {
     </ol>
   );
 }
+

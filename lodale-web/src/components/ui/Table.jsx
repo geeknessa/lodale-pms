@@ -92,11 +92,10 @@ export default function Table({
               <tr
                 key={row?.[keyField] ?? idx}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`${
-                  onRowClick
-                    ? "cursor-pointer hover:bg-[var(--lodale-surface-muted)]/60"
-                    : ""
-                } transition-colors`}
+                className={`${onRowClick
+                  ? "cursor-pointer hover:bg-[var(--lodale-surface-muted)]/60"
+                  : ""
+                  } transition-colors`}
               >
                 {columns.map((col) => (
                   <td

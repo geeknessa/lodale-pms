@@ -63,3 +63,4 @@ export default function DashboardTour({ isOpen, onClose, role = "landlord" }) {
     </Modal>
   );
 }
+

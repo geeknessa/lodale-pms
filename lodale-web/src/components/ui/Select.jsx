@@ -18,9 +18,8 @@ export default function Select({
       )}
       <select
         id={id}
-        className={`w-full h-10 rounded-[12px] border px-3 text-sm bg-[var(--lodale-surface)] text-[var(--lodale-ink)] border-[var(--lodale-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] ${
-          error ? "border-[var(--lodale-danger)]" : ""
-        } ${className}`}
+        className={`w-full h-10 rounded-[12px] border px-3 text-sm bg-[var(--lodale-surface)] text-[var(--lodale-ink)] border-[var(--lodale-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] ${error ? "border-[var(--lodale-danger)]" : ""
+          } ${className}`}
         {...props}
       >
         {options.map((opt) => (
@@ -40,3 +39,4 @@ export default function Select({
     </div>
   );
 }
+

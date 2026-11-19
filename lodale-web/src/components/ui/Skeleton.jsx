@@ -29,3 +29,4 @@ export function SkeletonTable({ rows = 4 }) {
 }
 
 export default Skeleton;
+

@@ -72,3 +72,4 @@ export function ProgressRing({ value = 0, max = 100, size = 64, stroke = 6, labe
 }
 
 export default ProgressBar;
+

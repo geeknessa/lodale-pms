@@ -164,25 +164,25 @@ export default function AdminRequests({ embedded = false }) {
     <div className="space-y-6">
       {!embedded && (
         <PageHeader
-        title="Property Requests"
-        description="Flagged-only moderation queue (oldest first). Unverified landlords are never auto-approved."
-        actions={
-          <div className="flex flex-wrap items-center gap-3">
-            <PreviewTag />
-            <Switch
-              checked={autoPaused}
-              onChange={(val) => {
-                setAutoPaused(setAutoApprovalPaused(val));
-                triggerToast(val ? "Auto-approval paused." : "Auto-approval resumed.", "info");
-              }}
-              label="Pause auto-approval"
-            />
-            <Button variant="secondary" onClick={openSpotCheck}>
-              <Shuffle className="h-4 w-4" /> Spot-check
-            </Button>
-          </div>
-        }
-      />
+          title="Property Requests"
+          description="Flagged-only moderation queue (oldest first). Unverified landlords are never auto-approved."
+          actions={
+            <div className="flex flex-wrap items-center gap-3">
+              <PreviewTag />
+              <Switch
+                checked={autoPaused}
+                onChange={(val) => {
+                  setAutoPaused(setAutoApprovalPaused(val));
+                  triggerToast(val ? "Auto-approval paused." : "Auto-approval resumed.", "info");
+                }}
+                label="Pause auto-approval"
+              />
+              <Button variant="secondary" onClick={openSpotCheck}>
+                <Shuffle className="h-4 w-4" /> Spot-check
+              </Button>
+            </div>
+          }
+        />
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

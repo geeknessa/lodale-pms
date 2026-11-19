@@ -17,6 +17,7 @@ import {
   Button,
   Card,
   ConfirmDialog,
+  DateRangeFilter,
   Drawer,
   EmptyState,
   errorMessage,
@@ -89,6 +90,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [leases, setLeases] = useState([]);
   const [voidedMap, setVoidedMap] = useState({});
 
+  const [search, setSearch] = useState("");
   const [tenantFilter, setTenantFilter] = useState("all");
   const [propertyFilter, setPropertyFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -208,8 +210,10 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   }, [enrichedInvoices]);
 
   const applyFilters = useCallback(
-    (rows) =>
-      rows.filter((r) => {
+    (rows) => {
+      const q = search.trim().toLowerCase();
+      return rows.filter((r) => {
+        if (q && !`${r.tenantDisplay || ""} ${r.propertyDisplay || ""} ${r.reference || ""} ${r.receiptNumber || ""}`.toLowerCase().includes(q)) return false;
         if (tenantFilter !== "all" && r.tenantDisplay !== tenantFilter) return false;
         if (propertyFilter !== "all" && String(r.property_id || r.propertyId || "") !== String(propertyFilter)) return false;
         if (typeFilter !== "all" && r.typeDisplay !== typeFilter) return false;
@@ -218,8 +222,9 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         if (dateFrom && dt && dt < dateFrom) return false;
         if (dateTo && dt && dt > dateTo) return false;
         return true;
-      }),
-    [tenantFilter, propertyFilter, typeFilter, statusFilter, dateFrom, dateTo]
+      });
+    },
+    [search, tenantFilter, propertyFilter, typeFilter, statusFilter, dateFrom, dateTo]
   );
 
   const filteredInvoices = useMemo(() => applyFilters(enrichedInvoices), [applyFilters, enrichedInvoices]);
@@ -360,11 +365,48 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         ]}
       />
 
-      <FilterBar className="no-print">
-        <div className="w-full sm:w-44">
-          <Select id="rcp-tenant" label="Tenant" value={tenantFilter} onChange={(e) => setTenantFilter(e.target.value)} options={tenantOptions} />
-        </div>
-        <div className="w-full sm:w-44">
+      <FilterBar
+        className="no-print"
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search tenant, property, or ref..."
+        activeCount={
+          (search ? 1 : 0) +
+          (tenantFilter !== "all" ? 1 : 0) +
+          (propertyFilter !== "all" ? 1 : 0) +
+          (typeFilter !== "all" ? 1 : 0) +
+          (statusFilter !== "all" ? 1 : 0) +
+          (dateFrom || dateTo ? 1 : 0)
+        }
+        onClear={() => {
+          setSearch("");
+          setTenantFilter("all");
+          setPropertyFilter("all");
+          setTypeFilter("all");
+          setStatusFilter("all");
+          setDateFrom("");
+          setDateTo("");
+        }}
+        moreContent={
+          <div className="space-y-3">
+            <Select id="rcp-tenant" label="Tenant" value={tenantFilter} onChange={(e) => setTenantFilter(e.target.value)} options={tenantOptions} />
+            <Select
+              id="rcp-type"
+              label="Type"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              options={[
+                { value: "all", label: "All Types" },
+                { value: "rent", label: "Rent" },
+                { value: "service charge", label: "Service Charge" },
+                { value: "deposit", label: "Deposit" },
+                { value: "other", label: "Other" },
+              ]}
+            />
+          </div>
+        }
+      >
+        <div className="w-full md:w-44">
           <Select
             id="rcp-prop"
             label="Property"
@@ -376,22 +418,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
             ]}
           />
         </div>
-        <div className="w-full sm:w-40">
-          <Select
-            id="rcp-type"
-            label="Type"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            options={[
-              { value: "all", label: "All Types" },
-              { value: "rent", label: "Rent" },
-              { value: "service charge", label: "Service Charge" },
-              { value: "deposit", label: "Deposit" },
-              { value: "other", label: "Other" },
-            ]}
-          />
-        </div>
-        <div className="w-full sm:w-36">
+        <div className="w-full md:w-36">
           <Select
             id="rcp-status"
             label="Status"
@@ -408,11 +435,16 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
             ]}
           />
         </div>
-        <div className="w-full sm:w-36">
-          <Input id="rcp-from" label="From" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        </div>
-        <div className="w-full sm:w-36">
-          <Input id="rcp-to" label="To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+        <div className="w-full md:w-52">
+          <DateRangeFilter
+            label="Date range"
+            from={dateFrom}
+            to={dateTo}
+            onChange={({ from, to }) => {
+              setDateFrom(from);
+              setDateTo(to);
+            }}
+          />
         </div>
       </FilterBar>
 

@@ -252,11 +252,10 @@ export default function Settings() {
                     key={s.id}
                     type="button"
                     onClick={() => setTab(s.id)}
-                    className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      active
+                    className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${active
                         ? "bg-[var(--lodale-primary)] text-white"
                         : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] hover:text-[var(--lodale-ink)]"
-                    }`}
+                      }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
                     <span>{s.label}</span>
@@ -541,9 +540,8 @@ export default function Settings() {
                       setTheme("light");
                       markSaved("appearance");
                     }}
-                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${
-                      !isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
-                    }`}
+                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${!isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
+                      }`}
                   >
                     <p className="font-semibold text-sm text-[var(--lodale-ink)]">Light Mode</p>
                     <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">Warm off-white canvas with forest green accents.</p>
@@ -554,9 +552,8 @@ export default function Settings() {
                       setTheme("dark");
                       markSaved("appearance");
                     }}
-                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${
-                      isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
-                    }`}
+                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
+                      }`}
                   >
                     <p className="font-semibold text-sm text-[var(--lodale-ink)]">Dark Mode</p>
                     <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">Deep forest slate for low-light environments.</p>

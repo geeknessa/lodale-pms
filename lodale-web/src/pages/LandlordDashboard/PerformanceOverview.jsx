@@ -22,6 +22,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  DateRangeFilter,
   DonutChart,
   Drawer,
   EmptyState,
@@ -375,8 +376,17 @@ export default function PerformanceOverview() {
         }
       />
 
-      <FilterBar className="no-print">
-        <div className="w-full sm:w-44">
+      <FilterBar
+        className="no-print"
+        activeCount={(period !== "this_month" ? 1 : 0) + (propertyFilter !== "all" ? 1 : 0)}
+        onClear={() => {
+          setPeriod("this_month");
+          setPropertyFilter("all");
+          setCustomStart("");
+          setCustomEnd("");
+        }}
+      >
+        <div className="w-full md:w-44">
           <Select
             id="perf-period"
             label="Period"
@@ -391,16 +401,19 @@ export default function PerformanceOverview() {
           />
         </div>
         {period === "custom" && (
-          <>
-            <div className="w-full sm:w-40">
-              <Input id="perf-start" label="From" type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
-            </div>
-            <div className="w-full sm:w-40">
-              <Input id="perf-end" label="To" type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
-            </div>
-          </>
+          <div className="w-full md:w-52">
+            <DateRangeFilter
+              label="Custom range"
+              from={customStart}
+              to={customEnd}
+              onChange={({ from, to }) => {
+                setCustomStart(from);
+                setCustomEnd(to);
+              }}
+            />
+          </div>
         )}
-        <div className="w-full sm:w-52">
+        <div className="w-full md:w-52">
           <Select
             id="perf-property"
             label="Property"
@@ -412,13 +425,13 @@ export default function PerformanceOverview() {
             ]}
           />
         </div>
-        <div className="w-full sm:w-48">
+        <div className="w-full md:w-48">
           <Select
             id="perf-manager"
             label="Manager"
             value="all"
             disabled
-            onChange={() => {}}
+            onChange={() => { }}
             options={[{ value: "all", label: "No managers yet" }]}
           />
         </div>

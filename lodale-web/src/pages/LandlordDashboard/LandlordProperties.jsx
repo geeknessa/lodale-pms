@@ -121,10 +121,18 @@ export default function LandlordProperties({ managerMode = false } = {}) {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Search by property name or address..."
+        activeCount={(search ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (typeFilter !== "all" ? 1 : 0) + (cityFilter !== "all" ? 1 : 0)}
+        onClear={() => {
+          setSearch("");
+          setStatusFilter("all");
+          setTypeFilter("all");
+          setCityFilter("all");
+        }}
       >
-        <div className="w-36">
+        <div className="w-full md:w-36">
           <Select
             id="prop-status-filter"
+            label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
@@ -135,17 +143,19 @@ export default function LandlordProperties({ managerMode = false } = {}) {
             ]}
           />
         </div>
-        <div className="w-36">
+        <div className="w-full md:w-36">
           <Select
             id="prop-type-filter"
+            label="Type"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             options={types.map((t) => ({ value: t, label: t === "all" ? "All Types" : t }))}
           />
         </div>
-        <div className="w-36">
+        <div className="w-full md:w-36">
           <Select
             id="prop-city-filter"
+            label="City"
             value={cityFilter}
             onChange={(e) => setCityFilter(e.target.value)}
             options={cities.map((c) => ({ value: c, label: c === "all" ? "All Cities" : c }))}

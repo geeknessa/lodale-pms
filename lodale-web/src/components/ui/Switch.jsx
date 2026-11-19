@@ -25,3 +25,4 @@ export default function Switch({ id, checked = false, onChange, label, disabled 
     </label>
   );
 }
+

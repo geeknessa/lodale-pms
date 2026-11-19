@@ -15,3 +15,4 @@ Comparison between the baseline quick audit (`docs/qa/baseline-report.md`, `demo
 ## Notes
 - Horizontal overflow on `/dashboard/landlord/managers` (390px) was eliminated via `Table.jsx` mobile 2-column stacked cards + `min-w-0 break-words` and global `overflow-x: clip`.
 - Full multi-width/theme matrix (`npm run qa:audit`, 7 widths × 2 themes) and `qa/fonts-and-buttons.spec.js` (timed out at 10m on `context.close()`) were not completed in full due to runtime length; `qa:audit:quick` was used for the before/after comparison.
+

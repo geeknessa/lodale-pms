@@ -19,3 +19,4 @@
 | 8 | **Skeleton Loaders Matching Final Layout** | Linear, Airbnb Host | Replacing generic centered spinners on dashboards, listings, and tables with layout-matched `Skeleton` blocks to reduce perceived latency. |
 | 9 | **Empty States with One Clear Next Action** | Airbnb Host, Paystack | Every empty list/tab (no properties, no applications, no invoices, no repairs, and "coming soon" spec-complete routes) renders `EmptyState` with icon, concise copy, and a single primary CTA. |
 | 10 | **Sticky Page Header with Primary Action & Role Switcher** | Linear, Airbnb Host | `PageHeader` + `DashboardLayout` top bar with page title/greeting, notification bell, theme toggle, avatar menu, one primary CTA per role (`Add New Property` / `Search Homes`), and `Managing for [landlord]` switcher for managers. |
+

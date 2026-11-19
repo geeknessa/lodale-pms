@@ -172,7 +172,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
   const handleMessageApplicant = async (app) => {
     const tid = app.tenant_id || app.tenantId;
     if (tid) {
-      await chatService.sendMessage(tid, `Hello ${app.applicantName}, regarding your application for ${app.unitLabel}.`, app.property_id).catch(() => {});
+      await chatService.sendMessage(tid, `Hello ${app.applicantName}, regarding your application for ${app.unitLabel}.`, app.property_id).catch(() => { });
     }
     navigate("/dashboard/landlord/chat");
   };

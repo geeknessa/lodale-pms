@@ -18,3 +18,4 @@ export default function Checkbox({ id, checked = false, onChange, label, disable
     </label>
   );
 }
+

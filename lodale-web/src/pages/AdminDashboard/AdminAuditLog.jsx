@@ -3,6 +3,7 @@ import { Activity, FileSpreadsheet } from "lucide-react";
 import {
   Badge,
   Button,
+  DateRangeFilter,
   Drawer,
   EmptyState,
   FilterBar,
@@ -29,9 +30,8 @@ function downloadCsv(filename, rows) {
 
 export default function AdminAuditLog() {
   const [logs, setLogs] = useState([]);
-  const [whoFilter, setWhoFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("");
-  const [targetFilter, setTargetFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selected, setSelected] = useState(null);
@@ -42,19 +42,17 @@ export default function AdminAuditLog() {
   }, []);
 
   const filtered = useMemo(() => {
-    const w = whoFilter.trim().toLowerCase();
+    const q = search.trim().toLowerCase();
     const a = actionFilter.trim().toLowerCase();
-    const t = targetFilter.trim().toLowerCase();
     return logs.filter((l) => {
-      if (w && !String(l.who).toLowerCase().includes(w)) return false;
+      if (q && !`${l.who || ""} ${l.action || ""} ${l.target || ""} ${l.reason || ""}`.toLowerCase().includes(q)) return false;
       if (a && !String(l.action).toLowerCase().includes(a)) return false;
-      if (t && !String(l.target).toLowerCase().includes(t)) return false;
       const d = String(l.time || "").slice(0, 10);
       if (dateFrom && d && d < dateFrom) return false;
       if (dateTo && d && d > dateTo) return false;
       return true;
     });
-  }, [logs, whoFilter, actionFilter, targetFilter, dateFrom, dateTo]);
+  }, [logs, search, actionFilter, dateFrom, dateTo]);
 
   const handleExport = () => {
     recordAuditLog({ action: "Exported Audit Log CSV", target: `${filtered.length} entries` });
@@ -81,12 +79,32 @@ export default function AdminAuditLog() {
         }
       />
 
-      <FilterBar>
-        <div className="w-full sm:w-40"><Input id="aud-who" label="Who" value={whoFilter} onChange={(e) => setWhoFilter(e.target.value)} placeholder="Admin name..." /></div>
-        <div className="w-full sm:w-44"><Input id="aud-act" label="Action" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="Suspend, Approve..." /></div>
-        <div className="w-full sm:w-40"><Input id="aud-tgt" label="Target" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} placeholder="User, Listing..." /></div>
-        <div className="w-full sm:w-36"><Input id="aud-from" label="From" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div>
-        <div className="w-full sm:w-36"><Input id="aud-to" label="To" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search admin, action, target, or reason..."
+        activeCount={(search ? 1 : 0) + (actionFilter ? 1 : 0) + (dateFrom || dateTo ? 1 : 0)}
+        onClear={() => {
+          setSearch("");
+          setActionFilter("");
+          setDateFrom("");
+          setDateTo("");
+        }}
+      >
+        <div className="w-full md:w-44">
+          <Input id="aud-act" label="Action" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="Suspend, Approve..." />
+        </div>
+        <div className="w-full md:w-52">
+          <DateRangeFilter
+            label="Date range"
+            from={dateFrom}
+            to={dateTo}
+            onChange={({ from, to }) => {
+              setDateFrom(from);
+              setDateTo(to);
+            }}
+          />
+        </div>
       </FilterBar>
 
       {filtered.length === 0 ? (

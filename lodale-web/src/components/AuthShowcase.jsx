@@ -72,9 +72,8 @@ export default function AuthShowcase({
                   type="button"
                   aria-label={`Show photo ${idx + 1}`}
                   onClick={() => setIndex(idx)}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === index ? "w-4 bg-[var(--lodale-accent)]" : "w-1.5 bg-white/45"
-                  }`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${idx === index ? "w-4 bg-[var(--lodale-accent)]" : "w-1.5 bg-white/45"
+                    }`}
                 />
               ))}
             </div>
@@ -133,9 +132,8 @@ export default function AuthShowcase({
                   type="button"
                   aria-label={`Show ${s.caption}`}
                   onClick={() => setIndex(idx)}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === index ? "w-6 bg-[var(--lodale-accent)]" : "w-1.5 bg-white/40 hover:bg-white/70"
-                  }`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${idx === index ? "w-6 bg-[var(--lodale-accent)]" : "w-1.5 bg-white/40 hover:bg-white/70"
+                    }`}
                 />
               ))}
             </div>

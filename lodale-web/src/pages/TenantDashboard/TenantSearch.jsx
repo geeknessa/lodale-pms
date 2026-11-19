@@ -410,52 +410,45 @@ export default function TenantSearch() {
             search={query}
             onSearchChange={setQuery}
             searchPlaceholder="Title, city, street..."
-            searchLabel="Search homes"
             activeCount={
-              [stateFilter !== "all", Boolean(lgaFilter), Boolean(minPrice), Boolean(maxPrice), bedsFilter !== "all", typeFilter !== "all"].filter(Boolean).length + amenities.length
+              [stateFilter !== "all", Boolean(lgaFilter), typeFilter !== "all", sortBy !== "newest"].filter(Boolean).length + amenities.length
             }
             onClear={() => {
               setQuery("");
               setStateFilter("all");
               setLgaFilter("");
-              setMinPrice("");
-              setMaxPrice("");
-              setBedsFilter("all");
               setTypeFilter("all");
+              setSortBy("newest");
               setAmenities([]);
             }}
+            moreContent={
+              <div className="space-y-3">
+                <Input id="srch-lga" label="LGA / Area" value={lgaFilter} onChange={(e) => setLgaFilter(e.target.value)} placeholder="e.g. Katampe, Lekki" />
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[var(--lodale-ink-muted)]">Amenities</p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {AMENITY_KEYS.map((a) => (
+                      <Checkbox
+                        key={a.key}
+                        checked={amenities.includes(a.key)}
+                        onChange={() =>
+                          setAmenities((prev) => (prev.includes(a.key) ? prev.filter((x) => x !== a.key) : [...prev, a.key]))
+                        }
+                        label={a.label}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            }
           >
             <div className="w-full md:w-36">
               <Select id="srch-state" label="State" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} options={stateOptions} />
             </div>
             <div className="w-full md:w-36">
-              <Input id="srch-lga" label="LGA / Area" value={lgaFilter} onChange={(e) => setLgaFilter(e.target.value)} placeholder="e.g. Lekki" />
-            </div>
-            <div className="w-full md:w-28">
-              <Input id="srch-min" label="Min Price" type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} />
-            </div>
-            <div className="w-full md:w-28">
-              <Input id="srch-max" label="Max Price" type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} />
-            </div>
-            <div className="w-full md:w-28">
-              <Select
-                id="srch-beds"
-                label="Bedrooms"
-                value={bedsFilter}
-                onChange={(e) => setBedsFilter(e.target.value)}
-                options={[
-                  { value: "all", label: "Any" },
-                  { value: "1", label: "1+" },
-                  { value: "2", label: "2+" },
-                  { value: "3", label: "3+" },
-                  { value: "4", label: "4+" },
-                ]}
-              />
-            </div>
-            <div className="w-full md:w-36">
               <Select
                 id="srch-type"
-                label="Type"
+                label="Property type"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 options={[
@@ -467,7 +460,7 @@ export default function TenantSearch() {
                 ]}
               />
             </div>
-            <div className="w-full md:w-36">
+            <div className="w-full md:w-40">
               <Select
                 id="srch-sort"
                 label="Sort"
@@ -481,19 +474,6 @@ export default function TenantSearch() {
               />
             </div>
           </FilterBar>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {AMENITY_KEYS.map((a) => (
-              <Checkbox
-                key={a.key}
-                checked={amenities.includes(a.key)}
-                onChange={() =>
-                  setAmenities((prev) => (prev.includes(a.key) ? prev.filter((x) => x !== a.key) : [...prev, a.key]))
-                }
-                label={a.label}
-              />
-            ))}
-          </div>
         </div>
       )}
 

@@ -31,3 +31,4 @@ export default function RequireVerified({ actionLabel = "complete this action", 
   }
   return children;
 }
+

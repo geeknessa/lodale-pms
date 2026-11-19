@@ -33,6 +33,7 @@ export default function AdminSupportChat() {
   const [selectedId, setSelectedId] = useState(null);
   const [paneTab, setPaneTab] = useState("messages"); // "messages" | "internal"
 
+  const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
@@ -71,13 +72,15 @@ export default function AdminSupportChat() {
   }, [loadThreads]);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return threads.filter((t) => {
+      if (q && !`${t.name} ${t.role} ${t.assignee}`.toLowerCase().includes(q)) return false;
       if (statusFilter !== "all" && t.status !== statusFilter) return false;
       if (roleFilter !== "all" && t.role !== roleFilter) return false;
       if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
       return true;
     });
-  }, [threads, statusFilter, roleFilter, priorityFilter]);
+  }, [threads, search, statusFilter, roleFilter, priorityFilter]);
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === selectedId) || null,
@@ -109,8 +112,19 @@ export default function AdminSupportChat() {
     <div className="space-y-4">
       <PageHeader title="Support Messages" description="Respond to user tickets, assign owners, and log private internal notes." />
 
-      <FilterBar>
-        <div className="w-full sm:w-40">
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search user or assignee..."
+        activeCount={(search ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (roleFilter !== "all" ? 1 : 0) + (priorityFilter !== "all" ? 1 : 0)}
+        onClear={() => {
+          setSearch("");
+          setStatusFilter("all");
+          setRoleFilter("all");
+          setPriorityFilter("all");
+        }}
+      >
+        <div className="w-full md:w-36">
           <Select
             id="sup-status"
             label="Status"
@@ -124,7 +138,7 @@ export default function AdminSupportChat() {
             ]}
           />
         </div>
-        <div className="w-full sm:w-40">
+        <div className="w-full md:w-36">
           <Select
             id="sup-role"
             label="Sender Role"
@@ -138,7 +152,7 @@ export default function AdminSupportChat() {
             ]}
           />
         </div>
-        <div className="w-full sm:w-40">
+        <div className="w-full md:w-36">
           <Select
             id="sup-prio"
             label="Priority"
