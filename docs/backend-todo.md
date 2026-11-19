@@ -47,3 +47,7 @@
    - `POST /api/rent/invoices/:id/remind`
    - Request: `{ tenantId, invoiceId, bucket }`
    - Response: `{ ok: true, sentAt }`
+
+13. **Public Receipt Verification & Void (`ReceiptsPage.jsx`, `VerifyReceiptPage.jsx` — `src/services/mock/receiptVerificationMock.js`):**
+   - `GET /api/receipts/verify/:code` -> `{ found: boolean, receipt?: { code, receiptNumber, amount, date, propertyName } }`
+   - `POST /api/rent/invoices/:id/void` -> `{ ok: true, status: "void", reason }`

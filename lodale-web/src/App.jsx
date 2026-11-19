@@ -28,6 +28,8 @@ const LandlordMaintenance = lazy(() => import("./pages/LandlordDashboard/compone
 const LandlordChat = lazy(() => import("./pages/LandlordDashboard/components/Landllordchat"));
 const LandlordSettings = lazy(() => import("./pages/LandlordDashboard/Settings"));
 const LandlordPerformance = lazy(() => import("./pages/LandlordDashboard/PerformanceOverview"));
+const LandlordReceipts = lazy(() => import("./pages/LandlordDashboard/ReceiptsPage"));
+const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboard"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
@@ -193,6 +195,7 @@ export default function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/signup" element={<SignUp />} />
                 <Route path="/verify" element={<Navigate to="/signup" replace />} />
+                <Route path="/verify/:code" element={<VerifyReceiptPage />} />
                 <Route path="/admin/login" element={<Login />} />
                 <Route path="/access-denied" element={<AccessDenied />} />
                 {import.meta.env.DEV && DevUiGallery && (
@@ -258,7 +261,7 @@ export default function App() {
                   <Route path="settings" element={<LandlordSettings />} />
                   <Route path="finance/overview" element={<LandlordPerformance />} />
                   <Route path="finance/performance" element={<LandlordPerformance />} />
-                  <Route path="finance/receipts" element={<ComingSoonPage title="Receipts & Invoices" description="Sequential QR receipts and invoice management are coming soon." />} />
+                  <Route path="finance/receipts" element={<LandlordReceipts />} />
                   <Route path="documents" element={<ComingSoonPage title="Documents" description="Unified leases, inspection reports, and property documents are coming soon." />} />
                   <Route path="managers" element={<ComingSoonPage title="Managers" description="Invite property managers and configure granular permissions." />} />
                   <Route path="profile" element={<ComingSoonPage title="Landlord Profile" description="Your public landlord Rental Record and tenant reviews." />} />
