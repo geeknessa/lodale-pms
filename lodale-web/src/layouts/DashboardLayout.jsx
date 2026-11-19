@@ -93,10 +93,14 @@ export default function DashboardLayout({ role = "landlord" }) {
     return "Dashboard";
   })();
 
+  const isHomePage =
+    location.pathname === `/dashboard/${role}/home` ||
+    (role === "admin" && location.pathname === "/admin/overview");
+
   const renderNavContent = (isMobile = false) => (
     <div className="flex h-full flex-col justify-between p-3 text-[var(--lodale-sidebar-ink)]">
-      <div className="space-y-4">
-        <div className="flex items-center justify-between px-2 py-1">
+      <div className="flex-1 min-h-0 flex flex-col space-y-4">
+        <div className="flex items-center justify-between px-2 py-1 shrink-0">
           {(!collapsed || isMobile) && <Logo variant="white" />}
           {isMobile ? (
             <button
@@ -119,7 +123,7 @@ export default function DashboardLayout({ role = "landlord" }) {
           )}
         </div>
 
-        <nav aria-label="Sidebar Navigation" className="space-y-1">
+        <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto pr-1 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             if (item.children) {
@@ -153,10 +157,9 @@ export default function DashboardLayout({ role = "landlord" }) {
                             to={child.to}
                             onClick={() => isMobile && setMobileOpen(false)}
                             className={({ isActive }) =>
-                              `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${
-                                isActive
-                                  ? "bg-[var(--lodale-sidebar-active)] text-white"
-                                  : "text-white/75 hover:bg-white/10 hover:text-white"
+                              `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
+                                ? "bg-[var(--lodale-sidebar-active)] text-white"
+                                : "text-white/75 hover:bg-white/10 hover:text-white"
                               }`
                             }
                           >
@@ -177,10 +180,9 @@ export default function DashboardLayout({ role = "landlord" }) {
                 to={item.to}
                 onClick={() => isMobile && setMobileOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${
-                    isActive
-                      ? "bg-[var(--lodale-sidebar-active)] text-white shadow-sm"
-                      : "text-white/80 hover:bg-white/10 hover:text-white"
+                  `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
+                    ? "bg-[var(--lodale-sidebar-active)] text-white shadow-sm"
+                    : "text-white/80 hover:bg-white/10 hover:text-white"
                   }`
                 }
               >
@@ -199,7 +201,7 @@ export default function DashboardLayout({ role = "landlord" }) {
         </nav>
       </div>
 
-      <div className="pt-4 border-t border-white/15 space-y-1">
+      <div className="pt-4 mt-2 shrink-0 border-t border-white/15 space-y-1">
         <button
           type="button"
           onClick={signOut}
@@ -216,9 +218,8 @@ export default function DashboardLayout({ role = "landlord" }) {
     <div className="min-h-screen flex bg-[var(--lodale-bg)] text-[var(--lodale-ink)]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 bg-[var(--lodale-sidebar-bg)] border-r border-[var(--lodale-border)] transition-all duration-200 ${
-          collapsed ? "w-16" : "w-64"
-        }`}
+        className={`hidden md:flex flex-col shrink-0 h-screen sticky top-0 bg-[var(--lodale-sidebar-bg)] border-r border-[var(--lodale-border)] transition-all duration-200 ${collapsed ? "w-16" : "w-64"
+          }`}
       >
         {renderNavContent(false)}
       </aside>
@@ -251,11 +252,13 @@ export default function DashboardLayout({ role = "landlord" }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="min-w-0">
-              <h2 className="font-display text-lg md:text-xl font-bold truncate text-[var(--lodale-ink)]">
-                {activeTitle}
-              </h2>
-            </div>
+            {!isHomePage && (
+              <div className="min-w-0">
+                <h2 className="font-display text-lg md:text-xl font-bold truncate text-[var(--lodale-ink)]">
+                  {activeTitle}
+                </h2>
+              </div>
+            )}
             {role === "manager" && (
               <select
                 aria-label="Managing for landlord"
@@ -428,3 +431,4 @@ export default function DashboardLayout({ role = "landlord" }) {
     </div>
   );
 }
+

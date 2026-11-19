@@ -22,3 +22,7 @@
    - **Admin Verifications, Payments & Revenue, Audit Log, Platform Settings** (`C9–C12`).
 7. **Property Status Change Reason Persistence (`PATCH /api/properties/:id/status`):**
    - `QuickEditPropertyModal.jsx` sends `{ status, reason }` to `PATCH /api/properties/:id/status`; ensure `reason` is persisted/forwarded to admin review notes.
+
+
+8. **Needs Attention Snooze (`LandlordHome.jsx`):**
+   - Currently stored in `localStorage` (`lodale_needs_attention_snooze`). Needs `POST /api/notifications/snooze` (`{ key, until }`) and `GET /api/notifications/snooze` (`{ snoozed: Record<string, number> }`).

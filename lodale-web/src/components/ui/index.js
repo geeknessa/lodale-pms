@@ -2,6 +2,7 @@ export { default as Button } from "./Button";
 export { default as Card, CardHeader, CardTitle, CardContent } from "./Card";
 export { default as StatCard } from "./StatCard";
 export { default as Badge, StatusChip } from "./Badge";
+export { default as PreviewTag } from "./PreviewTag";
 export { default as Modal } from "./Modal";
 export { default as Drawer } from "./Drawer";
 export { default as ConfirmDialog } from "./ConfirmDialog";
@@ -20,3 +21,4 @@ export { default as FilterBar } from "./FilterBar";
 export { default as Timeline } from "./Timeline";
 export { AreaChart, BarChart, DonutChart } from "./Charts";
 export { formatNaira, formatDate, errorMessage } from "./utils";
+

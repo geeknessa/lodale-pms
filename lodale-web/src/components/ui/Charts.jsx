@@ -44,7 +44,17 @@ export function AreaChart({ data = [], xKey = "name", yKey = "value", height = 2
   );
 }
 
-export function BarChart({ data = [], xKey = "name", yKey = "value", height = 240 }) {
+export function BarChart({
+  data = [],
+  xKey = "name",
+  yKey = "value",
+  series,
+  height = 240,
+}) {
+  const bars = series && series.length > 0
+    ? series
+    : [{ key: yKey, label: yKey, color: "var(--lodale-primary)" }];
+
   return (
     <div className="w-full h-60">
       <ResponsiveContainer width="100%" height={height}>
@@ -53,7 +63,15 @@ export function BarChart({ data = [], xKey = "name", yKey = "value", height = 24
           <XAxis dataKey={xKey} stroke="var(--lodale-ink-muted)" fontSize={12} />
           <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} />
           <Tooltip />
-          <Bar dataKey={yKey} fill="var(--lodale-primary)" radius={[8, 8, 0, 0]} />
+          {bars.map((s) => (
+            <Bar
+              key={s.key}
+              dataKey={s.key}
+              name={s.label || s.key}
+              fill={s.color || "var(--lodale-primary)"}
+              radius={[6, 6, 0, 0]}
+            />
+          ))}
         </RechartsBarChart>
       </ResponsiveContainer>
     </div>
@@ -83,3 +101,4 @@ export function DonutChart({ data = [], nameKey = "name", valueKey = "value", he
     </div>
   );
 }
+
