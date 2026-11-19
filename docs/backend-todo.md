@@ -103,3 +103,6 @@
 
 26. **Tenant Rental Passport Extras (`TenantProfile.jsx` — `src/services/mock/tenantProfileMock.js`):**
    - `PUT /api/tenant/passport-details` (`{ occupation, employer, monthlyIncome, guarantorName, guarantorPhone, guarantorEmail }`)
+
+27. **NIN Identity Lookup (`identityService.js` — `src/services/mock/identityMock.js`):**
+   - `POST /identity/nin-lookup` (`{ nin }` -> `{ fullName }` only; enforce 3/day rate limit)
