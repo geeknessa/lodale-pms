@@ -21,7 +21,7 @@ All demo accounts share the password **`Demo@1234`**:
 | Tenant | Babajide Adeyemi | `demo-tenant-babajide@lodale.demo` | Katampe Heights, 1 overdue invoice |
 | Tenant | Amina Bello | `demo-tenant-amina@lodale.demo` | Palm City, New · ID Verified |
 | Tenant | Tunde Alabi | `demo-tenant-tunde@lodale.demo` | Searching, 5 saved homes, 1 draft + 1 submitted app |
-| Admin | System Admin | `demo-admin@lodale.demo` | Full operations & moderation console |
+| Admin | System Admin | `demo-admin@lodale.demo` | Full operations console (`/login/admin`) |
 
 ## Invite Tokens & Test NINs (Mock Mode)
 

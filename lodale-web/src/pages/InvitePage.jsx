@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, MailCheck, SearchX, XCircle } from "lucide-react";
 import { Badge, Button, Card, CardContent, PreviewTag, SkeletonCard } from "../components/ui";
-import { Logo } from "../components/Logo";
+import AuthShowcase from "../components/AuthShowcase";
 import SignUp from "./SignUp";
 import { lookupInviteToken, respondToInvite } from "../services/mock/inviteMock";
 import { canManagerAcceptNewInvite } from "../services/mock/managersMock";
@@ -37,12 +37,16 @@ export default function InvitePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] flex flex-col items-center justify-center p-6">
-      <div className="w-full max-w-md space-y-4">
-        <div className="flex items-center justify-between">
-          <Logo />
-          <PreviewTag />
-        </div>
+    <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
+      <AuthShowcase
+        headline="You are invited to Lodale."
+        subtitle="Accept your invitation to manage properties or start your verified tenancy."
+      />
+      <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10">
+        <div className="w-full max-w-md mx-auto space-y-4">
+          <div className="flex items-center justify-end">
+            <PreviewTag />
+          </div>
 
         {loading ? (
           <SkeletonCard />
@@ -125,7 +129,8 @@ export default function InvitePage() {
             </CardContent>
           </Card>
         )}
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

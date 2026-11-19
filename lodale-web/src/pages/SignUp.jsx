@@ -26,7 +26,7 @@ import {
   Switch,
   Tabs,
 } from "../components/ui";
-import { Logo } from "../components/Logo";
+import AuthShowcase from "../components/AuthShowcase";
 import { authService } from "../services/authService";
 import {
   getRemainingNinLookups,
@@ -241,27 +241,16 @@ export default function SignUp({ inviteContext = null }) {
 
   return (
     <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Brand Panel (desktop only) */}
-      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-sidebar-ink)] p-10">
-        <Logo />
-        <div className="space-y-4 max-w-md">
-          <Badge variant="verified">NIN-First Identity</Badge>
-          <h2 className="font-display text-3xl font-bold leading-tight text-white">
-            Verified people. Trusted Nigerian rentals.
-          </h2>
-          <p className="text-sm text-white/75 leading-relaxed">
-            Every landlord, manager, and tenant on Lodale starts with a one-time identity check so leases, payments, and inspections stay transparent.
-          </p>
-        </div>
-        <p className="text-xs text-white/60">© {new Date().getFullYear()} Lodale Nigeria</p>
-      </aside>
+      <AuthShowcase
+        headline="Verified people. Trusted Nigerian rentals."
+        subtitle="Every landlord, manager, and tenant on Lodale starts with a one-time identity check so leases, payments, and inspections stay transparent."
+      />
 
       {/* Right Form Panel */}
       <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10 lg:p-14">
         <div className="w-full max-w-xl mx-auto space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden"><Logo /></div>
-            <Link to="/login" className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline ml-auto">
+          <div className="flex items-center justify-end">
+            <Link to="/login" className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline">
               Already have an account? Sign in
             </Link>
           </div>

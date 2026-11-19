@@ -22,7 +22,7 @@ export default function RequireRole({ roles = [], children }) {
   const role = resolvePrimaryRole();
 
   if (!isAuth && !adminAuth && !token) {
-    const loginPath = roles.includes("admin") && roles.length === 1 ? "/admin/login" : "/login";
+    const loginPath = roles.includes("admin") && roles.length === 1 ? "/login/admin" : "/login";
     return <Navigate to={loginPath} replace state={{ fromProtected: true, from: location.pathname }} />;
   }
 

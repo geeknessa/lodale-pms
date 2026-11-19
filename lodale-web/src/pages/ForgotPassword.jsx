@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, MailCheck } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, PreviewTag } from "../components/ui";
-import { Logo } from "../components/Logo";
+import AuthShowcase from "../components/AuthShowcase";
 import { requestPasswordReset } from "../services/mock/authRecoveryMock";
 
 export default function ForgotPassword() {
@@ -31,21 +31,14 @@ export default function ForgotPassword() {
 
   return (
     <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
-      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-sidebar-ink)] p-10">
-        <Logo />
-        <div className="space-y-3 max-w-md">
-          <h2 className="font-display text-3xl font-bold text-white">Account recovery</h2>
-          <p className="text-sm text-white/75">
-            Reset your Lodale password securely and get back to your properties and tenancies.
-          </p>
-        </div>
-        <p className="text-xs text-white/60">© {new Date().getFullYear()} Lodale Nigeria</p>
-      </aside>
+      <AuthShowcase
+        headline="Account recovery"
+        subtitle="Reset your Lodale password securely and get back to your properties and tenancies."
+      />
 
       <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10">
         <div className="w-full max-w-md mx-auto space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden"><Logo /></div>
+          <div className="flex items-center justify-end">
             <PreviewTag />
           </div>
 
@@ -99,3 +92,4 @@ export default function ForgotPassword() {
     </div>
   );
 }
+

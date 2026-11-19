@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, PreviewTag } from "../components/ui";
-import { Logo } from "../components/Logo";
+import AuthShowcase from "../components/AuthShowcase";
 import { completePasswordReset } from "../services/mock/authRecoveryMock";
 import { triggerToast } from "../context/ToastContext";
 
@@ -51,19 +51,14 @@ export default function ResetPassword() {
 
   return (
     <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
-      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-sidebar-ink)] p-10">
-        <Logo />
-        <div className="space-y-3 max-w-md">
-          <h2 className="font-display text-3xl font-bold text-white">Choose a new password</h2>
-          <p className="text-sm text-white/75">Use a strong, unique password to protect your Lodale account.</p>
-        </div>
-        <p className="text-xs text-white/60">© {new Date().getFullYear()} Lodale Nigeria</p>
-      </aside>
+      <AuthShowcase
+        headline="Choose a new password"
+        subtitle="Use a strong, unique password to protect your Lodale account."
+      />
 
       <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10">
         <div className="w-full max-w-md mx-auto space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden"><Logo /></div>
+          <div className="flex items-center justify-end">
             <PreviewTag />
           </div>
 
@@ -121,3 +116,4 @@ export default function ResetPassword() {
     </div>
   );
 }
+

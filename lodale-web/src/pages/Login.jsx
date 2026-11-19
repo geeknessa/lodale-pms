@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, Lock, ShieldAlert, Sparkles } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, Modal } from "../components/ui";
 import { Logo } from "../components/Logo";
+import AuthShowcase from "../components/AuthShowcase";
 import { authService } from "../services/authService";
 import { userService } from "../services/userService";
 import { DEMO_ACCOUNTS } from "../lib/demoStore";
@@ -22,7 +23,9 @@ export function redirectPathForRole(primaryRole) {
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isAdminLogin = location.pathname.startsWith("/admin/login");
+  const isAdminLogin =
+    location.pathname.startsWith("/login/admin") ||
+    location.pathname.startsWith("/admin/login");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -136,42 +139,103 @@ export default function Login() {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
-      {/* Left Brand Panel (hidden on mobile) */}
-      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-sidebar-ink)] p-10">
-        <Logo />
-        <div className="space-y-4 max-w-md">
-          <h2 className="font-display text-3xl font-bold leading-tight text-white">
-            {isAdminLogin ? "Lodale Operations Console" : "Welcome back to Lodale."}
-          </h2>
-          <p className="text-sm text-white/75 leading-relaxed">
-            {isAdminLogin
-              ? "Sign in with your administrator credentials to manage verifications, properties, and platform safety."
-              : "Manage properties, rent receipts, maintenance requests, and leases in one place."}
-          </p>
-        </div>
-        <p className="text-xs text-white/60">© {new Date().getFullYear()} Lodale Nigeria</p>
-      </aside>
-
-      {/* Right Login Panel */}
-      <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10 lg:p-14">
-        <div className="w-full max-w-md mx-auto space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="lg:hidden"><Logo /></div>
-            {!isAdminLogin && (
-              <Link to="/signup" className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline ml-auto">
-                New to Lodale? Create account
-              </Link>
-            )}
+  if (isAdminLogin) {
+    return (
+      <div className="min-h-screen bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-ink)] flex flex-col items-center justify-center p-6">
+        <div className="w-full max-w-md space-y-6">
+          <div className="flex flex-col items-center gap-2 text-center">
+            <Logo variant="white" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+              <Lock className="h-3.5 w-3.5 text-[var(--lodale-accent)]" aria-hidden="true" />
+              Operations Console
+            </span>
           </div>
 
           <Card>
             <CardContent className="space-y-5">
               <div>
-                <h1 className="font-display text-2xl font-bold">
-                  {isAdminLogin ? "Admin Sign In" : "Sign in"}
-                </h1>
+                <h1 className="font-display text-2xl font-bold">Admin Sign In</h1>
+                <p className="text-sm text-[var(--lodale-ink-muted)] mt-1">
+                  Sign in with your administrator credentials.
+                </p>
+              </div>
+
+              {inlineError && (
+                <div className="flex items-start gap-2 rounded-[12px] border border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)] p-3 text-xs text-[var(--lodale-danger)]">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{inlineError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <Input
+                  id="login-email"
+                  label="Administrator Email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@lodale.com"
+                  autoComplete="email"
+                />
+
+                <div className="relative">
+                  <Input
+                    id="login-password"
+                    label="Password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-8 text-[var(--lodale-ink-muted)] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                <Button type="submit" loading={loading} className="w-full">
+                  Sign In to Console
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {IS_MOCK_MODE && (
+            <div className="flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={loading}
+                onClick={() => handleDemoLogin(DEMO_ACCOUNTS.find((a) => a.role === "admin"))}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Demo Admin Sign In
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
+      <AuthShowcase
+        headline="Welcome back to Lodale."
+        subtitle="Manage properties, rent receipts, maintenance requests, and leases in one place."
+      />
+
+      {/* Right Login Panel */}
+      <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10 lg:p-14">
+        <div className="w-full max-w-md mx-auto space-y-5">
+          <Card>
+            <CardContent className="space-y-5">
+              <div>
+                <h1 className="font-display text-2xl font-bold">Sign in</h1>
                 <p className="text-sm text-[var(--lodale-ink-muted)] mt-1">
                   Enter your email and password to continue.
                 </p>
@@ -226,6 +290,13 @@ export default function Login() {
               </form>
             </CardContent>
           </Card>
+
+          <p className="text-center text-xs text-[var(--lodale-ink-muted)]">
+            New to Lodale?{" "}
+            <Link to="/signup" className="font-semibold text-[var(--lodale-primary)] hover:underline">
+              Create account
+            </Link>
+          </p>
 
           {IS_MOCK_MODE && (
             <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] overflow-hidden">
