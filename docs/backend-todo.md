@@ -75,3 +75,7 @@
 18. **Landlord Profile Review Reply & Flag (`ProfilePage.jsx` — `src/services/mock/profileReviewMock.js`):**
    - `POST /api/ratings/:id/reply` (`{ replyText }`)
    - `POST /api/ratings/:id/flag` (`{ reason }`)
+
+19. **Tenant Autopay & Move-Out Request (`TenantHome.jsx` — `src/services/mock/tenantHomeMock.js`):**
+   - `POST /api/rent/autopay` (`{ enabled: boolean }`)
+   - `POST /api/leases/:id/move-out` (`{ moveOutDate, reason }`)

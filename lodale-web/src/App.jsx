@@ -34,7 +34,11 @@ const LandlordManagers = lazy(() => import("./pages/LandlordDashboard/ManagersPa
 const LandlordManagerDetail = lazy(() => import("./pages/LandlordDashboard/ManagerDetailPage"));
 const LandlordProfile = lazy(() => import("./pages/LandlordDashboard/ProfilePage"));
 const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
-const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboard"));
+const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
+const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
+const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
+const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
+const TenantSettings = lazy(() => import("./pages/TenantDashboard/TenantSettings"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -289,10 +293,22 @@ export default function App() {
                   path="/dashboard/tenant"
                   element={
                     <RequireRole roles={["tenant", "admin"]}>
-                      <TenantDashboard />
+                      <DashboardLayout role="tenant" />
                     </RequireRole>
                   }
-                />
+                >
+                  <Route index element={<Navigate to="home" replace />} />
+                  <Route path="home" element={<TenantHome />} />
+                  <Route path="search" element={<TenantSearch />} />
+                  <Route path="applications" element={<TenantApplications />} />
+                  <Route path="documents" element={<ComingSoonPage title="Documents" backTo="/dashboard/tenant/home" />} />
+                  <Route path="maintenance" element={<ComingSoonPage title="Maintenance" backTo="/dashboard/tenant/home" />} />
+                  <Route path="chat" element={<TenantChat />} />
+                  <Route path="receipts" element={<ComingSoonPage title="Payment History" backTo="/dashboard/tenant/home" />} />
+                  <Route path="settings" element={<TenantSettings />} />
+                  <Route path="profile" element={<ComingSoonPage title="Profile" backTo="/dashboard/tenant/home" />} />
+                  <Route path="*" element={<Navigate to="home" replace />} />
+                </Route>
               </Routes>
             </Suspense>
           </ErrorBoundary>
