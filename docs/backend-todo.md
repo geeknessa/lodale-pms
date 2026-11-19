@@ -55,3 +55,10 @@
 14. **Property Documents & Lease Addendums (`DocumentsPage.jsx` — `src/services/mock/documentsMock.js`):**
    - `GET /api/documents`, `POST /api/documents`, `PATCH /api/documents/:id` (`{ name, sharedWithTenant, deleted }`)
    - `POST /api/leases/:id/addendum` -> `{ ok: true, addendum }`
+
+15. **Property Managers (`ManagersPage.jsx`, `ManagerDetailPage.jsx` — `src/services/mock/managersMock.js`):**
+   - `POST /api/managers/invite` (`{ name, email, phone, propertyIds, permissions, exclusive }`)
+   - `POST /api/managers/accept` (`{ inviteToken }`)
+   - `PATCH /api/managers/:id/permissions` (`{ permissions, exclusive }`)
+   - `GET /api/managers/:id/activity` (landlord-scoped action log, never message content) & `GET /api/managers/:id/performance`
+   - `PATCH /api/managers/:id/status` (`{ status: "active" | "suspended" }`) & `DELETE /api/managers/:id`
