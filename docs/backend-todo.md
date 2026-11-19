@@ -62,3 +62,7 @@
    - `PATCH /api/managers/:id/permissions` (`{ permissions, exclusive }`)
    - `GET /api/managers/:id/activity` (landlord-scoped action log, never message content) & `GET /api/managers/:id/performance`
    - `PATCH /api/managers/:id/status` (`{ status: "active" | "suspended" }`) & `DELETE /api/managers/:id`
+
+16. **Chat Attachments, Mute & Report (`Landllordchat.jsx` — `src/services/mock/chatAttachmentMock.js`):**
+   - `POST /api/chat/attachments` (multipart image/PDF upload -> `{ id, name, url, type }`)
+   - `POST /api/chat/:partnerId/mute` & `POST /api/chat/:partnerId/report` (`{ reason }`)
