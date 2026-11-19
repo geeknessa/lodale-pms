@@ -155,6 +155,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
     bathrooms: 1,
     rent_amount: 0,
     rent_period: "annually",
+    rent_collection: "",
     description: "",
     amenities: "",
     rules: "",

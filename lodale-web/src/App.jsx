@@ -21,6 +21,7 @@ const AccessDenied = lazy(() => import("./pages/AccessDenied"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"));
 const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
 const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
+const LandlordPropertyDetail = lazy(() => import("./pages/LandlordDashboard/PropertyDetailPage"));
 const LandlordTenants = lazy(() => import("./pages/LandlordDashboard/Tenants"));
 const LandlordApplications = lazy(() => import("./pages/LandlordDashboard/components/LandlordApplications"));
 const LandlordMaintenance = lazy(() => import("./pages/LandlordDashboard/components/LandlordMaintenance"));
@@ -30,7 +31,6 @@ const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboa
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
-const PropertyDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.PropertyDetailView })));
 const DevUiGallery = import.meta.env.DEV ? lazy(() => import("./pages/DevUiGallery")) : null;
 import { AlertTriangle } from "lucide-react";
 
@@ -141,7 +141,7 @@ export default function App() {
     unauthorizedStorageKeys.forEach((key) => {
       try {
         localStorage.removeItem(key);
-      } catch (_err) {}
+      } catch (_err) { }
     });
 
     // Remove legacy test user artifacts from localStorage
@@ -157,7 +157,7 @@ export default function App() {
           localStorage.removeItem(k);
         }
       }
-    } catch (_err) {}
+    } catch (_err) { }
 
     // Clean sessionStorage mock caches while preserving auth credentials
     try {
@@ -173,7 +173,7 @@ export default function App() {
           sessionStorage.removeItem(k);
         }
       }
-    } catch (_err) {}
+    } catch (_err) { }
   }, []);
 
   return (
@@ -261,7 +261,7 @@ export default function App() {
                   <Route path="managers" element={<ComingSoonPage title="Managers" description="Invite property managers and configure granular permissions." />} />
                   <Route path="profile" element={<ComingSoonPage title="Landlord Profile" description="Your public landlord Rental Record and tenant reviews." />} />
                   <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
-                  <Route path="properties/:id" element={<PropertyDetailView />} />
+                  <Route path="properties/:id" element={<LandlordPropertyDetail />} />
                   <Route path="properties/:id/edit" element={<PropertyForm isStandalone={false} />} />
                 </Route>
                 <Route

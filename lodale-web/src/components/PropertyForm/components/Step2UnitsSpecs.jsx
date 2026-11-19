@@ -561,6 +561,23 @@ export default function Step2UnitsSpecs({
                                         </select>
                                       </div>
                                     </div>
+                                    <div>
+                                      <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                                        How do you collect rent? *
+                                      </label>
+                                      <select
+                                        required
+                                        value={editingUnitForm.rent_collection || ""}
+                                        onChange={(e) => setEditingUnitForm(prev => ({ ...prev, rent_collection: e.target.value }))}
+                                        className="w-full px-2 py-1.5 text-xs rounded-md border border-slate-300 dark:border-white/20 bg-white dark:bg-[#07130D] text-slate-900 dark:text-white font-medium"
+                                      >
+                                        <option value="" disabled>Select frequency...</option>
+                                        <option value="Annual">Annual</option>
+                                        <option value="Bi-annual">Bi-annual</option>
+                                        <option value="Quarterly">Quarterly</option>
+                                        <option value="Monthly">Monthly</option>
+                                      </select>
+                                    </div>
                                     {propertyType === "hostel" && (
                                       <div>
                                         <label className="block text-[10px] font-bold text-slate-700 dark:text-slate-300 mb-1">Pricing Basis</label>
@@ -725,6 +742,13 @@ export default function Step2UnitsSpecs({
                                 )}
                               </td>
                               <td className="p-2.5 text-right space-x-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setUnitsList((prev) => [...prev, { ...u, unit_name: `${u.unit_name || `Unit ${i + 1}`} (Copy)` }])}
+                                  className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline border-none bg-transparent cursor-pointer"
+                                >
+                                  Duplicate unit
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditUnit(i)}
