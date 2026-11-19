@@ -66,3 +66,8 @@
 16. **Chat Attachments, Mute & Report (`Landllordchat.jsx` — `src/services/mock/chatAttachmentMock.js`):**
    - `POST /api/chat/attachments` (multipart image/PDF upload -> `{ id, name, url, type }`)
    - `POST /api/chat/:partnerId/mute` & `POST /api/chat/:partnerId/report` (`{ reason }`)
+
+17. **Landlord Settings Extras (`Settings.jsx` — `src/services/mock/settingsMock.js`):**
+   - `POST /api/auth/2fa/toggle` (`{ enabled: boolean }`)
+   - `POST /api/profile/name-correction` (`{ currentName, requestedName, reason }`)
+   - `PUT /api/settings/notifications`, `PUT /api/settings/rent-rules`, `PUT /api/settings/invoice-branding`
