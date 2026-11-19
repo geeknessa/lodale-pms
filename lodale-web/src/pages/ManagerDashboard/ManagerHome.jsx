@@ -37,7 +37,6 @@ import { maintenanceService } from "../../services/maintenanceService";
 import { useProfileSync } from "../../hooks/useProfileSync";
 
 export default function ManagerHome() {
-  const navigate = useNavigate();
   const { profile } = useProfileSync();
   const { selectedLandlord } = useActingFor();
   const { hasPerm, approvalRequests } = usePermissions();
@@ -208,3 +207,4 @@ export default function ManagerHome() {
     </div>
   );
 }
+

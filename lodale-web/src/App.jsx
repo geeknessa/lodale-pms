@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from "react";
+import React, { useEffect, Suspense, lazy } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider } from "./context/ToastContext";
 import { ActingForProvider } from "./context/ActingForContext";
@@ -12,7 +12,6 @@ import {
 import PageLoader from "./components/PageLoader";
 import RequireRole from "./components/RequireRole";
 import DashboardLayout from "./layouts/DashboardLayout";
-import ComingSoonPage from "./pages/ComingSoonPage";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
 const Login = lazy(() => import("./pages/Login"));
@@ -21,14 +20,12 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Application = lazy(() => import("./pages/Application"));
 const AccessDenied = lazy(() => import("./pages/AccessDenied"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 const AdminOverview = lazy(() => import("./pages/AdminDashboard/AdminOverview"));
 const AdminUsers = lazy(() => import("./pages/AdminDashboard/AdminUsers"));
-const AdminVerifications = lazy(() => import("./pages/AdminDashboard/AdminVerifications"));
 const AdminListings = lazy(() => import("./pages/AdminDashboard/AdminListings"));
-const AdminRequests = lazy(() => import("./pages/AdminDashboard/AdminRequests"));
 const AdminReviews = lazy(() => import("./pages/AdminDashboard/AdminReviews"));
 const AdminSupportChat = lazy(() => import("./pages/AdminDashboard/AdminSupportChat"));
-const AdminRecycleBin = lazy(() => import("./pages/AdminDashboard/AdminRecycleBin"));
 const AdminPayments = lazy(() => import("./pages/AdminDashboard/AdminPayments"));
 const AdminAuditLog = lazy(() => import("./pages/AdminDashboard/AdminAuditLog"));
 const AdminSettings = lazy(() => import("./pages/AdminDashboard/AdminSettings"));
@@ -175,7 +172,7 @@ export default function App() {
     unauthorizedStorageKeys.forEach((key) => {
       try {
         localStorage.removeItem(key);
-      } catch (_err) { }
+      } catch { }
     });
 
     // Remove legacy test user artifacts from localStorage
@@ -191,7 +188,7 @@ export default function App() {
           localStorage.removeItem(k);
         }
       }
-    } catch (_err) { }
+    } catch { }
 
     // Clean sessionStorage mock caches while preserving auth credentials
     try {
@@ -207,7 +204,7 @@ export default function App() {
           sessionStorage.removeItem(k);
         }
       }
-    } catch (_err) { }
+    } catch { }
   }, []);
 
   return (
@@ -351,6 +348,7 @@ export default function App() {
                     <Route path="profile" element={<TenantProfile />} />
                     <Route path="*" element={<Navigate to="home" replace />} />
                   </Route>
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
             </ErrorBoundary>

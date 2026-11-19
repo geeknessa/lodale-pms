@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Building2, Edit, FolderOpen, Trash2, UserCheck, Users, Wallet, Wrench } from "lucide-react";
+import { ArrowLeft, Building2, Edit, FolderOpen, Trash2, UserCheck } from "lucide-react";
 import {
   Button,
   Card,
@@ -270,3 +270,4 @@ export default function PropertyDetailPage() {
     </div>
   );
 }
+

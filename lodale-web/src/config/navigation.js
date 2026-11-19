@@ -1,8 +1,6 @@
 import {
-  Activity,
   BarChart3,
   Building2,
-  ClipboardCheck,
   ClipboardList,
   FileText,
   FolderOpen,
@@ -12,9 +10,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
-  Trash2,
   User,
   UserCheck,
   Users,

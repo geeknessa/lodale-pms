@@ -276,7 +276,7 @@ function HowItWorksSection({ C, isDark }) {
                 <div style={{ fontSize: "20px", fontWeight: "700", color: "#1C1917", letterSpacing: "-0.5px" }}>User</div>
               </div>
               <div style={{ width: "40px", height: "40px", borderRadius: "50%", overflow: "hidden", background: "#E5E5E5" }}>
-                <img src="https://images.unsplash.com/photo-1531123897727-8f129e1bf98c?ixlib=rb-4.0.3&auto=format&fit=crop&w=150&q=80" alt="Avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src="/nigerian_couple_keys.png" alt="Verified Lodale landlord" className="w-full h-full object-cover" />
               </div>
             </div>
 
@@ -736,16 +736,16 @@ function AboutLodaleSection({ C, isDark }) {
     }}>
       {/* Full bleed background image */}
       <div style={{ position: "absolute", inset: 0, zIndex: 1 }}>
-        <img 
-          src="/nigerian_couple_keys.png" 
-          alt="Happy Nigerian couple holding keys to their new apartment" 
-          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "100% center", display: "block" }} 
+        <img
+          src="/nigerian_couple_keys.png"
+          alt="Happy Nigerian couple holding keys to their new apartment"
+          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "100% center", display: "block" }}
         />
         {/* Gradient overlay to make text pop on the left side */}
-        <div style={{ 
-          position: "absolute", 
-          inset: 0, 
-          background: "linear-gradient(90deg, #07130D 0%, rgba(7,19,13,0.95) 55%, rgba(7,19,13,0) 100%)" 
+        <div style={{
+          position: "absolute",
+          inset: 0,
+          background: "linear-gradient(90deg, #07130D 0%, rgba(7,19,13,0.95) 55%, rgba(7,19,13,0) 100%)"
         }} />
       </div>
 
@@ -772,7 +772,7 @@ function AboutLodaleSection({ C, isDark }) {
         }}>
           Renting made safe,<br />simple, and transparent.
         </h2>
-        
+
         <div style={{
           display: "flex",
           flexDirection: "column",

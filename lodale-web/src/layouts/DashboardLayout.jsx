@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -102,6 +102,28 @@ export default function DashboardLayout({ role = "landlord" }) {
     return "Dashboard";
   })();
 
+  useEffect(() => {
+    document.title = `${activeTitle} · Lodale`;
+  }, [activeTitle]);
+
+  const contextualPrimaryAction = (() => {
+    if (role === "landlord" || role === "manager") {
+      if (location.pathname.includes("/home") || location.pathname.includes("/properties")) {
+        return role === "landlord"
+          ? { label: "Add New Property", to: "/dashboard/landlord/add-property" }
+          : { label: "View Properties", to: "/dashboard/manager/properties" };
+      }
+      if (location.pathname.includes("/finance/receipts")) {
+        return { label: "Generate Invoice", to: `/dashboard/${role}/finance/receipts?action=new` };
+      }
+      if (location.pathname.includes("/tenants")) {
+        return { label: "Invite Tenant", to: `/dashboard/${role}/tenants?action=invite` };
+      }
+      return null;
+    }
+    return primaryAction;
+  })();
+
   const isHomePage =
     location.pathname === `/dashboard/${role}/home` ||
     (role === "admin" && location.pathname === "/admin/overview");
@@ -114,125 +136,125 @@ export default function DashboardLayout({ role = "landlord" }) {
         : navItems;
 
     return (
-    <div className="flex h-full flex-col justify-between p-3 text-[var(--lodale-sidebar-ink)]">
-      <div className="flex-1 min-h-0 flex flex-col space-y-4 overflow-y-auto no-scrollbar">
-        <div className="flex items-center justify-between px-2 py-1 shrink-0">
-          {(!collapsed || isMobile) && <Logo variant="white" />}
-          {isMobile ? (
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation menu"
-              className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCollapsed((c) => !c)}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
-            >
-              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-            </button>
-          )}
+      <div className="flex h-full flex-col justify-between p-3 text-[var(--lodale-sidebar-ink)]">
+        <div className="flex-1 min-h-0 flex flex-col space-y-4 overflow-y-auto no-scrollbar">
+          <div className="flex items-center justify-between px-2 py-1 shrink-0">
+            {(!collapsed || isMobile) && <Logo variant="white" />}
+            {isMobile ? (
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label="Close navigation menu"
+                className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCollapsed((c) => !c)}
+                aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className="rounded-[12px] p-1.5 text-white/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+              >
+                {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
+
+          <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto pr-1 space-y-1">
+            {visibleNavItems.map((item) => {
+              const Icon = item.icon;
+              if (item.children) {
+                const isOpen = Boolean(openGroups[item.id]);
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(item.id)}
+                      aria-expanded={isOpen}
+                      className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {(!collapsed || isMobile) && <span>{item.label}</span>}
+                      </span>
+                      {(!collapsed || isMobile) && (
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                    {isOpen && (!collapsed || isMobile) && (
+                      <div className="ml-4 space-y-1 border-l border-white/15 pl-2.5">
+                        {item.children.map((child) => {
+                          const ChildIcon = child.icon;
+                          return (
+                            <NavLink
+                              key={child.id}
+                              to={child.to}
+                              onClick={() => isMobile && setMobileOpen(false)}
+                              className={({ isActive }) =>
+                                `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
+                                  ? "bg-[var(--lodale-sidebar-active)] text-white"
+                                  : "text-white/75 hover:bg-white/10 hover:text-white"
+                                }`
+                              }
+                            >
+                              <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>{child.label}</span>
+                            </NavLink>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <NavLink
+                  key={item.id}
+                  to={item.to}
+                  onClick={() => isMobile && setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
+                      ? "bg-[var(--lodale-sidebar-active)] text-white shadow-sm"
+                      : "text-white/80 hover:bg-white/10 hover:text-white"
+                    }`
+                  }
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {(!collapsed || isMobile) && <span>{item.label}</span>}
+                  </span>
+                  {item.id === "chat" && unreadCount > 0 && (!collapsed || isMobile) && (
+                    <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
+                      {unreadCount}
+                    </span>
+                  )}
+                </NavLink>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav aria-label="Sidebar Navigation" className="flex-1 overflow-y-auto pr-1 space-y-1">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            if (item.children) {
-              const isOpen = Boolean(openGroups[item.id]);
-              return (
-                <div key={item.id} className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(item.id)}
-                    aria-expanded={isOpen}
-                    className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {(!collapsed || isMobile) && <span>{item.label}</span>}
-                    </span>
-                    {(!collapsed || isMobile) && (
-                      <ChevronDown
-                        className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                  {isOpen && (!collapsed || isMobile) && (
-                    <div className="ml-4 space-y-1 border-l border-white/15 pl-2.5">
-                      {item.children.map((child) => {
-                        const ChildIcon = child.icon;
-                        return (
-                          <NavLink
-                            key={child.id}
-                            to={child.to}
-                            onClick={() => isMobile && setMobileOpen(false)}
-                            className={({ isActive }) =>
-                              `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
-                                ? "bg-[var(--lodale-sidebar-active)] text-white"
-                                : "text-white/75 hover:bg-white/10 hover:text-white"
-                              }`
-                            }
-                          >
-                            <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{child.label}</span>
-                          </NavLink>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            }
-
-            return (
-              <NavLink
-                key={item.id}
-                to={item.to}
-                onClick={() => isMobile && setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
-                    ? "bg-[var(--lodale-sidebar-active)] text-white shadow-sm"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
-                  }`
-                }
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {(!collapsed || isMobile) && <span>{item.label}</span>}
-                </span>
-                {item.id === "chat" && unreadCount > 0 && (!collapsed || isMobile) && (
-                  <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
-                    {unreadCount}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
+        <div className="pt-4 mt-2 shrink-0 border-t border-white/15 space-y-1">
+          <button
+            type="button"
+            onClick={signOut}
+            className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-sm font-medium text-red-300 hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {(!collapsed || isMobile) && <span>Sign Out</span>}
+          </button>
+          {IS_MOCK_MODE && (!collapsed || isMobile) && (
+            <p className="px-3 pt-1 text-[11px] font-medium text-white/50">
+              Demo data
+            </p>
+          )}
+        </div>
       </div>
-
-      <div className="pt-4 mt-2 shrink-0 border-t border-white/15 space-y-1">
-        <button
-          type="button"
-          onClick={signOut}
-          className="flex w-full items-center gap-2.5 rounded-[12px] px-3 py-2 text-sm font-medium text-red-300 hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 cursor-pointer"
-        >
-          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {(!collapsed || isMobile) && <span>Sign Out</span>}
-        </button>
-        {IS_MOCK_MODE && (!collapsed || isMobile) && (
-          <p className="px-3 pt-1 text-[11px] font-medium text-white/50">
-            Demo data
-          </p>
-        )}
-      </div>
-    </div>
     );
   };
 
@@ -276,9 +298,9 @@ export default function DashboardLayout({ role = "landlord" }) {
             </button>
             {!isHomePage && (
               <div className="min-w-0">
-                <h2 className="font-display text-lg md:text-xl font-bold truncate text-[var(--lodale-ink)]">
+                <span className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] truncate">
                   {activeTitle}
-                </h2>
+                </span>
               </div>
             )}
             {role === "manager" && selectedLandlord && (
@@ -318,15 +340,15 @@ export default function DashboardLayout({ role = "landlord" }) {
               <span>Take a Tour</span>
             </Button>
 
-            {primaryAction && (
+            {contextualPrimaryAction && (
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => navigate(primaryAction.to)}
+                onClick={() => navigate(contextualPrimaryAction.to)}
                 className="hidden md:inline-flex"
               >
                 {role === "tenant" ? <Search className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                <span>{primaryAction.label}</span>
+                <span>{contextualPrimaryAction.label}</span>
               </Button>
             )}
 
@@ -553,8 +575,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                 key={tab.to}
                 to={tab.to}
                 className={({ isActive }) =>
-                  `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${
-                    isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
+                  `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
                   }`
                 }
               >
