@@ -68,7 +68,7 @@ export default function AdminAuditLog() {
     <div className="space-y-6">
       <PageHeader
         title="Audit Log"
-        description="Append-only record of sensitive admin actions. Viewing or exporting is also logged."
+        description="A permanent record of every sensitive action: who did what, to whom, and when. Entries cannot be edited or deleted."
         actions={
           <div className="flex items-center gap-2">
             <PreviewTag />

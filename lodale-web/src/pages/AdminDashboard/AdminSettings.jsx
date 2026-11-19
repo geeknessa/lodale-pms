@@ -4,11 +4,13 @@ import {
   Check,
   CreditCard,
   FileText,
+  Plus,
   RotateCcw,
   ShieldCheck,
   Sliders,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import {
   Badge,
@@ -17,13 +19,17 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Input,
+  Modal,
   PageHeader,
   PreviewTag,
+  Select,
   Switch,
 } from "../../components/ui";
 import {
   getPlatformSettings,
+  recordAuditLog,
   rollbackPlatformSetting,
   savePlatformSetting,
 } from "../../services/mock/adminStore";
@@ -45,12 +51,30 @@ export default function AdminSettings() {
   const [tab, setTab] = useState(initialTab);
   const [settings, setSettings] = useState(getPlatformSettings);
   const [savedFlag, setSavedFlag] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState(null);
+  const [bannedInput, setBannedInput] = useState("");
+  const [legalModal, setLegalModal] = useState(null);
+  const [legalDraft, setLegalDraft] = useState("");
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("Compliance Officer");
 
   const sectionMeta = SECTIONS.find((s) => s.id === tab);
 
-  const selectTab = (id) => {
+  const applyTab = (id) => {
     setTab(id);
+    setDirty(false);
     setSearchParams(id === "recycleBin" ? { tab: "recycle-bin" } : {});
+  };
+
+  const selectTab = (id) => {
+    if (id === tab) return;
+    if (dirty) {
+      setPendingTab(id);
+      return;
+    }
+    applyTab(id);
   };
 
   const currentSec =
@@ -65,6 +89,7 @@ export default function AdminSettings() {
       : settings[tab] || { current: {}, versions: [] };
 
   const updateDraftField = (key, val) => {
+    setDirty(true);
     if (tab === "templatesLegal") {
       const isNotif = key === "emailFooter" || key === "smsSenderId";
       const targetKey = isNotif ? "notifications" : "legal";
@@ -96,6 +121,7 @@ export default function AdminSettings() {
       setSettings(next);
     }
     setSavedFlag(tab);
+    setDirty(false);
     triggerToast(
       sectionMeta?.risky ? "Change logged — awaiting second admin approval." : "Platform setting saved.",
       sectionMeta?.risky ? "info" : "success"
@@ -159,32 +185,139 @@ export default function AdminSettings() {
                       <Input id="as-max" label="Max Auto-Approval Rent (NGN)" type="number" value={currentSec.current.maxRentNgn || ""} onChange={(e) => updateDraftField("maxRentNgn", Number(e.target.value))} />
                       <Switch checked={Boolean(currentSec.current.requireVerifiedLandlord)} onChange={(v) => updateDraftField("requireVerifiedLandlord", v)} label="Require ID-verified landlord" />
                       <Switch checked={Boolean(currentSec.current.requireOwnershipProof)} onChange={(v) => updateDraftField("requireOwnershipProof", v)} label="Require ownership proof" />
+                      <div className="space-y-2 pt-2 border-t border-[var(--lodale-border)]">
+                        <p className="text-xs font-semibold text-[var(--lodale-ink)]">Banned listing words</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(currentSec.current.bannedWords || ["wire transfer only", "urgent distress", "crypto only"]).map((word) => (
+                            <span
+                              key={word}
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 py-1 text-xs text-[var(--lodale-ink)]"
+                            >
+                              <span>{word}</span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${word}`}
+                                onClick={() => {
+                                  const next = (currentSec.current.bannedWords || ["wire transfer only", "urgent distress", "crypto only"]).filter((w) => w !== word);
+                                  updateDraftField("bannedWords", next);
+                                }}
+                                className="text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-danger)] cursor-pointer"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <div className="flex gap-2">
+                          <Input
+                            id="as-banned-add"
+                            value={bannedInput}
+                            onChange={(e) => setBannedInput(e.target.value)}
+                            placeholder="Add banned phrase..."
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              const w = bannedInput.trim();
+                              if (!w) return;
+                              const prevList = currentSec.current.bannedWords || ["wire transfer only", "urgent distress", "crypto only"];
+                              if (!prevList.includes(w)) updateDraftField("bannedWords", [...prevList, w]);
+                              setBannedInput("");
+                            }}
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Add
+                          </Button>
+                        </div>
+                      </div>
                     </>
                   )}
                   {tab === "verification" && (
                     <>
                       <Input id="as-nin" label="Max NIN Lookups / Day / Device" type="number" value={currentSec.current.maxNinLookupsPerDay || 3} onChange={(e) => updateDraftField("maxNinLookupsPerDay", Number(e.target.value))} />
+                      <Input id="as-exp" label="Auto-expire unreviewed documents (days)" type="number" value={currentSec.current.docExpiryDays || 14} onChange={(e) => updateDraftField("docExpiryDays", Number(e.target.value))} />
                       <Switch checked={Boolean(currentSec.current.allowAlternativeId)} onChange={(v) => updateDraftField("allowAlternativeId", v)} label="Allow foreign-resident alternative ID" />
                     </>
                   )}
                   {tab === "paymentPartner" && (
                     <>
-                      <Input id="as-pp" label="Active Payment Partner" value={currentSec.current.provider || ""} onChange={(e) => updateDraftField("provider", e.target.value)} />
-                      <Input id="as-sw" label="Settlement Window (hours)" type="number" value={currentSec.current.settlementWindowHours || 24} onChange={(e) => updateDraftField("settlementWindowHours", Number(e.target.value))} />
+                      <Input id="as-pp" label="Active Payment Partner" value={currentSec.current.provider || "Paystack Nigeria"} onChange={(e) => updateDraftField("provider", e.target.value)} />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Input id="as-pk" label="Public Key (masked)" value={currentSec.current.publicKeyMasked || "pk_live_••••••••••••8f2a"} readOnly />
+                        <Input id="as-wh" label="Webhook Secret (masked)" value={currentSec.current.webhookMasked || "whsec_••••••••••••91c4"} readOnly />
+                      </div>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <div className="flex-1 min-w-[180px]">
+                          <Input id="as-sw" label="Settlement Window (hours)" type="number" value={currentSec.current.settlementWindowHours || 24} onChange={(e) => updateDraftField("settlementWindowHours", Number(e.target.value))} />
+                        </div>
+                        <Button
+                          variant="secondary"
+                          onClick={() => triggerToast("Paystack API & webhook verified (182 ms).", "success")}
+                        >
+                          Test Connection
+                        </Button>
+                      </div>
                     </>
                   )}
                   {tab === "templatesLegal" && (
                     <>
                       <Input id="as-ef" label="Notification Email Footer" value={currentSec.current.emailFooter || ""} onChange={(e) => updateDraftField("emailFooter", e.target.value)} />
                       <Input id="as-sms" label="SMS Sender ID" value={currentSec.current.smsSenderId || ""} onChange={(e) => updateDraftField("smsSenderId", e.target.value)} />
-                      <Input id="as-tv" label="Terms Version" value={currentSec.current.termsVersion || ""} onChange={(e) => updateDraftField("termsVersion", e.target.value)} />
-                      <Input id="as-nd" label="Default Notice Days" type="number" value={currentSec.current.noticeDaysDefault || 30} onChange={(e) => updateDraftField("noticeDaysDefault", Number(e.target.value))} />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Input id="as-tv" label="Terms Version" value={currentSec.current.termsVersion || "v2.4"} onChange={(e) => updateDraftField("termsVersion", e.target.value)} />
+                        <Input id="as-nd" label="Default Notice Days" type="number" value={currentSec.current.noticeDaysDefault || 30} onChange={(e) => updateDraftField("noticeDaysDefault", Number(e.target.value))} />
+                      </div>
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setLegalDraft(currentSec.current.termsBody || "Lodale Platform Terms of Service (Nigeria Residential Rentals)...");
+                            setLegalModal("Terms of Service");
+                          }}
+                        >
+                          Edit & Publish Terms
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setLegalDraft(currentSec.current.privacyBody || "Lodale NDPR Privacy Policy & Data Retention Schedule...");
+                            setLegalModal("Privacy Policy");
+                          }}
+                        >
+                          Edit & Publish Privacy
+                        </Button>
+                      </div>
                     </>
                   )}
                   {tab === "adminRoles" && (
                     <>
                       <Switch checked={Boolean(currentSec.current.requireDualApprovalForRiskyChanges)} onChange={(v) => updateDraftField("requireDualApprovalForRiskyChanges", v)} label="Require second admin approval for risky changes" />
                       <Switch checked={Boolean(currentSec.current.twoFactorRequired)} onChange={(v) => updateDraftField("twoFactorRequired", v)} label="Require 2FA for all admins" />
+                      <div className="pt-3 border-t border-[var(--lodale-border)] space-y-2">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-semibold text-[var(--lodale-ink)]">Admin Roster</p>
+                          <Button size="sm" variant="secondary" onClick={() => setInviteOpen(true)}>
+                            <Plus className="h-3.5 w-3.5" /> Invite Admin
+                          </Button>
+                        </div>
+                        <div className="divide-y divide-[var(--lodale-border)] rounded-[12px] border border-[var(--lodale-border)] px-3">
+                          {(currentSec.current.admins || [
+                            { name: "Tunde Bakare", email: "admin@lodale.ng", role: "Super Admin" },
+                            { name: "Kemi Adeola", email: "compliance@lodale.ng", role: "Compliance Officer" },
+                            { name: "Yusuf Danjuma", email: "support@lodale.ng", role: "Support Lead" },
+                          ]).map((adm) => (
+                            <div key={adm.email} className="flex items-center justify-between py-2.5 text-xs">
+                              <div>
+                                <p className="font-semibold text-[var(--lodale-ink)]">{adm.name}</p>
+                                <p className="text-[var(--lodale-ink-muted)]">{adm.email}</p>
+                              </div>
+                              <Badge variant="info">{adm.role}</Badge>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </>
                   )}
 
@@ -217,6 +350,97 @@ export default function AdminSettings() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingTab)}
+        onClose={() => setPendingTab(null)}
+        onConfirm={() => {
+          const next = pendingTab;
+          setPendingTab(null);
+          if (next) applyTab(next);
+        }}
+        title="Discard unsaved changes?"
+        message="You have unsaved changes on this settings tab. Switching tabs will discard them."
+        confirmLabel="Discard changes"
+      />
+
+      <Modal
+        isOpen={Boolean(legalModal)}
+        onClose={() => setLegalModal(null)}
+        title={`Edit ${legalModal || ""}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setLegalModal(null)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                const key = legalModal === "Terms of Service" ? "termsBody" : "privacyBody";
+                updateDraftField(key, legalDraft);
+                recordAuditLog({ action: `Publish ${legalModal}`, target: "Legal Documents" });
+                setLegalModal(null);
+                triggerToast(`${legalModal} updated. Click Save Changes to publish version.`, "info");
+              }}
+            >
+              Publish Draft
+            </Button>
+          </>
+        }
+      >
+        <textarea
+          value={legalDraft}
+          onChange={(e) => setLegalDraft(e.target.value)}
+          rows={8}
+          className="w-full rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] p-3 text-sm text-[var(--lodale-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
+        />
+      </Modal>
+
+      <Modal
+        isOpen={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title="Invite Admin"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!inviteEmail.trim()) {
+                  triggerToast("Enter an email address.", "error");
+                  return;
+                }
+                const prevAdmins = currentSec.current.admins || [
+                  { name: "Tunde Bakare", email: "admin@lodale.ng", role: "Super Admin" },
+                  { name: "Kemi Adeola", email: "compliance@lodale.ng", role: "Compliance Officer" },
+                  { name: "Yusuf Danjuma", email: "support@lodale.ng", role: "Support Lead" },
+                ];
+                updateDraftField("admins", [
+                  ...prevAdmins,
+                  { name: inviteEmail.split("@")[0], email: inviteEmail.trim(), role: inviteRole },
+                ]);
+                recordAuditLog({ action: "Invite Admin", target: `${inviteEmail.trim()} (${inviteRole})` });
+                setInviteEmail("");
+                setInviteOpen(false);
+                triggerToast("Admin invite queued.", "success");
+              }}
+            >
+              Send Invite
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input id="inv-adm-email" label="Work Email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="auditor@lodale.ng" />
+          <Select
+            id="inv-adm-role"
+            label="Role"
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            options={[
+              { value: "Super Admin", label: "Super Admin" },
+              { value: "Compliance Officer", label: "Compliance Officer" },
+              { value: "Support Lead", label: "Support Lead" },
+            ]}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

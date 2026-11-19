@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Drawer,
   EmptyState,
   errorMessage,
   FilterBar,
@@ -70,6 +71,8 @@ export default function AdminListings() {
 
   const [pauseTarget, setPauseTarget] = useState(null);
   const [pauseReason, setPauseReason] = useState("");
+  const [selectedListing, setSelectedListing] = useState(null);
+  const [rejectNote, setRejectNote] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -221,6 +224,10 @@ export default function AdminListings() {
           ) : (
             <Table
               data={filtered}
+              onRowClick={(l) => {
+                setSelectedListing(l);
+                setRejectNote("");
+              }}
               columns={[
                 {
                   key: "title",
@@ -297,6 +304,151 @@ export default function AdminListings() {
           >
             <Input id="lst-pause-reason" label="Reason (shown to landlord)" value={pauseReason} onChange={(e) => setPauseReason(e.target.value)} placeholder="Duplicate listing, misleading photos, or unverified ownership" />
           </Modal>
+
+          <Drawer
+            isOpen={Boolean(selectedListing)}
+            onClose={() => setSelectedListing(null)}
+            title={selectedListing?.title || "Listing Details"}
+            description={`${selectedListing?.city || ""} · ${selectedListing?.landlord_name || "Landlord"}`}
+            footer={
+              selectedListing && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      const next = !featuredIds[selectedListing.id];
+                      setFeaturedIds((f) => ({ ...f, [selectedListing.id]: next }));
+                      recordAuditLog({ action: next ? "Feature listing" : "Unfeature listing", target: selectedListing.title });
+                      triggerToast(next ? "Listing featured." : "Removed from featured.", "info");
+                    }}
+                  >
+                    <Star className="h-3.5 w-3.5" />
+                    {featuredIds[selectedListing.id] ? "Unfeature" : "Feature"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setPauseTarget(selectedListing);
+                      setSelectedListing(null);
+                    }}
+                  >
+                    Pause
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={async () => {
+                      if (!rejectNote.trim()) {
+                        triggerToast("Enter a rejection reason.", "error");
+                        return;
+                      }
+                      await adminService.reviewProperty(selectedListing.id, "reject", rejectNote.trim());
+                      recordAuditLog({ action: "Reject listing", target: selectedListing.title, reason: rejectNote.trim() });
+                      triggerToast("Listing rejected.", "info");
+                      setSelectedListing(null);
+                      loadData();
+                    }}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={async () => {
+                      await adminService.reviewProperty(selectedListing.id, "approve", rejectNote.trim() || "Approved");
+                      recordAuditLog({ action: "Approve listing", target: selectedListing.title, reason: rejectNote.trim() || "Verified" });
+                      triggerToast("Listing approved and live.", "success");
+                      setSelectedListing(null);
+                      loadData();
+                    }}
+                  >
+                    Approve
+                  </Button>
+                </div>
+              )
+            }
+          >
+            {selectedListing && (
+              <div className="space-y-5 text-sm">
+                <div className="grid grid-cols-2 gap-2">
+                  {(Array.isArray(selectedListing.images) && selectedListing.images.length > 0
+                    ? selectedListing.images
+                    : selectedListing.cover_image
+                    ? [selectedListing.cover_image]
+                    : []
+                  )
+                    .slice(0, 4)
+                    .map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`${selectedListing.title} photo ${idx + 1}`}
+                        className="h-28 w-full rounded-[12px] object-cover border border-[var(--lodale-border)]"
+                      />
+                    ))}
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Landlord</p>
+                  <p className="font-semibold text-[var(--lodale-ink)]">{selectedListing.landlord_name || "—"}</p>
+                  <p className="text-xs text-[var(--lodale-ink-muted)]">{selectedListing.landlord_email || ""} · {selectedListing.address_line1 || selectedListing.city || ""}</p>
+                </div>
+
+                {selectedListing.signals?.length > 0 && (
+                  <div className="rounded-[14px] border border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)] p-3.5 space-y-1.5">
+                    <p className="text-xs font-semibold text-[var(--lodale-ink)]">Fraud & review signals</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedListing.signals.map((sig) => (
+                        <Badge key={sig} variant="warning">{sig}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] mb-2">
+                    Units & Annual Rent
+                  </p>
+                  <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-3.5">
+                    {Array.isArray(selectedListing.units) && selectedListing.units.length > 0 ? (
+                      selectedListing.units.map((u, idx) => (
+                        <div key={u.id || idx} className="flex items-center justify-between py-2.5 text-xs">
+                          <span className="font-medium text-[var(--lodale-ink)]">{u.unit_name || u.name || `Unit ${idx + 1}`}</span>
+                          <span className="tabular-nums font-semibold">{formatNaira(u.annual_rent || u.rent_amount || selectedListing.rent_amount || 0)}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="flex items-center justify-between py-2.5 text-xs">
+                        <span className="font-medium text-[var(--lodale-ink)]">Base Rent</span>
+                        <span className="tabular-nums font-semibold">{formatNaira(selectedListing.rent_amount || 0)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {Array.isArray(selectedListing.amenities) && selectedListing.amenities.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] mb-2">Amenities</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedListing.amenities.map((a) => (
+                        <Badge key={a} variant="info">{a}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <Input
+                  id="lst-review-note"
+                  label="Moderation note / rejection reason"
+                  value={rejectNote}
+                  onChange={(e) => setRejectNote(e.target.value)}
+                  placeholder="Required if rejecting..."
+                />
+              </div>
+            )}
+          </Drawer>
         </>
       )}
     </div>

@@ -112,7 +112,7 @@ export default function AdminOverview() {
   }, [users]);
 
   const needsAttention = [
-    { label: "Pending verifications", count: metrics.pendingVerifications, to: "/admin/users?tab=verifications", icon: ShieldCheck },
+    { label: "ID documents to review", count: metrics.pendingVerifications, to: "/admin/users?filter=needs_id", icon: ShieldCheck },
     { label: "Flagged listings & requests", count: metrics.flaggedListings, to: "/admin/listings?tab=flagged", icon: ClipboardCheck },
     { label: "Flagged reviews", count: metrics.flaggedReviews, to: "/admin/reviews", icon: Flag },
     { label: "Open support threads", count: metrics.openSupport, to: "/admin/support", icon: MessageSquare },

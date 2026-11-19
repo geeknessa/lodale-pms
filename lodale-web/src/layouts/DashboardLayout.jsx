@@ -296,8 +296,8 @@ export default function DashboardLayout({ role = "landlord" }) {
             >
               <Menu className="h-5 w-5" />
             </button>
-            {!isHomePage && (
-              <div className="min-w-0">
+            {!isHomePage && role !== "admin" && (
+              <div className="min-w-0 md:hidden">
                 <span className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] truncate">
                   {activeTitle}
                 </span>
@@ -330,15 +330,17 @@ export default function DashboardLayout({ role = "landlord" }) {
               {formatToday()}
             </span>
 
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setTourOpen(true)}
-              className="hidden md:inline-flex"
-            >
-              <Compass className="h-4 w-4" />
-              <span>Take a Tour</span>
-            </Button>
+            {role !== "admin" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setTourOpen(true)}
+                className="hidden md:inline-flex"
+              >
+                <Compass className="h-4 w-4" />
+                <span>Take a Tour</span>
+              </Button>
+            )}
 
             {contextualPrimaryAction && (
               <Button
@@ -475,17 +477,19 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <MessageSquare className="h-3.5 w-3.5" />
                     <span>Messages</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAvatarMenuOpen(false);
-                      setTourOpen(true);
-                    }}
-                    className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                  >
-                    <Compass className="h-3.5 w-3.5" />
-                    <span>Take a Tour</span>
-                  </button>
+                  {role !== "admin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAvatarMenuOpen(false);
+                        setTourOpen(true);
+                      }}
+                      className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                      <span>Take a Tour</span>
+                    </button>
+                  )}
                   <div className="flex md:hidden items-center justify-between rounded-[10px] px-2.5 py-1 text-xs font-medium text-[var(--lodale-ink)]">
                     <span>Theme</span>
                     <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />

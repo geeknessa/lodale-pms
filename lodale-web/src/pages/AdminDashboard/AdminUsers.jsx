@@ -26,11 +26,9 @@ import {
   SkeletonTable,
   StatusChip,
   Table,
-  Tabs,
 } from "../../components/ui";
 import { adminService } from "../../services/adminService";
-import { listVerificationRequests } from "../../services/mock/verificationStore";
-import AdminVerifications from "./AdminVerifications";
+import { listVerificationRequests, updateVerificationRequestStatus } from "../../services/mock/verificationStore";
 import { recordAuditLog } from "../../services/mock/adminStore";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
@@ -43,13 +41,13 @@ function maskNinLast4(nin) {
 
 export default function AdminUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get("tab") === "verifications" ? "verifications" : "all";
+  const needsIdOnly = searchParams.get("filter") === "needs_id";
   const myId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [users, setUsers] = useState([]);
-  const [pendingVerCount, setPendingVerCount] = useState(0);
+  const [pendingVerDocs, setPendingVerDocs] = useState([]);
 
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -58,6 +56,8 @@ export default function AdminUsers() {
   const [selectedIds, setSelectedIds] = useState([]);
 
   const [profileUser, setProfileUser] = useState(null);
+  const [reviewDocTarget, setReviewDocTarget] = useState(null);
+  const [reviewReason, setReviewReason] = useState("");
   const [suspendTarget, setSuspendTarget] = useState(null);
   const [suspendReason, setSuspendReason] = useState("");
   const [suspendDuration, setSuspendDuration] = useState("7 days");
@@ -74,7 +74,11 @@ export default function AdminUsers() {
         listVerificationRequests().catch(() => []),
       ]);
       setUsers(Array.isArray(res) ? res : res?.users || []);
-      setPendingVerCount((Array.isArray(verRes) ? verRes : []).filter((v) => v.status === "pending").length);
+      setPendingVerDocs(
+        (Array.isArray(verRes) ? verRes : []).filter(
+          (v) => v.status === "pending" && (!v.type || v.type === "alternative_id")
+        )
+      );
     } catch (e) {
       setErr(errorMessage(e, "Unable to load users."));
     } finally {
@@ -107,21 +111,25 @@ export default function AdminUsers() {
         const role = String(u.primary_role || u.role || "tenant").toLowerCase();
         const status = String(u.status || "active").toLowerCase();
         const ver = String(u.id_verification_status || "verified").toLowerCase();
-        return { ...u, displayName: name, roleNorm: role, statusNorm: status, verNorm: ver };
+        const pendingIdDoc = pendingVerDocs.find(
+          (v) => String(v.userId) === String(u.id) || (v.email && v.email === u.email)
+        );
+        return { ...u, displayName: name, roleNorm: role, statusNorm: status, verNorm: ver, pendingIdDoc };
       }),
-    [users]
+    [users, pendingVerDocs]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enrichedUsers.filter((u) => {
+      if (needsIdOnly && !u.pendingIdDoc) return false;
       if (q && !`${u.displayName} ${u.email}`.toLowerCase().includes(q)) return false;
       if (roleFilter !== "all" && u.roleNorm !== roleFilter) return false;
       if (statusFilter !== "all" && u.statusNorm !== statusFilter) return false;
       if (verFilter !== "all" && u.verNorm !== verFilter) return false;
       return true;
     });
-  }, [enrichedUsers, search, roleFilter, statusFilter, verFilter]);
+  }, [enrichedUsers, needsIdOnly, search, roleFilter, statusFilter, verFilter]);
 
   const handleSuspend = async () => {
     if (!suspendTarget) return;
@@ -197,36 +205,35 @@ export default function AdminUsers() {
     <div className="space-y-6">
       <PageHeader
         title="Users"
-        description="Manage accounts, verification queue, and user access."
+        description="Manage accounts, ID document reviews, and user access."
         actions={
-          selectedIds.length > 0 && activeTab === "all" && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                recordAuditLog({ action: "Bulk resend verification", target: `${selectedIds.length} users` });
-                triggerToast(`Verification reminders queued for ${selectedIds.length} users.`, "info");
-                setSelectedIds([]);
-              }}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSearchParams(needsIdOnly ? {} : { filter: "needs_id" })}
+              className={`inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                needsIdOnly
+                  ? "border-[var(--lodale-warning)] bg-[var(--lodale-warning-soft)] text-[var(--lodale-ink)]"
+                  : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+              }`}
             >
-              Resend verification ({selectedIds.length})
-            </Button>
-          )
+              <span>Needs ID review ({pendingVerDocs.length})</span>
+            </button>
+            {selectedIds.length > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  recordAuditLog({ action: "Bulk resend verification", target: `${selectedIds.length} users` });
+                  triggerToast(`Verification reminders queued for ${selectedIds.length} users.`, "info");
+                  setSelectedIds([]);
+                }}
+              >
+                Resend verification ({selectedIds.length})
+              </Button>
+            )}
+          </div>
         }
       />
-
-      <Tabs
-        activeId={activeTab}
-        onChange={(next) => setSearchParams(next === "verifications" ? { tab: "verifications" } : {})}
-        tabs={[
-          { id: "all", label: "All users", count: users.length },
-          { id: "verifications", label: "Verification queue", count: pendingVerCount },
-        ]}
-      />
-
-      {activeTab === "verifications" ? (
-        <AdminVerifications embedded />
-      ) : (
-        <>
 
           <FilterBar
             search={search}
@@ -328,10 +335,14 @@ export default function AdminUsers() {
                   key: "verNorm",
                   label: "Verification",
                   render: (u) => (
-                    <StatusChip
-                      status={u.verNorm === "verified" ? "verified" : "pending"}
-                      label={u.verNorm === "verified" ? "ID Verified" : "Pending"}
-                    />
+                    u.pendingIdDoc ? (
+                      <StatusChip status="pending" label="ID document" />
+                    ) : (
+                      <StatusChip
+                        status={u.verNorm === "verified" ? "verified" : "pending"}
+                        label={u.verNorm === "verified" ? "ID Verified" : "Pending"}
+                      />
+                    )
                   ),
                 },
                 {
@@ -346,7 +357,19 @@ export default function AdminUsers() {
                 },
               ]}
               rowActions={(u) => (
-                <div className="inline-flex gap-1">
+                <div className="inline-flex items-center gap-1">
+                  {u.pendingIdDoc && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setReviewDocTarget({ user: u, doc: u.pendingIdDoc });
+                        setReviewReason("");
+                      }}
+                    >
+                      Review document
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => setProfileUser(u)} aria-label="View profile">
                     <Eye className="h-3.5 w-3.5" />
                   </Button>
@@ -468,6 +491,97 @@ export default function AdminUsers() {
             </div>
           </Modal>
 
+          {/* Review ID Document Drawer */}
+          <Drawer
+            isOpen={Boolean(reviewDocTarget)}
+            onClose={() => setReviewDocTarget(null)}
+            title="Review ID document"
+            description={reviewDocTarget ? `${reviewDocTarget.user.displayName} · ${reviewDocTarget.doc.docType || "Alternative ID"}` : ""}
+            footer={
+              reviewDocTarget && (
+                <div className="flex w-full items-center justify-end gap-2">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={async () => {
+                      if (!reviewReason.trim()) {
+                        triggerToast("Enter a reason before rejecting.", "error");
+                        return;
+                      }
+                      await updateVerificationRequestStatus(reviewDocTarget.doc.id, "rejected", reviewReason.trim());
+                      recordAuditLog({
+                        action: "Reject ID document",
+                        target: `${reviewDocTarget.user.displayName} (${reviewDocTarget.doc.id})`,
+                        reason: reviewReason.trim(),
+                      });
+                      triggerToast("ID document rejected.", "info");
+                      setReviewDocTarget(null);
+                      loadUsers();
+                    }}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={async () => {
+                      await updateVerificationRequestStatus(reviewDocTarget.doc.id, "approved", reviewReason.trim() || "Approved by admin");
+                      recordAuditLog({
+                        action: "Approve ID document",
+                        target: `${reviewDocTarget.user.displayName} (${reviewDocTarget.doc.id})`,
+                        reason: reviewReason.trim() || "Document verified",
+                      });
+                      triggerToast(`${reviewDocTarget.user.displayName} marked ID Verified.`, "success");
+                      setReviewDocTarget(null);
+                      loadUsers();
+                    }}
+                  >
+                    Approve
+                  </Button>
+                </div>
+              )
+            }
+          >
+            {reviewDocTarget && (
+              <div className="space-y-4 text-sm">
+                <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3">
+                  {reviewDocTarget.doc.documentUrl ? (
+                    <img
+                      src={reviewDocTarget.doc.documentUrl}
+                      alt="Submitted ID document"
+                      className="w-full max-h-64 object-contain rounded-[10px]"
+                    />
+                  ) : (
+                    <div className="py-10 text-center text-xs text-[var(--lodale-ink-muted)]">
+                      {reviewDocTarget.doc.docType || "Government ID"} · Ref #{reviewDocTarget.doc.id}
+                    </div>
+                  )}
+                </div>
+                <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-4">
+                  <div className="flex justify-between py-2.5">
+                    <span className="text-[var(--lodale-ink-muted)]">Document type</span>
+                    <span className="font-medium">{reviewDocTarget.doc.docType || "Passport / Driver's Licence"}</span>
+                  </div>
+                  <div className="flex justify-between py-2.5">
+                    <span className="text-[var(--lodale-ink-muted)]">Submitted</span>
+                    <span>{reviewDocTarget.doc.submittedAt ? formatDate(reviewDocTarget.doc.submittedAt) : "—"}</span>
+                  </div>
+                  <div className="flex justify-between py-2.5">
+                    <span className="text-[var(--lodale-ink-muted)]">Notes</span>
+                    <span className="text-right">{reviewDocTarget.doc.note || "Alternative ID submission"}</span>
+                  </div>
+                </div>
+                <Input
+                  id="ver-review-reason"
+                  label="Review note / rejection reason"
+                  value={reviewReason}
+                  onChange={(e) => setReviewReason(e.target.value)}
+                  placeholder="Required if rejecting..."
+                />
+              </div>
+            )}
+          </Drawer>
+
           {/* Delete ConfirmDialog */}
           <ConfirmDialog
             isOpen={Boolean(deleteTarget)}
@@ -481,8 +595,6 @@ export default function AdminUsers() {
               <Input id="del-reason" label="Reason" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="Account cleanup or duplicate" />
             </div>
           </ConfirmDialog>
-        </>
-      )}
     </div>
   );
 }
