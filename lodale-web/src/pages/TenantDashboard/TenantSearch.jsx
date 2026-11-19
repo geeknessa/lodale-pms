@@ -194,7 +194,7 @@ export default function TenantSearch() {
         const avg = Number(res?.averageRating ?? res?.rating ?? 0) || 0;
         setLandlordReviews({ avg, count: list.length, reviews: list });
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [selectedProp]);
 
   const toggleSave = async (propId, e) => {
@@ -406,23 +406,38 @@ export default function TenantSearch() {
 
       {tab === "results" && (
         <div className="space-y-4">
-          <FilterBar>
-            <div className="w-full sm:w-56">
-              <Input id="srch-q" label="Search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title, city, street..." />
-            </div>
-            <div className="w-full sm:w-40">
+          <FilterBar
+            search={query}
+            onSearchChange={setQuery}
+            searchPlaceholder="Title, city, street..."
+            searchLabel="Search homes"
+            activeCount={
+              [stateFilter !== "all", Boolean(lgaFilter), Boolean(minPrice), Boolean(maxPrice), bedsFilter !== "all", typeFilter !== "all"].filter(Boolean).length + amenities.length
+            }
+            onClear={() => {
+              setQuery("");
+              setStateFilter("all");
+              setLgaFilter("");
+              setMinPrice("");
+              setMaxPrice("");
+              setBedsFilter("all");
+              setTypeFilter("all");
+              setAmenities([]);
+            }}
+          >
+            <div className="w-full md:w-36">
               <Select id="srch-state" label="State" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} options={stateOptions} />
             </div>
-            <div className="w-full sm:w-36">
+            <div className="w-full md:w-36">
               <Input id="srch-lga" label="LGA / Area" value={lgaFilter} onChange={(e) => setLgaFilter(e.target.value)} placeholder="e.g. Lekki" />
             </div>
-            <div className="w-full sm:w-32">
+            <div className="w-full md:w-28">
               <Input id="srch-min" label="Min Price" type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} />
             </div>
-            <div className="w-full sm:w-32">
+            <div className="w-full md:w-28">
               <Input id="srch-max" label="Max Price" type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} />
             </div>
-            <div className="w-full sm:w-32">
+            <div className="w-full md:w-28">
               <Select
                 id="srch-beds"
                 label="Bedrooms"
@@ -437,7 +452,7 @@ export default function TenantSearch() {
                 ]}
               />
             </div>
-            <div className="w-full sm:w-40">
+            <div className="w-full md:w-36">
               <Select
                 id="srch-type"
                 label="Type"
@@ -452,7 +467,7 @@ export default function TenantSearch() {
                 ]}
               />
             </div>
-            <div className="w-full sm:w-40">
+            <div className="w-full md:w-36">
               <Select
                 id="srch-sort"
                 label="Sort"
@@ -640,7 +655,7 @@ export default function TenantSearch() {
                   size="sm"
                   variant="ghost"
                   onClick={async () => {
-                    await navigator.clipboard?.writeText(`${window.location.origin}/listings/${selectedProp.id}`).catch(() => {});
+                    await navigator.clipboard?.writeText(`${window.location.origin}/listings/${selectedProp.id}`).catch(() => { });
                     triggerToast("Listing link copied.", "info");
                   }}
                 >

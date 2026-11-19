@@ -18,6 +18,7 @@ export { default as ProgressBar, ProgressRing } from "./Progress";
 export { default as Stepper } from "./Stepper";
 export { default as PageHeader } from "./PageHeader";
 export { default as FilterBar } from "./FilterBar";
+export { default as DateRangeFilter } from "./DateRangeFilter";
 export { default as Timeline } from "./Timeline";
 export { AreaChart, BarChart, DonutChart } from "./Charts";
 export { formatNaira, formatDate, errorMessage } from "./utils";
