@@ -10,20 +10,6 @@ function currentUserId() {
   }
 }
 
-export function getAutopayEnabled() {
-  const uid = currentUserId();
-  return Boolean(getDemoStore().autopayByUser?.[uid]);
-}
-
-export async function setAutopayEnabled(enabled) {
-  const store = getDemoStore();
-  const uid = currentUserId();
-  store.autopayByUser = store.autopayByUser || {};
-  store.autopayByUser[uid] = Boolean(enabled);
-  saveDemoStore(store);
-  return { ok: true, enabled: Boolean(enabled), updatedAt: new Date().toISOString() };
-}
-
 export async function requestMoveOut({ leaseId, moveOutDate, reason }) {
   const store = getDemoStore();
   const uid = currentUserId();

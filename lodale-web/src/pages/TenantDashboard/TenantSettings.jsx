@@ -32,14 +32,13 @@ import { useTheme } from "../../context/ThemeContext";
 import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
 import { requestNameCorrection, saveLandlordSettingsSection } from "../../services/mock/settingsMock";
-import { getAutopayEnabled, setAutopayEnabled } from "../../services/mock/tenantHomeMock";
 import { triggerToast } from "../../context/ToastContext";
 
 const SECTIONS = [
   { id: "account", label: "Account", icon: User },
   { id: "verification", label: "Verification", icon: ShieldCheck },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "payments", label: "Payment Methods & Autopay", icon: CreditCard },
+  { id: "payments", label: "Payment methods", icon: CreditCard },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "privacy", label: "Privacy & Data", icon: Lock },
 ];
@@ -70,7 +69,6 @@ export default function TenantSettings() {
 
   const [channels, setChannels] = useState({ inApp: true, email: true, sms: true, whatsapp: false });
   const [reminderTiming, setReminderTiming] = useState("7");
-  const [autopay, setAutopay] = useState(getAutopayEnabled);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -127,7 +125,7 @@ export default function TenantSettings() {
   };
 
   const handleDownloadData = () => {
-    const payload = { account: { ...account, currentPassword: "", newPassword: "" }, channels, reminderTiming, autopay };
+    const payload = { account: { ...account, currentPassword: "", newPassword: "" }, channels, reminderTiming };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -156,11 +154,10 @@ export default function TenantSettings() {
                     key={s.id}
                     type="button"
                     onClick={() => setTab(s.id)}
-                    className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      active
+                    className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${active
                         ? "bg-[var(--lodale-primary)] text-white"
                         : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] hover:text-[var(--lodale-ink)]"
-                    }`}
+                      }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
                     <span>{s.label}</span>
@@ -283,26 +280,11 @@ export default function TenantSettings() {
             {tab === "payments" && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Payment Methods & Autopay</CardTitle>
-                  <PreviewTag />
+                  <CardTitle>Payment methods</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs text-[var(--lodale-ink-muted)]">
-                    Card details are never stored by Lodale. Payments are tokenised securely by our licensed payment partner.
-                  </div>
-                  <div className="flex items-center justify-between rounded-[14px] border border-[var(--lodale-border)] p-4">
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--lodale-ink)]">Automatic Rent Payments</p>
-                      <p className="text-xs text-[var(--lodale-ink-muted)]">You receive a warning 1 day before each scheduled charge.</p>
-                    </div>
-                    <Switch
-                      checked={autopay}
-                      onChange={async (val) => {
-                        setAutopay(val);
-                        await setAutopayEnabled(val);
-                        markSaved("payments");
-                      }}
-                    />
+                    Card details are never stored by Lodale. Payments are tokenised securely by our licensed payment partner (Paystack).
                   </div>
                 </CardContent>
               </Card>
@@ -321,9 +303,8 @@ export default function TenantSettings() {
                       setTheme("light");
                       markSaved("appearance");
                     }}
-                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${
-                      !isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
-                    }`}
+                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${!isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
+                      }`}
                   >
                     <p className="font-semibold text-sm">Light Mode</p>
                     <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">Warm off-white canvas with forest green accents.</p>
@@ -334,9 +315,8 @@ export default function TenantSettings() {
                       setTheme("dark");
                       markSaved("appearance");
                     }}
-                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${
-                      isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
-                    }`}
+                    className={`rounded-[16px] border p-4 text-left cursor-pointer ${isDark ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]" : "border-[var(--lodale-border)]"
+                      }`}
                   >
                     <p className="font-semibold text-sm">Dark Mode</p>
                     <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">Deep forest slate for low-light environments.</p>

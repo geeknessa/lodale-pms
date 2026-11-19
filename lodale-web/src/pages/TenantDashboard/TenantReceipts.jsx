@@ -35,7 +35,6 @@ import {
 } from "../../components/ui";
 import { rentService } from "../../services/rentService";
 import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
-import { getAutopayEnabled, setAutopayEnabled } from "../../services/mock/tenantHomeMock";
 import { triggerToast } from "../../context/ToastContext";
 
 function verificationCodeFor(inv, idx) {
@@ -49,7 +48,6 @@ export default function TenantReceipts() {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("to_pay");
   const [invoices, setInvoices] = useState([]);
-  const [autopay, setAutopay] = useState(getAutopayEnabled);
 
   // Payment flow modal
   const [payOpen, setPayOpen] = useState(false);
@@ -180,7 +178,7 @@ export default function TenantReceipts() {
     <div className="space-y-6">
       <PageHeader
         title="Payment History"
-        description="Pay rent invoices, enable autopay reminders, and download QR-verified receipts."
+        description="Pay rent invoices and download QR-verified receipts."
         actions={
           toPay.length > 0 && (
             <Button onClick={() => openPayFlow()}>
@@ -191,7 +189,7 @@ export default function TenantReceipts() {
       />
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <StatCard
           icon={Wallet}
           label="Total Outstanding"
@@ -204,26 +202,6 @@ export default function TenantReceipts() {
           value={nextDue ? formatNaira(nextDue.grand_total ?? nextDue.amount) : formatNaira(0)}
           action={<span className="text-xs text-[var(--lodale-ink-muted)]">{nextDue?.due_date ? formatDate(nextDue.due_date) : "All caught up"}</span>}
         />
-        <Card>
-          <CardContent className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Switch
-                checked={autopay}
-                onChange={async (val) => {
-                  setAutopay(val);
-                  await setAutopayEnabled(val);
-                  triggerToast(val ? "Autopay enabled." : "Autopay disabled.", "info");
-                }}
-                label="Autopay"
-              />
-              <PreviewTag />
-            </div>
-            <p className="text-xs text-[var(--lodale-ink-muted)] flex items-center gap-1.5">
-              <AlertTriangle className="h-3.5 w-3.5 text-[var(--lodale-warning)] shrink-0" />
-              We warn you 1 day before each scheduled charge.
-            </p>
-          </CardContent>
-        </Card>
       </div>
 
       <Tabs
@@ -439,3 +417,4 @@ export default function TenantReceipts() {
     </div>
   );
 }
+

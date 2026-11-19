@@ -21,6 +21,14 @@ const CHART_PALETTE = [
   "var(--lodale-danger)",
 ];
 
+function formatCompactAxis(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return val;
+  if (Math.abs(num) >= 1_000_000) return `₦${(num / 1_000_000).toFixed(num % 1_000_000 === 0 ? 0 : 1)}M`;
+  if (Math.abs(num) >= 1_000) return `₦${Math.round(num / 1_000)}k`;
+  return String(num);
+}
+
 export function AreaChart({
   data = [],
   xKey = "name",
@@ -38,7 +46,7 @@ export function AreaChart({
         <RechartsAreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--lodale-border)" />
           <XAxis dataKey={xKey} stroke="var(--lodale-ink-muted)" fontSize={12} />
-          <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} />
+          <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} tickFormatter={formatCompactAxis} />
           <Tooltip />
           {areas.map((s) => (
             <Area
@@ -76,7 +84,7 @@ export function BarChart({
         <RechartsBarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--lodale-border)" />
           <XAxis dataKey={xKey} stroke="var(--lodale-ink-muted)" fontSize={12} />
-          <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} />
+          <YAxis stroke="var(--lodale-ink-muted)" fontSize={12} tickFormatter={formatCompactAxis} />
           <Tooltip />
           {bars.map((s) => (
             <Bar

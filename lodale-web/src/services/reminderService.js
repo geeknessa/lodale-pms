@@ -32,7 +32,7 @@ export const reminderService = {
       autoNudgeRentIncreaseProposed: 0,
       autoNudgeRentIncreaseType: "fixed", // "fixed" or "percentage"
       
-      // Smart Autopay & Penalty Automations
+      // Smart Rent & Penalty Automations
       gracePeriodDays: 3,
       lateFeeAmount: 0,
       lateFeeType: "fixed", // "fixed" or "percentage"
