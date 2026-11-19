@@ -31,3 +31,13 @@
    - `POST /api/rent/payments/:paymentId/request-confirmation`
    - Request: `{ leaseId, invoiceId, amount, method, reference, note }`
    - Response: `{ ok: true, confirmationStatus: "pending_tenant_confirmation", reference, requestedAt }`
+
+10. **Guarantor Confirmation Request (`LandlordApplications.jsx` — `src/services/mock/guarantorMock.js`):**
+   - `POST /api/applications/:id/guarantor-confirmation`
+   - Request: `{ applicationId, guarantorName, guarantorEmail, guarantorPhone }`
+   - Response: `{ ok: true, applicationId, status: "sent", sentAt }`
+
+11. **Recurring Services (`LandlordMaintenance.jsx` — `src/services/mock/recurringServicesMock.js`):**
+   - `GET /api/maintenance/recurring` & `PATCH /api/maintenance/recurring/:id`
+   - Request: `{ paused: boolean }`
+   - Response: `{ ok: true, id, paused, updatedAt }`
