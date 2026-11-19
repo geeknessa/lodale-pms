@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Building2, Home, PauseCircle, Star } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  errorMessage,
+  FilterBar,
+  formatDate,
+  formatNaira,
+  Input,
+  Modal,
+  PageHeader,
+  Select,
+  SkeletonTable,
+  StatusChip,
+  Table,
+} from "../../components/ui";
+import { propertyService } from "../../services/propertyService";
+import { adminService } from "../../services/adminService";
+import { recordAuditLog } from "../../services/mock/adminStore";
+import { triggerToast } from "../../context/ToastContext";
+
+function listingChip(status = "") {
+  const s = String(status).toLowerCase();
+  if (s === "approved" || s === "active" || s === "live") return { status: "verified", label: "Live" };
+  if (s === "paused" || s === "suspended") return { status: "pending", label: "Paused" };
+  if (s === "rejected") return { status: "overdue", label: "Rejected" };
+  if (s === "rented" || s === "occupied") return { status: "info", label: "Rented" };
+  return { status: "pending", label: "Pending" };
+}
+
+function detectFraudSignals(prop, allProps) {
+  const signals = [];
+  if (prop.landlord_verified === false || prop.landlord_id_status === "pending") {
+    signals.push("Unverified landlord");
+  }
+  const sameAddress = allProps.filter(
+    (other) => other.id !== prop.id && other.address_line1 && other.address_line1 === prop.address_line1
+  );
+  if (sameAddress.length > 0) signals.push("Address already listed");
+
+  const cityPeers = allProps.filter((o) => o.city && o.city === prop.city && Number(o.rent_amount) > 0);
+  if (cityPeers.length >= 2 && Number(prop.rent_amount) > 0) {
+    const avg = cityPeers.reduce((s, o) => s + Number(o.rent_amount), 0) / cityPeers.length;
+    if (Number(prop.rent_amount) < avg * 0.45) signals.push("Rent far below area average");
+  }
+  if (prop.reused_photos_flag) signals.push("Reused photos");
+  return signals;
+}
+
+export default function AdminListings() {
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  const [listings, setListings] = useState([]);
+  const [featuredIds, setFeaturedIds] = useState({});
+
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [cityFilter, setCityFilter] = useState("all");
+  const [landlordFilter, setLandlordFilter] = useState("");
+  const [reportedOnly, setReportedOnly] = useState(false);
+
+  const [pauseTarget, setPauseTarget] = useState(null);
+  const [pauseReason, setPauseReason] = useState("");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      const [pubRes, pendRes] = await Promise.all([
+        propertyService.getProperties().catch(() => []),
+        adminService.getPendingProperties().catch(() => []),
+      ]);
+      const pub = Array.isArray(pubRes) ? pubRes : pubRes?.properties || [];
+      const pend = Array.isArray(pendRes) ? pendRes : pendRes?.properties || [];
+      const mergedMap = new Map();
+      for (const p of [...pub, ...pend]) mergedMap.set(String(p.id), p);
+      setListings([...mergedMap.values()]);
+    } catch (e) {
+      setErr(errorMessage(e, "Unable to load listings."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const cities = useMemo(() => {
+    const set = [...new Set(listings.map((l) => l.city).filter(Boolean))];
+    return [{ value: "all", label: "All Cities" }, ...set.map((c) => ({ value: c, label: c }))];
+  }, [listings]);
+
+  const enriched = useMemo(
+    () =>
+      listings.map((l) => ({
+        ...l,
+        chip: listingChip(l.status),
+        signals: detectFraudSignals(l, listings),
+        reportsCount: Number(l.reports_count || 0),
+      })),
+    [listings]
+  );
+
+  const filtered = useMemo(() => {
+    const llq = landlordFilter.trim().toLowerCase();
+    return enriched.filter((l) => {
+      if (statusFilter !== "all" && l.chip.label.toLowerCase() !== statusFilter) return false;
+      if (cityFilter !== "all" && l.city !== cityFilter) return false;
+      if (llq && !String(l.landlord_name || l.landlord_email || "").toLowerCase().includes(llq)) return false;
+      if (reportedOnly && l.reportsCount === 0 && l.signals.length === 0) return false;
+      return true;
+    });
+  }, [enriched, statusFilter, cityFilter, landlordFilter, reportedOnly]);
+
+  const handlePause = async () => {
+    if (!pauseTarget || !pauseReason.trim()) {
+      triggerToast("Enter a reason shown to the landlord.", "error");
+      return;
+    }
+    try {
+      await adminService.reviewProperty(pauseTarget.id, "reject", pauseReason.trim());
+      recordAuditLog({
+        action: "Take down / Pause listing",
+        target: pauseTarget.title,
+        reason: pauseReason.trim(),
+        before: { status: pauseTarget.status },
+        after: { status: "paused" },
+      });
+      triggerToast(`Listing "${pauseTarget.title}" paused and landlord notified.`, "info");
+      setPauseTarget(null);
+      setPauseReason("");
+      loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Failed to update listing."), "error");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Listings" description="Monitor live listings, spot fraud signals, and pause non-compliant properties." />
+
+      <FilterBar>
+        <div className="w-full sm:w-40">
+          <Select
+            id="lst-status"
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: "all", label: "All Statuses" },
+              { value: "pending", label: "Pending" },
+              { value: "live", label: "Live" },
+              { value: "paused", label: "Paused" },
+              { value: "rejected", label: "Rejected" },
+              { value: "rented", label: "Rented" },
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-40">
+          <Select id="lst-city" label="City" value={cityFilter} onChange={(e) => setCityFilter(e.target.value)} options={cities} />
+        </div>
+        <div className="w-full sm:w-48">
+          <Input id="lst-ll" label="Landlord" value={landlordFilter} onChange={(e) => setLandlordFilter(e.target.value)} placeholder="Filter by landlord..." />
+        </div>
+        <div className="pt-5">
+          <Checkbox checked={reportedOnly} onChange={() => setReportedOnly((r) => !r)} label="Reported / Flagged only" />
+        </div>
+      </FilterBar>
+
+      {err && (
+        <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[var(--lodale-danger)]">{err}</p>
+            <Button size="sm" variant="secondary" onClick={loadData}>Retry</Button>
+          </div>
+        </Card>
+      )}
+
+      {loading ? (
+        <SkeletonTable rows={6} />
+      ) : filtered.length === 0 ? (
+        <EmptyState icon={Building2} title="No listings match" text="Adjust your filters to view other properties." />
+      ) : (
+        <Table
+          data={filtered}
+          columns={[
+            {
+              key: "title",
+              label: "Property",
+              sortable: true,
+              render: (l) => (
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-12 rounded-[8px] bg-[var(--lodale-surface-muted)] overflow-hidden flex items-center justify-center shrink-0">
+                    {l.cover_image ? (
+                      <img src={l.cover_image} alt={l.title} className="h-full w-full object-cover" />
+                    ) : (
+                      <Home className="h-4 w-4 text-[var(--lodale-ink-muted)]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold truncate">{l.title}</p>
+                    <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{l.landlord_name || "Landlord"} · {l.city || "Nigeria"}</p>
+                  </div>
+                </div>
+              ),
+            },
+            { key: "rent_amount", label: "Rent", numeric: true, sortable: true, render: (l) => formatNaira(l.rent_amount || 0) },
+            { key: "status", label: "Status", render: (l) => <StatusChip status={l.chip.status} label={l.chip.label} /> },
+            {
+              key: "signals",
+              label: "Signals & Reports",
+              render: (l) => (
+                <div className="flex flex-wrap gap-1">
+                  {l.reportsCount > 0 && <Badge variant="danger">{l.reportsCount} reports</Badge>}
+                  {l.signals.map((sig) => (
+                    <Badge key={sig} variant="warning">
+                      <AlertTriangle className="h-3 w-3" /> {sig}
+                    </Badge>
+                  ))}
+                  {l.reportsCount === 0 && l.signals.length === 0 && <span className="text-xs text-[var(--lodale-ink-muted)]">Clean</span>}
+                </div>
+              ),
+            },
+            { key: "created_at", label: "Listed", render: (l) => (l.created_at ? formatDate(l.created_at) : "—") },
+          ]}
+          rowActions={(l) => (
+            <div className="inline-flex gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const next = !featuredIds[l.id];
+                  setFeaturedIds((f) => ({ ...f, [l.id]: next }));
+                  recordAuditLog({ action: next ? "Feature listing" : "Unfeature listing", target: l.title });
+                  triggerToast(next ? "Listing featured." : "Removed from featured.", "info");
+                }}
+                aria-label="Feature listing"
+              >
+                <Star className={`h-3.5 w-3.5 ${featuredIds[l.id] ? "fill-[var(--lodale-warning)] text-[var(--lodale-warning)]" : ""}`} />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setPauseTarget(l)} aria-label="Pause or take down">
+                <PauseCircle className="h-3.5 w-3.5 text-[var(--lodale-danger)]" />
+              </Button>
+            </div>
+          )}
+        />
+      )}
+
+      <Modal
+        isOpen={Boolean(pauseTarget)}
+        onClose={() => setPauseTarget(null)}
+        title={`Pause / Take Down: ${pauseTarget?.title || ""}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPauseTarget(null)}>Cancel</Button>
+            <Button variant="danger" onClick={handlePause}>Pause Listing</Button>
+          </>
+        }
+      >
+        <Input id="lst-pause-reason" label="Reason (shown to landlord)" value={pauseReason} onChange={(e) => setPauseReason(e.target.value)} placeholder="Duplicate listing, misleading photos, or unverified ownership" />
+      </Modal>
+    </div>
+  );
+}

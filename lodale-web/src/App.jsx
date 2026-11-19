@@ -24,6 +24,8 @@ const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"
 const AdminOverview = lazy(() => import("./pages/AdminDashboard/AdminOverview"));
 const AdminUsers = lazy(() => import("./pages/AdminDashboard/AdminUsers"));
 const AdminVerifications = lazy(() => import("./pages/AdminDashboard/AdminVerifications"));
+const AdminListings = lazy(() => import("./pages/AdminDashboard/AdminListings"));
+const AdminRequests = lazy(() => import("./pages/AdminDashboard/AdminRequests"));
 const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
 const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
 const LandlordPropertyDetail = lazy(() => import("./pages/LandlordDashboard/PropertyDetailPage"));
@@ -237,8 +239,8 @@ export default function App() {
                   <Route path="overview" element={<AdminOverview />} />
                   <Route path="users" element={<AdminUsers />} />
                   <Route path="verifications" element={<AdminVerifications />} />
-                  <Route path="listings" element={<ComingSoonPage title="Listings" backTo="/admin/overview" />} />
-                  <Route path="requests" element={<ComingSoonPage title="Property Requests" backTo="/admin/overview" />} />
+                  <Route path="listings" element={<AdminListings />} />
+                  <Route path="requests" element={<AdminRequests />} />
                   <Route path="reviews" element={<ComingSoonPage title="Review Moderation" backTo="/admin/overview" />} />
                   <Route path="support" element={<ComingSoonPage title="Support Messages" backTo="/admin/overview" />} />
                   <Route path="recycle-bin" element={<ComingSoonPage title="Recycle Bin" backTo="/admin/overview" />} />
