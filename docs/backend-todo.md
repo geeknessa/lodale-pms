@@ -83,3 +83,7 @@
 20. **Tenant Saved Searches & Notes (`TenantSearch.jsx` — `src/services/mock/savedSearchesMock.js`):**
    - `GET /api/searches`, `POST /api/searches`, `PATCH /api/searches/:id`, `DELETE /api/searches/:id` (limit 10, 60-day auto-pause, channels + frequency)
    - `PATCH /api/properties/:id/save-meta` (`{ note, priceAlert }`)
+
+21. **Tenant Application Drafts & 72h Offer Countdown (`TenantApplications.jsx` — `src/services/mock/applicationOfferMock.js`):**
+   - `GET /api/applications/drafts`, `POST /api/applications/drafts`, `DELETE /api/applications/drafts/:id`
+   - `approved_at` / `offer_expires_at` timestamp on approved applications for 72-hour countdown
