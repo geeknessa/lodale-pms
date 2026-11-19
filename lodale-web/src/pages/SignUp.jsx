@@ -1,797 +1,690 @@
-import { useEffect, useRef } from "react";
-import { gsap } from "gsap";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
+  Check,
+  CheckCircle2,
   Eye,
   EyeOff,
-  ShieldCheck,
-  User,
-  Mail,
   Lock,
-  Shield,
-  Home,
-  Key,
-  AlertCircle,
-  Check,
-  Minus,
-  CheckCircle2,
-  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Upload,
 } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  errorMessage,
+  Input,
+  PreviewTag,
+  SkeletonCard,
+  Stepper,
+  Switch,
+  Tabs,
+} from "../components/ui";
 import { Logo } from "../components/Logo";
-import Button from "../components/Button";
-import heroBg from "../assets/modern_villa.png";
-import { useTheme } from "../context/ThemeContext";
-import { useSignUpForm } from "../hooks/useSignUpForm";
+import { authService } from "../services/authService";
+import {
+  getRemainingNinLookups,
+  identityService,
+  isIdentityServiceDownSimulated,
+  setIdentityServiceDownSimulated,
+} from "../services/identityService";
+import { submitVerificationRequest } from "../services/mock/verificationStore";
+import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
+import { triggerToast } from "../context/ToastContext";
 
-const ROLES = [
-  {
-    id: "tenant",
-    title: "Tenant",
-    description: "I rent or am looking to rent",
-  },
-  {
-    id: "landlord",
-    title: "Landlord",
-    description: "I own or manage rental property",
-  },
-];
+const PROGRESS_KEY = "lodale_signup_progress_v1";
 
-const LOADING_MESSAGES = [
-  "Connecting to NIMC identity registry portal...",
-  "Validating 11-digit NIN security payload...",
-  "Synchronizing digital identity trace profile...",
-];
+function splitName(fullName = "") {
+  const parts = String(fullName).trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] || "",
+    lastName: parts.length > 1 ? parts.slice(1).join(" ") : "",
+  };
+}
 
-export default function SignUp() {
-  useTheme();
-  const { state } = useLocation();
+export default function SignUp({ inviteContext = null }) {
   const navigate = useNavigate();
+  const isInvited = Boolean(inviteContext);
 
-  const { state: formState, actions: formActions } = useSignUpForm(state || {});
-  
-  const {
-    role, step, isSubmitting, nin, isVerifying, progress, loadingStep,
-    pulledFullName, showIdentityConfirmation, verified, firstName, lastName,
-    email, password, showPassword, agreeToTerms, inlineError, googleLoading,
-    hasMinLength, hasUppercase, hasNumber, hasSpecialChar
-  } = formState;
+  const steps = useMemo(
+    () =>
+      isInvited
+        ? ["NIN", "Lookup", "Contact", "Details", "Welcome"]
+        : ["Role", "NIN", "Lookup", "Contact", "Details", "Welcome"],
+    [isInvited]
+  );
 
-  const {
-    setRole, setStep, setNin, setShowPassword,
-    setEmail, setPassword, setAgreeToTerms, setInlineError, setShowIdentityConfirmation,
-    handleVerify, handleConfirmIdentity, handleRejectIdentity,
-    handleGoogleSignUp, handleCompleteSignUp
-  } = formActions;
+  const [step, setStep] = useState(0);
+  const [role, setRole] = useState(inviteContext?.role || "tenant"); // "landlord" | "tenant" | "manager"
 
-  const cardRef = useRef(null);
-  const logoRef = useRef(null);
-  const stepContainerRef = useRef(null);
+  // Step 2: NIN
+  const [nin, setNin] = useState("");
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [ageChecked, setAgeChecked] = useState(false);
+  const [noNinMode, setNoNinMode] = useState(false);
+  const [altIdType, setAltIdType] = useState("passport");
+  const [altIdFileName, setAltIdFileName] = useState("");
+  const [altFullName, setAltFullName] = useState("");
+
+  // Step 3: Lookup states
+  const [lookupStatus, setLookupStatus] = useState("idle"); // "idle" | "loading" | "found" | "not_found" | "too_many" | "down" | "already_registered" | "correction"
+  const [lockedName, setLockedName] = useState("");
+  const [lookupErrorMsg, setLookupErrorMsg] = useState("");
+  const [correctionName, setCorrectionName] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [notifyEmail, setNotifyEmail] = useState("");
+  const [downSim, setDownSim] = useState(isIdentityServiceDownSimulated);
+
+  // Step 4: Contact & OTP & Password
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Step 5: Role details
+  const [propertyCount, setPropertyCount] = useState("");
+  const [managerAccepted, setManagerAccepted] = useState(false);
+
+  // Step 6: Welcome
+  const [guidedTour, setGuidedTour] = useState(true);
+  const [isPendingReview, setIsPendingReview] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitErr, setSubmitErr] = useState("");
 
   useEffect(() => {
-    gsap.fromTo(
-      cardRef.current,
-      { opacity: 0, y: 20 },
-      { opacity: 1, y: 0, duration: 0.6, ease: "power2.out" }
-    );
-    gsap.fromTo(
-      logoRef.current,
-      { opacity: 0, scale: 0.95 },
-      { opacity: 1, scale: 1, duration: 0.6, delay: 0.15, ease: "power2.out" }
-    );
-  }, []);
+    if (inviteContext?.role) setRole(inviteContext.role);
+  }, [inviteContext]);
 
-  useEffect(() => {
-    if (stepContainerRef.current) {
-      gsap.killTweensOf(stepContainerRef.current);
-      gsap.fromTo(
-        stepContainerRef.current,
-        { opacity: 0, x: 15 },
-        { opacity: 1, x: 0, duration: 0.45, ease: "power2.out" }
-      );
+  // Helper to map logical step name
+  const currentStepName = steps[step];
+
+  const passwordRules = useMemo(
+    () => [
+      { label: "At least 8 characters", ok: password.length >= 8 },
+      { label: "One uppercase letter", ok: /[A-Z]/.test(password) },
+      { label: "One number", ok: /\d/.test(password) },
+    ],
+    [password]
+  );
+  const passwordValid = passwordRules.every((r) => r.ok);
+  const ninValid = /^\d{11}$/.test(nin);
+
+  const startLookup = async () => {
+    if (!ninValid || !consentChecked || !ageChecked) return;
+    const lookupStepIdx = steps.indexOf("Lookup");
+    setStep(lookupStepIdx);
+    setLookupStatus("loading");
+    setLookupErrorMsg("");
+
+    try {
+      const res = await identityService.lookupNin(nin);
+      setLockedName(res.fullName);
+      setLookupStatus("found");
+    } catch (err) {
+      const code = err?.code || "";
+      if (code === "TOO_MANY_ATTEMPTS") {
+        setLookupStatus("too_many");
+      } else if (code === "SERVICE_UNAVAILABLE") {
+        try {
+          localStorage.setItem(PROGRESS_KEY, JSON.stringify({ role, nin, at: new Date().toISOString() }));
+        } catch {
+          // ignore
+        }
+        setLookupStatus("down");
+      } else if (code === "ALREADY_REGISTERED") {
+        setLookupStatus("already_registered");
+      } else {
+        setLookupStatus("not_found");
+      }
+      setLookupErrorMsg(errorMessage(err, "Unable to verify NIN."));
     }
-  }, [step, showIdentityConfirmation]);
+  };
+
+  const handleAlternativeIdSubmit = async (e) => {
+    e.preventDefault();
+    if (!altFullName.trim() || !altIdFileName) {
+      triggerToast("Enter your full name and attach your passport or residence permit.", "error");
+      return;
+    }
+    await submitVerificationRequest({
+      type: "alternative_id",
+      role,
+      fullName: altFullName.trim(),
+      documentType: altIdType,
+      fileName: altIdFileName,
+    });
+    setLockedName(altFullName.trim());
+    setIsPendingReview(true);
+    setNoNinMode(false);
+    setStep(steps.indexOf("Contact"));
+    triggerToast("Alternative ID submitted for manual review.", "info");
+  };
+
+  const handleSubmitCorrection = async (e) => {
+    e.preventDefault();
+    if (!correctionName.trim()) {
+      triggerToast("Enter your correct legal name.", "error");
+      return;
+    }
+    await submitVerificationRequest({
+      type: "name_correction",
+      role,
+      ninLast4: nin.slice(-4),
+      returnedName: lockedName,
+      requestedName: correctionName.trim(),
+      reason: correctionReason.trim(),
+    });
+    setLockedName(correctionName.trim());
+    setIsPendingReview(true);
+    triggerToast("Correction request logged for admin review.", "info");
+    setStep(steps.indexOf("Contact"));
+  };
+
+  const handleFinishAccount = async () => {
+    setSubmitting(true);
+    setSubmitErr("");
+    try {
+      const { firstName, lastName } = splitName(lockedName);
+      const data = await authService.signUp({
+        email: email.trim(),
+        phone: phone.trim(),
+        password,
+        firstName,
+        lastName,
+        role,
+        primary_role: role,
+        nin: noNinMode ? undefined : nin,
+        propertyCount: propertyCount ? Number(propertyCount) : undefined,
+        id_verification_status: isPendingReview ? "pending" : "verified",
+      });
+      const userObj = data?.user || {
+        email: email.trim(),
+        first_name: firstName,
+        last_name: lastName,
+        primary_role: role,
+        id_verification_status: isPendingReview ? "pending" : "verified",
+      };
+      safeSetItem("session", "isAuthenticated", "true");
+      safeSetItem("session", "userRole", role);
+      safeSetItem("session", "id_verification_status", isPendingReview ? "pending" : "verified");
+      safeSetJSON("session", "lodale_user", userObj);
+      if (guidedTour) safeSetItem("local", "lodale_start_tour", "true");
+      setStep(steps.indexOf("Welcome"));
+    } catch (err) {
+      const msg = errorMessage(err, "Unable to create your account.");
+      if (msg.toLowerCase().includes("already") || err?.status === 409) {
+        setLookupStatus("already_registered");
+        setStep(steps.indexOf("Lookup"));
+      } else {
+        setSubmitErr(msg);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const dashboardPath =
+    role === "manager"
+      ? "/dashboard/manager"
+      : role === "landlord"
+        ? "/dashboard/landlord/home"
+        : "/dashboard/tenant/home";
 
   return (
-    <div
-      className="min-h-screen w-full text-ink-900 dark:text-white flex flex-col items-center justify-center px-4 sm:px-6 py-4 sm:py-12 relative font-sans select-none text-left transition-colors duration-200"
-      style={{
-        backgroundImage: `url(${heroBg})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundRepeat: "no-repeat",
-      }}
-    >
-      {/* Background Overlay */}
-      <div className="absolute inset-0 bg-[#FAF8F6]/55 dark:bg-[#263b33]/90 transition-colors duration-200" />
-
-      {/* Floating Back Button */}
-      <button
-        type="button"
-        onClick={() => {
-          if (showIdentityConfirmation) {
-            setShowIdentityConfirmation(false);
-          } else if (step === 3) {
-            setStep(2);
-          } else if (step === 2) {
-            setStep(1);
-          } else {
-            navigate(-1);
-          }
-        }}
-        className="absolute top-3 left-3 sm:top-6 sm:left-6 z-20 flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-[14px] font-semibold text-ink-900/80 dark:text-white/80 hover:text-ink-900 dark:hover:text-white bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border border-black/10 dark:border-white/10 rounded-full px-3 py-1.5 sm:px-4 sm:py-2 transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] cursor-pointer shadow-none focus-visible:ring-2 focus-visible:ring-[#E5C583] outline-none"
-      >
-        <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-        Back
-      </button>
-
-      <div className="w-full max-w-md space-y-4 sm:space-y-6 relative z-10 animate-fade-in">
-        {/* Top Logo branding */}
-        <div ref={logoRef} className="flex justify-center">
-          <Logo />
+    <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Brand Panel (desktop only) */}
+      <aside className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-[var(--lodale-sidebar-bg)] text-[var(--lodale-sidebar-ink)] p-10">
+        <Logo />
+        <div className="space-y-4 max-w-md">
+          <Badge variant="verified">NIN-First Identity</Badge>
+          <h2 className="font-display text-3xl font-bold leading-tight text-white">
+            Verified people. Trusted Nigerian rentals.
+          </h2>
+          <p className="text-sm text-white/75 leading-relaxed">
+            Every landlord, manager, and tenant on Lodale starts with a one-time identity check so leases, payments, and inspections stay transparent.
+          </p>
         </div>
+        <p className="text-xs text-white/60">© {new Date().getFullYear()} Lodale Nigeria</p>
+      </aside>
 
-        {/* Glassmorphic Form Card */}
-        <div ref={cardRef} className="w-full bg-[#FAF8F6]/75 dark:bg-[#07130D]/70 backdrop-blur-lg border border-white/80 dark:border-[#3f3f46]/60 shadow-[0_12px_40px_rgba(0,0,0,0.03)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.25)] rounded-[20px] sm:rounded-[24px] p-5 sm:p-6 md:p-8 space-y-4 sm:space-y-6 transition-all duration-300">
-          {/* Segmented Control Pill Toggle - Only visible on Step 1 */}
-          {step === 1 && (
-            <div className="flex justify-center animate-fade-in">
-              <div className="inline-flex p-1 bg-moss-100 dark:bg-[#07130D] border border-ink-200 dark:border-[#3f3f46]/60 rounded-xl w-full">
-                <button
-                  type="button"
-                  onClick={() => navigate("/login")}
-                  className="flex-1 py-1.5 sm:py-2 text-[11px] sm:text-[12px] font-bold tracking-wider rounded-lg uppercase text-ink-700/60 dark:text-[#D0D7D5]/60 hover:text-ink-900 dark:hover:text-white transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer outline-none focus-visible:text-ink-900 dark:focus-visible:text-white"
-                >
-                  Log In
-                </button>
-                <button
-                  type="button"
-                  className="flex-1 py-1.5 sm:py-2 text-[11px] sm:text-[12px] font-bold tracking-wider rounded-lg uppercase bg-moss-700 dark:bg-[#E5C583] text-white dark:text-[#263b33] shadow-sm transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] cursor-pointer outline-none"
-                >
-                  Sign Up
-                </button>
-              </div>
-            </div>
+      {/* Right Form Panel */}
+      <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10 lg:p-14">
+        <div className="w-full max-w-xl mx-auto space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="lg:hidden"><Logo /></div>
+            <Link to="/login" className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline ml-auto">
+              Already have an account? Sign in
+            </Link>
+          </div>
+
+          {inviteContext && (
+            <Card className="bg-[var(--lodale-surface-muted)]" padding="p-4">
+              <p className="text-xs font-semibold text-[var(--lodale-ink)]">
+                Invited by <strong>{inviteContext.landlordName}</strong> as{" "}
+                <Badge variant="info" className="ml-1 capitalize">{inviteContext.role}</Badge>
+              </p>
+            </Card>
           )}
 
-          {/* Steps Progress Tracker: 1. Who are you? -> 2. Verify ID -> 3. Your details */}
-          <div className="flex items-center justify-between gap-1.5 sm:gap-2 text-[11px] sm:text-[13px] tracking-wide text-ink-700 dark:text-cream-100/70 mb-4 sm:mb-6 w-full">
-            {/* Step 1 */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <span
-                className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-bold shrink-0 ${step === 1
-                  ? "bg-moss-700 dark:bg-[#E5C583] text-white dark:text-[#263b33]"
-                  : "border border-ink-200 dark:border-white/15 text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                1
-              </span>
-              <span
-                className={`whitespace-nowrap ${step === 1
-                  ? "text-moss-700 dark:text-[#E5C583] font-semibold"
-                  : "text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                <span className="hidden sm:inline">Who are you?</span>
-                <span className="inline sm:hidden">Role</span>
-              </span>
-            </div>
+          <Stepper steps={steps} current={step} />
 
-            <div className="flex-1 h-px bg-auth-divider-line min-w-[8px] sm:min-w-[12px]" />
-
-            {/* Step 2 */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <span
-                className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-bold shrink-0 ${step === 2
-                  ? "bg-moss-700 dark:bg-[#E5C583] text-white dark:text-[#263b33]"
-                  : "border border-ink-200 dark:border-white/15 text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                2
-              </span>
-              <span
-                className={`whitespace-nowrap ${step === 2
-                  ? "text-moss-700 dark:text-[#E5C583] font-semibold"
-                  : "text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                <span className="hidden sm:inline">Verify ID</span>
-                <span className="inline sm:hidden">Verify</span>
-              </span>
-            </div>
-
-            <div className="flex-1 h-px bg-auth-divider-line min-w-[8px] sm:min-w-[12px]" />
-
-            {/* Step 3 */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <span
-                className={`h-5 w-5 sm:h-6 sm:w-6 rounded-full flex items-center justify-center text-[10px] sm:text-[11px] font-bold shrink-0 ${step === 3
-                  ? "bg-moss-700 dark:bg-[#E5C583] text-white dark:text-[#263b33]"
-                  : "border border-ink-200 dark:border-white/15 text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                3
-              </span>
-              <span
-                className={`whitespace-nowrap ${step === 3
-                  ? "text-moss-700 dark:text-[#E5C583] font-semibold"
-                  : "text-ink-700 dark:text-cream-100/70"
-                  }`}
-              >
-                <span className="hidden sm:inline">Your details</span>
-                <span className="inline sm:hidden">Details</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Form Step Content Container */}
-          <div ref={stepContainerRef} className="w-full relative">
-            {/* STEP 1: Who Are You? */}
-            {step === 1 && (
-              <div className="space-y-4 sm:space-y-6 animate-fade-in">
+          {/* STEP: ROLE */}
+          {currentStepName === "Role" && (
+            <Card>
+              <CardContent className="space-y-5">
                 <div>
-                  <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-normal text-ink-900 dark:text-white leading-tight">
-                    You are a...
-                  </h1>
-                  <p className="text-[12px] sm:text-[13px] text-ink-700 dark:text-cream-100/70 mt-1 sm:mt-2">
-                    Your role shapes what you see and how your record is built.
+                  <h1 className="font-display text-2xl font-bold">Choose how you use Lodale</h1>
+                  <p className="text-sm text-[var(--lodale-ink-muted)] mt-1">Select your primary account role.</p>
+                </div>
+                <Tabs
+                  value={role}
+                  onChange={setRole}
+                  tabs={[
+                    { id: "tenant", label: "Tenant" },
+                    { id: "landlord", label: "Landlord" },
+                  ]}
+                />
+                <p className="text-xs text-[var(--lodale-ink-muted)]">
+                  {role === "landlord"
+                    ? "List properties, screen applicants, collect rent, and issue QR-verified receipts."
+                    : "Search verified homes, apply online, sign leases, and pay rent securely."}
+                </p>
+                <div className="flex justify-end">
+                  <Button onClick={() => setStep(step + 1)}>Continue</Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* STEP: NIN */}
+          {currentStepName === "NIN" && !noNinMode && (
+            <Card>
+              <CardContent className="space-y-5">
+                <div>
+                  <h1 className="font-display text-2xl font-bold">Confirm your identity with NIN</h1>
+                  <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">
+                    Lodale uses your NIN only to confirm your name. We keep nothing else from it.
                   </p>
                 </div>
 
-                <div className="space-y-2.5 sm:space-y-3">
-                  {ROLES.map(({ id, title, description }) => {
-                    const selected = role === id;
-                    return (
-                      <button
-                        type="button"
-                        key={id}
-                        onClick={() => setRole(id)}
-                        className={`w-full rounded-xl border p-3.5 sm:p-4.5 text-left transition-all duration-200 cursor-pointer flex items-center justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-moss-700 dark:focus-visible:ring-[#E5C583] hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${selected
-                          ? "border-moss-700 dark:border-[#E5C583] bg-moss-100/40 dark:bg-[#07130D]/40"
-                          : "border-ink-200 dark:border-[#3f3f46] bg-white/60 dark:bg-[#07130D]/60 hover:border-moss-600/30"
-                          }`}
-                      >
-                        <div className="flex items-center gap-3 sm:gap-4">
-                          <div className={`h-8 w-8 sm:h-10 sm:w-10 rounded-lg flex items-center justify-center shrink-0 transition-colors ${selected
-                            ? "bg-moss-700/10 text-moss-700 dark:text-[#E5C583]"
-                            : "bg-ink-100 text-ink-600 dark:text-cream-100/40"
-                            }`}>
-                            {id === "landlord" ? (
-                              <Home className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                            ) : (
-                              <Key className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                            )}
-                          </div>
-                          <div>
-                            <span className="font-bold text-[13px] sm:text-[14px] text-ink-900 dark:text-white block">
-                              {title}
-                            </span>
-                            <span className="text-[11px] sm:text-[12px] text-ink-700 dark:text-cream-100/70 block mt-0.5 leading-relaxed">
-                              {description}
-                            </span>
-                          </div>
-                        </div>
+                <Input
+                  id="su-nin"
+                  label="11-digit National Identification Number (NIN)"
+                  value={nin}
+                  maxLength={11}
+                  inputMode="numeric"
+                  onChange={(e) => setNin(e.target.value.replace(/\D/g, "").slice(0, 11))}
+                  placeholder="e.g. 12345678901"
+                  hint={`${nin.length}/11 digits · ${getRemainingNinLookups()} lookups remaining today`}
+                />
 
-                        {/* Radio Checkmark */}
-                        <div
-                          className={`h-4 w-4 sm:h-4.5 sm:w-4.5 rounded-full flex items-center justify-center shrink-0 ml-3 sm:ml-4 transition-all duration-200 ${selected
-                            ? "border-[3px] sm:border-4 border-moss-700 dark:border-[#E5C583] bg-transparent"
-                            : "border border-ink-300 dark:border-moss-600"
-                            }`}
-                        />
-                      </button>
-                    );
-                  })}
+                <div className="space-y-3">
+                  <Checkbox
+                    checked={consentChecked}
+                    onChange={() => setConsentChecked((c) => !c)}
+                    label="I consent to Lodale confirming my legal name from NIMC."
+                  />
+                  <Checkbox
+                    checked={ageChecked}
+                    onChange={() => setAgeChecked((c) => !c)}
+                    label="I am 18 or older"
+                  />
                 </div>
 
-                <div className="pt-1 sm:pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setStep(2)}
-                    className="w-full bg-moss-700 hover:bg-forest-600 dark:bg-[#E5C583] dark:hover:bg-[#D8B672] text-white dark:text-[#263b33] border-0 font-bold py-2.5 sm:py-3.5 mt-2 focus-visible:ring-2 focus-visible:ring-moss-700 dark:focus-visible:ring-white focus-visible:ring-offset-2 outline-none rounded-xl cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.01] active:scale-[0.99]"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {step === 1 && (
-              <p className="text-center text-[12px] sm:text-[13px] text-ink-700 dark:text-cream-100/70/85 animate-fade-in mt-3 sm:mt-4">
-                Are you a returning visitor?{" "}
-                <Link
-                  to="/login"
-                  className="font-semibold text-moss-700 dark:text-[#E5C583] inline-block hover:underline hover:scale-[1.01] transition-all duration-200 outline-none focus-visible:underline"
-                >
-                  Click here to log in
-                </Link>
-              </p>
-            )}
-
-            {/* STEP 2: Verify ID */}
-            {step === 2 && (
-              <div className="space-y-4 sm:space-y-6 animate-fade-in">
-                <div>
-                  <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-normal text-ink-900 dark:text-white leading-tight flex items-center gap-2 sm:gap-3">
-                    <ShieldCheck className="h-6 w-6 sm:h-8 sm:w-8 text-moss-700 dark:text-[#E5C583]" />
-                    Verify ID
-                  </h1>
-                  <p className="text-[12px] sm:text-[13px] text-ink-700 dark:text-cream-100/70 mt-1.5 sm:mt-2">
-                    Enter your National Identification Number to retrieve your verified identity record.
-                  </p>
-                </div>
-
-                {inlineError && (
-                  <div className="p-2.5 sm:p-3.5 bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 rounded-xl text-[12px] sm:text-[13px] leading-relaxed flex items-start gap-2 sm:gap-2.5 animate-fade-in">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                    <span>{inlineError}</span>
-                  </div>
-                )}
-
-                {/* State 1: Verification Progress Bar */}
-                {isVerifying ? (
-                  <div className="space-y-3 sm:space-y-4 py-2 sm:py-4 animate-fade-in">
-                    <div className="flex justify-between items-center text-[12px] sm:text-[13px] text-ink-700 dark:text-cream-100/70">
-                      <span className="animate-pulse">
-                        {LOADING_MESSAGES[loadingStep]}
-                      </span>
-                      <span className="font-bold text-moss-700 dark:text-[#E5C583]">
-                        {progress}%
-                      </span>
-                    </div>
-                    <div className="w-full bg-moss-100 dark:bg-[#07130D] border border-ink-200 dark:border-[#3f3f46]/60 h-2 sm:h-2.5 rounded-full overflow-hidden relative">
-                      <div
-                        className="bg-moss-700 dark:bg-[#E5C583] h-full rounded-full transition-all duration-75"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                  </div>
-                ) : verified ? (
-                  /* State 2: Already Verified Status Card (When navigating back from Step 3) */
-                  <div className="space-y-4 sm:space-y-6 animate-fade-in">
-                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-950/30 p-4 sm:p-5 space-y-3 shadow-sm">
-                      <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 className="h-5 w-5 shrink-0" />
-                        <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase">
-                          NIN Verification Complete
-                        </span>
-                      </div>
-
-                      <div className="bg-white/80 dark:bg-[#07130D]/90 border border-emerald-500/20 rounded-xl p-3.5 sm:p-4 flex items-center gap-3.5">
-                        <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center font-bold text-lg shrink-0">
-                          <User className="h-5 w-5 sm:h-6 sm:w-6" />
-                        </div>
-                        <div className="overflow-hidden">
-                          <span className="block text-[10px] sm:text-[11px] font-bold text-ink-400 dark:text-cream-100/50 uppercase tracking-wider">
-                            Verified Identity Name
-                          </span>
-                          <div className="font-display font-bold text-ink-900 dark:text-white text-base sm:text-lg truncate">
-                            {firstName} {lastName}
-                          </div>
-                        </div>
-                      </div>
-
-                      <p className="text-[11.5px] sm:text-[12.5px] text-ink-700 dark:text-cream-100/80 leading-relaxed">
-                        Your National Identification Number has been verified. Your verified name will automatically prefill your registration details.
-                      </p>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Button
-                        type="button"
-                        onClick={() => setStep(3)}
-                        className="w-full bg-moss-700 hover:bg-forest-600 dark:bg-[#E5C583] dark:hover:bg-[#D8B672] text-white dark:text-[#263b33] border-0 font-bold py-2.5 sm:py-3 text-[13px] sm:text-[14px] rounded-xl cursor-pointer transition-all shadow-md"
-                      >
-                        Continue to Details
-                      </Button>
-
-                      <div className="text-center pt-1">
-                        <button
-                          type="button"
-                          onClick={handleRejectIdentity}
-                          className="text-[11px] sm:text-[12px] font-semibold text-ink-700 dark:text-cream-100/60 hover:text-rose-600 dark:hover:text-rose-400 underline transition-colors cursor-pointer outline-none"
-                        >
-                          Change or Re-verify NIN
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : showIdentityConfirmation ? (
-                  /* State 3: "Is this you?" Identity Confirmation Card */
-                  <div className="space-y-4 sm:space-y-6 animate-fade-in">
-                    <div className="rounded-2xl border border-moss-700/30 dark:border-[#E5C583]/30 bg-moss-100/40 dark:bg-[#07130D]/40 p-4 sm:p-5 space-y-3 shadow-sm">
-                      <div className="flex items-center gap-2 text-moss-700 dark:text-[#E5C583]">
-                        <ShieldCheck className="h-4.5 w-4.5 sm:h-5 sm:w-5 shrink-0" />
-                        <span className="text-[10px] sm:text-[11px] font-bold tracking-wider uppercase">
-                          NIMC Identity Record Retrieved
-                        </span>
-                      </div>
-
-                      <div className="bg-white/80 dark:bg-[#07130D]/90 border border-ink-200/80 dark:border-white/10 rounded-xl p-3.5 sm:p-4 flex items-center gap-3.5">
-                        <div className="h-10 w-10 sm:h-12 sm:w-12 rounded-full bg-moss-700/10 text-moss-700 dark:text-[#E5C583] flex items-center justify-center font-bold text-lg shrink-0">
-                          <User className="h-5 w-5 sm:h-6 sm:w-6" />
-                        </div>
-                        <div className="overflow-hidden">
-                          <span className="block text-[10px] sm:text-[11px] font-bold text-ink-400 dark:text-cream-100/50 uppercase tracking-wider">
-                            Full Verified Name
-                          </span>
-                          <div className="font-display font-bold text-ink-900 dark:text-white text-base sm:text-lg truncate">
-                            {pulledFullName}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="pt-1">
-                        <h3 className="font-bold text-ink-900 dark:text-white text-base sm:text-lg">
-                          Is this you?
-                        </h3>
-                        <p className="text-[11.5px] sm:text-[12.5px] text-ink-700 dark:text-cream-100/70 mt-0.5 leading-relaxed">
-                          Confirming will link your verified official identity to your account. Your first and last name will be automatically populated.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleRejectIdentity}
-                        className="w-full py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl border border-ink-200 dark:border-white/15 text-ink-700 dark:text-cream-100 hover:bg-black/5 dark:hover:bg-white/5 font-semibold text-[12.5px] sm:text-[13.5px] transition-all cursor-pointer outline-none"
-                      >
-                        No, try again
-                      </button>
-                      <Button
-                        type="button"
-                        onClick={handleConfirmIdentity}
-                        className="w-full bg-moss-700 hover:bg-forest-600 dark:bg-[#E5C583] dark:hover:bg-[#D8B672] text-white dark:text-[#263b33] border-0 font-bold py-2.5 sm:py-3 text-[12.5px] sm:text-[13.5px] rounded-xl cursor-pointer transition-all shadow-md"
-                      >
-                        Yes, this is me
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  /* State 4: Enter 11-Digit NIN Form */
-                  <form onSubmit={handleVerify} className="space-y-3 sm:space-y-4">
-                    <div>
-                      <label
-                        htmlFor="signup-nin"
-                        className="block text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7] uppercase mb-1 sm:mb-1.5"
-                      >
-                        11-Digit National Identification Number (NIN)
-                      </label>
-                      <div className="relative">
-                        <Shield className="absolute left-4 top-1/2 -translate-y-1/2 h-4.5 w-4.5 sm:h-5 sm:w-5 text-ink-400 dark:text-cream-100/40 pointer-events-none" />
-                        <input
-                          id="signup-nin"
-                          type="text"
-                          maxLength={11}
-                          placeholder="12345678901"
-                          value={nin}
-                          onInput={(e) => (e.target.value = e.target.value.replace(/[^0-9]/g, ""))}
-                          onChange={(e) => {
-                            setNin(e.target.value);
-                            setInlineError("");
-                          }}
-                          required
-                          className="w-full h-[42px] sm:h-[50px] pl-10 sm:pl-11 pr-4 rounded-xl border border-ink-200 hover:border-ink-400 dark:border-white/15 dark:hover:border-white/25 bg-transparent text-ink-900 dark:text-white placeholder-ink-400 dark:placeholder-white/30 text-[14px] sm:text-[15px] outline-none focus:border-moss-700 dark:focus:border-[#E5C583] focus-visible:ring-1 focus-visible:ring-moss-700 dark:focus-visible:ring-[#E5C583] transition-all duration-200 hover:scale-[1.005]"
-                        />
-                      </div>
-                    </div>
-                    <Button
-                      type="submit"
-                      className="w-full bg-moss-700 hover:bg-forest-600 dark:bg-[#E5C583] dark:hover:bg-[#D8B672] text-white dark:text-[#263b33] border-0 font-bold py-2 sm:py-2.5 mt-1 sm:mt-2 focus-visible:ring-2 focus-visible:ring-moss-700 dark:focus-visible:ring-white focus-visible:ring-offset-2 outline-none rounded-xl cursor-pointer transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.01] active:scale-[0.99]"
-                    >
-                      Verify Now
-                    </Button>
-                  </form>
-                )}
-              </div>
-            )}
-
-            {/* STEP 3: Your Details */}
-            {step === 3 && (
-              <div className="space-y-4 sm:space-y-6 animate-fade-in">
-                <div>
-                  <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-normal text-ink-900 dark:text-white leading-tight">
-                    Build your{" "}
-                    <span className="italic text-moss-700 dark:text-[#E5C583]">
-                      record
-                    </span>
-                  </h1>
-                  <p className="text-[12px] sm:text-[13px] text-ink-700 dark:text-cream-100/70 mt-1 sm:mt-2">
-                    Signing up as{" "}
-                    <span className="text-moss-700 dark:text-[#E5C583] font-medium">
-                      {role}
-                    </span>
-                    . Your name has been verified and pre-filled via NIN.
-                  </p>
-                </div>
-
-                {inlineError && (
-                  <div className="p-2.5 sm:p-3.5 bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 rounded-xl text-[12px] sm:text-[13px] leading-relaxed flex items-start gap-2 sm:gap-2.5 animate-fade-in">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                    <span>{inlineError}</span>
-                  </div>
-                )}
-
-                <div className="space-y-3 sm:space-y-4">
-                  {/* First Name & Last Name (Read-Only & Lock Indicator) */}
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                    <div>
-                      <div className="flex items-center justify-between mb-1 sm:mb-1.5">
-                        <label
-                          htmlFor="firstName"
-                          className="block text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7] uppercase"
-                        >
-                          First Name
-                        </label>
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-emerald-600 dark:text-[#E5C583] flex items-center gap-1">
-                          <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> NIN
-                        </span>
-                      </div>
-                      <div className="relative">
-                        <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4.5 w-4.5 sm:h-5 sm:w-5 text-ink-400 dark:text-cream-100/40 pointer-events-none" />
-                        <input
-                          id="firstName"
-                          type="text"
-                          readOnly
-                          value={firstName}
-                          className="w-full h-[42px] sm:h-[50px] pl-10 sm:pl-11 pr-4 rounded-xl border border-ink-200/80 dark:border-white/10 bg-black/5 dark:bg-white/5 text-ink-900/90 dark:text-white/90 font-medium text-[14px] sm:text-[15px] outline-none cursor-not-allowed select-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1 sm:mb-1.5">
-                        <label
-                          htmlFor="lastName"
-                          className="block text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7] uppercase"
-                        >
-                          Last Name
-                        </label>
-                        <span className="text-[9.5px] sm:text-[10px] font-bold text-emerald-600 dark:text-[#E5C583] flex items-center gap-1">
-                          <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" /> NIN
-                        </span>
-                      </div>
-                      <div className="relative">
-                        <User className="absolute left-4 top-1/2 -translate-y-1/2 h-4.5 w-4.5 sm:h-5 sm:w-5 text-ink-400 dark:text-cream-100/40 pointer-events-none" />
-                        <input
-                          id="lastName"
-                          type="text"
-                          readOnly
-                          value={lastName}
-                          className="w-full h-[42px] sm:h-[50px] pl-10 sm:pl-11 pr-4 rounded-xl border border-ink-200/80 dark:border-white/10 bg-black/5 dark:bg-white/5 text-ink-900/90 dark:text-white/90 font-medium text-[14px] sm:text-[15px] outline-none cursor-not-allowed select-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Email address */}
-                  <div>
-                    <label
-                      htmlFor="email"
-                      className="block text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7] uppercase mb-1 sm:mb-1.5"
-                    >
-                      Email Address
-                    </label>
-                    <div className="relative">
-                      <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-4.5 w-4.5 sm:h-5 sm:w-5 text-ink-400 dark:text-cream-100/40 pointer-events-none" />
-                      <input
-                        id="email"
-                        type="email"
-                        autoComplete="off"
-                        maxLength={100}
-                        placeholder="janedoe@example.com"
-                        value={email}
-                        onChange={(e) => {
-                          setEmail(e.target.value);
-                          setInlineError("");
-                        }}
-                        className="w-full h-[42px] sm:h-[50px] pl-10 sm:pl-11 pr-4 rounded-xl border border-ink-200 hover:border-ink-400 dark:border-white/15 dark:hover:border-white/25 bg-transparent text-ink-900 dark:text-white placeholder-ink-400 dark:placeholder-white/30 text-[14px] sm:text-[15px] outline-none focus:border-moss-700 dark:focus:border-[#E5C583] focus-visible:ring-1 focus-visible:ring-moss-700 dark:focus-visible:ring-[#E5C583] transition-all duration-200 hover:scale-[1.005]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Password */}
-                  <div>
-                    <label
-                      htmlFor="password"
-                      className="block text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7] uppercase mb-1 sm:mb-1.5"
-                    >
-                      Password
-                    </label>
-                    <div className="relative">
-                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4.5 w-4.5 sm:h-5 sm:w-5 text-ink-400 dark:text-cream-100/40 pointer-events-none" />
-                      <input
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="new-password"
-                        maxLength={128}
-                        placeholder="••••••••"
-                        value={password}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPassword(val);
-                          setInlineError("");
-                        }}
-                        className="w-full h-[42px] sm:h-[50px] pl-10 sm:pl-11 pr-11 sm:pr-12 rounded-xl border border-ink-200 hover:border-ink-400 dark:border-white/15 dark:hover:border-white/25 bg-transparent text-ink-900 dark:text-white placeholder-ink-400 dark:placeholder-white/30 text-[14px] sm:text-[15px] outline-none focus:border-moss-700 dark:focus:border-[#E5C583] focus-visible:ring-1 focus-visible:ring-moss-700 dark:focus-visible:ring-[#E5C583] transition-all duration-200 hover:scale-[1.005]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-ink-400 dark:text-cream-100/40 hover:text-ink-900 dark:hover:text-white outline-none"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                        ) : (
-                          <Eye className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Live Password Validation Requirements List */}
-                    {password.length > 0 && (
-                      <div className="mt-2 sm:mt-3 space-y-1 sm:space-y-1.5 bg-moss-100 dark:bg-[#07130D] border border-ink-200 dark:border-[#3f3f46]/60 p-2.5 sm:p-3.5 rounded-xl text-[11px] sm:text-[12px] animate-fade-in">
-                        <p className="text-[10px] sm:text-[11px] font-bold text-ink-700 dark:text-[#A3BCA7] uppercase mb-1">
-                          Password Requirements:
-                        </p>
-                        <div className="flex items-center gap-2 text-left">
-                          {hasMinLength ? (
-                            <Check className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <Minus className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-ink-400 dark:text-cream-100/40 shrink-0" />
-                          )}
-                          <span
-                            className={
-                              hasMinLength
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-ink-400 dark:text-cream-100/40"
-                            }
-                          >
-                            At least 8 characters
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-left">
-                          {hasUppercase ? (
-                            <Check className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <Minus className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-ink-400 dark:text-cream-100/40 shrink-0" />
-                          )}
-                          <span
-                            className={
-                              hasUppercase
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-ink-400 dark:text-cream-100/40"
-                            }
-                          >
-                            At least 1 uppercase letter
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-left">
-                          {hasNumber ? (
-                            <Check className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <Minus className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-ink-400 dark:text-cream-100/40 shrink-0" />
-                          )}
-                          <span
-                            className={
-                              hasNumber
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-ink-400 dark:text-cream-100/40"
-                            }
-                          >
-                            At least 1 number
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-left">
-                          {hasSpecialChar ? (
-                            <Check className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          ) : (
-                            <Minus className="h-3 sm:h-3.5 w-3 sm:w-3.5 text-ink-400 dark:text-cream-100/40 shrink-0" />
-                          )}
-                          <span
-                            className={
-                              hasSpecialChar
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-ink-400 dark:text-cream-100/40"
-                            }
-                          >
-                            At least 1 special character
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Terms and Conditions Checkbox */}
-                <div className="mt-4 flex items-start gap-3 animate-fade-in">
-                  <div className="flex items-center h-5">
-                    <input
-                      id="terms"
-                      type="checkbox"
-                      checked={agreeToTerms}
-                      onChange={(e) => {
-                        setAgreeToTerms(e.target.checked);
-                        setInlineError("");
+                {import.meta.env.DEV && (
+                  <div className="flex items-center justify-between rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
+                    <span>Dev: Simulate NIN service unavailable</span>
+                    <Switch
+                      checked={downSim}
+                      onChange={(val) => {
+                        setDownSim(val);
+                        setIdentityServiceDownSimulated(val);
                       }}
-                      className="w-4 h-4 rounded border-ink-300 dark:border-white/20 text-moss-600 dark:text-[#E5C583] focus:ring-moss-600 dark:focus:ring-[#E5C583] bg-transparent cursor-pointer"
                     />
                   </div>
-                  <label htmlFor="terms" className="text-xs text-ink-700 dark:text-cream-100/70">
-                    I agree to the{" "}
-                    <a href="/terms" target="_blank" className="text-moss-700 dark:text-[#E5C583] hover:underline font-bold">Terms of Service</a>
-                    {" "}and{" "}
-                    <a href="/privacy" target="_blank" className="text-moss-700 dark:text-[#E5C583] hover:underline font-bold">Privacy Policy</a>
-                  </label>
-                </div>
+                )}
 
-                <Button
-                  type="button"
-                  onClick={handleCompleteSignUp}
-                  disabled={isSubmitting}
-                  className="w-full bg-moss-700 hover:bg-forest-600 dark:bg-[#E5C583] dark:hover:bg-[#D8B672] text-white dark:text-[#263b33] border-0 font-bold py-2.5 sm:py-3 mt-1 sm:mt-2 focus-visible:ring-2 focus-visible:ring-moss-700 dark:focus-visible:ring-white focus-visible:ring-offset-2 outline-none rounded-xl cursor-pointer transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                      <span>Creating Account...</span>
-                    </>
-                  ) : (
-                    "Complete Sign Up"
-                  )}
-                </Button>
-
-                {/* Separator */}
-                <div className="flex items-center gap-3 py-1.5 sm:py-3 animate-fade-in">
-                  <div className="flex-1 h-px bg-auth-divider-line" />
-                  <span className="text-[10px] sm:text-[11px] font-bold tracking-wider text-ink-700 dark:text-[#A3BCA7]/50 uppercase">
-                    or continue with
-                  </span>
-                  <div className="flex-1 h-px bg-auth-divider-line" />
-                </div>
-
-                {/* Google Authentication Button */}
-                <button
-                  type="button"
-                  onClick={handleGoogleSignUp}
-                  disabled={googleLoading}
-                  className="w-full h-[42px] sm:h-[50px] border border-ink-200 dark:border-white/15 bg-[#FAF8F6]/75 hover:bg-moss-100 dark:bg-[#07130D]/30 dark:hover:bg-[#07130D]/60 text-ink-900 dark:text-white rounded-xl flex items-center justify-center gap-3 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-moss-700 dark:focus-visible:ring-[#E5C583] disabled:opacity-50 animate-fade-in"
-                >
-                  {googleLoading ? (
-                    <div className="h-4.5 w-4.5 sm:h-5 sm:w-5 border-2 border-auth-pill-active-bg border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <svg
-                      className="h-4.5 w-4.5 sm:h-5 sm:w-5"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <div className="flex items-center gap-3">
+                    {step > 0 && (
+                      <Button variant="ghost" onClick={() => setStep(step - 1)}>
+                        <ArrowLeft className="h-4 w-4" /> Back
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setNoNinMode(true)}
+                      className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline cursor-pointer"
                     >
-                      <path
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                        fill="#4285F4"
-                      />
-                      <path
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                        fill="#34A853"
-                      />
-                      <path
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                        fill="#FBBC05"
-                      />
-                      <path
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                        fill="#EA4335"
-                      />
-                    </svg>
-                  )}
-                  <span className="text-[13px] sm:text-[14px] font-bold">
-                    Sign up with Google
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
+                      No NIN (foreign resident)
+                    </button>
+                  </div>
+                  <Button disabled={!ninValid || !consentChecked || !ageChecked} onClick={startLookup}>
+                    Confirm NIN
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* NO NIN (FOREIGN RESIDENT) */}
+          {currentStepName === "NIN" && noNinMode && (
+            <Card>
+              <CardContent>
+                <form onSubmit={handleAlternativeIdSubmit} className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-xl font-bold">Alternative ID Upload</h2>
+                    <PreviewTag />
+                  </div>
+                  <p className="text-xs text-[var(--lodale-ink-muted)]">
+                    Foreign residents without a NIN can upload an international passport or CERPAC residence permit for manual review.
+                  </p>
+                  <Input id="alt-name" label="Full Legal Name" value={altFullName} onChange={(e) => setAltFullName(e.target.value)} />
+                  <Tabs
+                    value={altIdType}
+                    onChange={setAltIdType}
+                    tabs={[
+                      { id: "passport", label: "International Passport" },
+                      { id: "residence_permit", label: "Residence Permit" },
+                    ]}
+                  />
+                  <Input
+                    id="alt-file"
+                    label="ID Photo / Scan"
+                    type="file"
+                    accept="image/*,.pdf"
+                    onChange={(e) => setAltIdFileName(e.target.files?.[0]?.name || "")}
+                  />
+                  <div className="flex justify-between pt-2">
+                    <Button type="button" variant="ghost" onClick={() => setNoNinMode(false)}>Back to NIN</Button>
+                    <Button type="submit"><Upload className="h-4 w-4" /> Submit for Manual Review</Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* STEP: LOOKUP */}
+          {currentStepName === "Lookup" && (
+            <Card>
+              <CardContent className="space-y-5">
+                {lookupStatus === "loading" && <SkeletonCard />}
+
+                {lookupStatus === "found" && (
+                  <>
+                    <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-5 text-center space-y-2">
+                      <p className="text-xs uppercase tracking-wider text-[var(--lodale-ink-muted)]">Name returned</p>
+                      <p className="font-display text-2xl font-bold text-[var(--lodale-ink)]">{lockedName}</p>
+                      <p className="text-sm font-medium text-[var(--lodale-ink)]">Is this you?</p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-3 justify-end">
+                      <Button variant="secondary" onClick={() => setLookupStatus("correction")}>This is not me</Button>
+                      <Button onClick={() => setStep(steps.indexOf("Contact"))}>Yes, this is me</Button>
+                    </div>
+                  </>
+                )}
+
+                {lookupStatus === "correction" && (
+                  <form onSubmit={handleSubmitCorrection} className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-display text-xl font-bold">Name Correction Request</h2>
+                      <PreviewTag />
+                    </div>
+                    <p className="text-xs text-[var(--lodale-ink-muted)]">
+                      Submit your correct legal name for Lodale Admin verification.
+                    </p>
+                    <Input id="corr-name" label="Your Correct Legal Name" value={correctionName} onChange={(e) => setCorrectionName(e.target.value)} />
+                    <Input id="corr-reason" label="Reason / Note" value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} placeholder="e.g. Marriage certificate or spelling discrepancy" />
+                    <div className="flex justify-between">
+                      <Button type="button" variant="ghost" onClick={() => setLookupStatus("found")}>Back</Button>
+                      <Button type="submit">Submit Request & Continue</Button>
+                    </div>
+                  </form>
+                )}
+
+                {lookupStatus === "not_found" && (
+                  <div className="space-y-4 text-center py-4">
+                    <AlertTriangle className="h-10 w-10 text-[var(--lodale-warning)] mx-auto" />
+                    <h2 className="font-display text-xl font-bold">NIN not found</h2>
+                    <p className="text-sm text-[var(--lodale-ink-muted)]">{lookupErrorMsg || "Check the 11 digits and try again."}</p>
+                    <Button onClick={() => setStep(steps.indexOf("NIN"))}>Retry NIN</Button>
+                  </div>
+                )}
+
+                {lookupStatus === "too_many" && (
+                  <div className="space-y-4 text-center py-4">
+                    <AlertTriangle className="h-10 w-10 text-[var(--lodale-danger)] mx-auto" />
+                    <h2 className="font-display text-xl font-bold">Too many attempts</h2>
+                    <p className="text-sm text-[var(--lodale-ink-muted)]">{lookupErrorMsg}</p>
+                    <div className="flex justify-center gap-3">
+                      <Button variant="secondary" onClick={() => setStep(steps.indexOf("NIN"))}>Back</Button>
+                      <a href="mailto:support@lodale.com" className="inline-flex items-center text-sm font-semibold text-[var(--lodale-primary)] hover:underline">
+                        Contact Support
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {lookupStatus === "down" && (
+                  <div className="space-y-4 py-2">
+                    <AlertTriangle className="h-10 w-10 text-[var(--lodale-warning)]" />
+                    <h2 className="font-display text-xl font-bold">Verification service unavailable</h2>
+                    <p className="text-sm text-[var(--lodale-ink-muted)]">
+                      This is on our side — we saved your progress. Leave your email and we will notify you as soon as NIN lookup is back.
+                    </p>
+                    <div className="flex gap-2">
+                      <div className="flex-1">
+                        <Input id="down-notify" placeholder="you@example.com" value={notifyEmail} onChange={(e) => setNotifyEmail(e.target.value)} />
+                      </div>
+                      <Button
+                        onClick={() => {
+                          triggerToast("We saved your progress and will notify you.", "success");
+                          setStep(steps.indexOf("NIN"));
+                        }}
+                      >
+                        Notify me
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {lookupStatus === "already_registered" && (
+                  <div className="space-y-4 text-center py-4">
+                    <ShieldCheck className="h-10 w-10 text-[var(--lodale-info)] mx-auto" />
+                    <h2 className="font-display text-xl font-bold">NIN already registered for this role</h2>
+                    <p className="text-sm text-[var(--lodale-ink-muted)]">Sign in to your existing account or reset your password.</p>
+                    <div className="flex justify-center gap-3">
+                      <Button onClick={() => navigate("/login")}>Sign in</Button>
+                      <Button variant="secondary" onClick={() => navigate("/forgot-password")}>Recover password</Button>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* STEP: CONTACT */}
+          {currentStepName === "Contact" && (
+            <Card>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h1 className="font-display text-2xl font-bold">Contact & Password</h1>
+                  <Badge variant="verified"><Lock className="h-3 w-3" /> {lockedName}</Badge>
+                </div>
+
+                <Input id="su-email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Input id="su-phone" label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 803 000 0000" />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setOtpSent(true);
+                      triggerToast("Mock OTP sent: use 123456", "info");
+                    }}
+                  >
+                    {otpSent ? "Resend code" : "Send code"}
+                  </Button>
+                </div>
+
+                {otpSent && !otpVerified && (
+                  <div className="flex items-end gap-2 rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3">
+                    <div className="flex-1">
+                      <Input id="su-otp" label="One-time code (mock: 123456)" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} maxLength={6} />
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        if (otpCode.trim().length >= 4) {
+                          setOtpVerified(true);
+                          triggerToast("Phone confirmed.", "success");
+                        } else {
+                          triggerToast("Enter the 6-digit code.", "error");
+                        }
+                      }}
+                    >
+                      Confirm
+                    </Button>
+                    <PreviewTag />
+                  </div>
+                )}
+                {otpVerified && <Badge variant="verified"><Check className="h-3 w-3" /> Phone confirmed</Badge>}
+
+                <div className="relative">
+                  <Input
+                    id="su-pw"
+                    label="Password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-8 text-[var(--lodale-ink-muted)] cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+
+                <ul className="space-y-1 text-xs">
+                  {passwordRules.map((r) => (
+                    <li key={r.label} className={`flex items-center gap-1.5 ${r.ok ? "text-[var(--lodale-success)]" : "text-[var(--lodale-ink-muted)]"}`}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {r.label}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex justify-end pt-2">
+                  <Button
+                    disabled={!email.trim() || !phone.trim() || !passwordValid}
+                    onClick={() => setStep(steps.indexOf("Details"))}
+                  >
+                    Continue
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* STEP: DETAILS */}
+          {currentStepName === "Details" && (
+            <Card>
+              <CardContent className="space-y-5">
+                <h1 className="font-display text-2xl font-bold capitalize">{role} Details</h1>
+
+                {role === "landlord" && (
+                  <Input
+                    id="su-propcount"
+                    label="Approximate number of properties (optional)"
+                    type="number"
+                    min="1"
+                    value={propertyCount}
+                    onChange={(e) => setPropertyCount(e.target.value)}
+                    placeholder="e.g. 3"
+                  />
+                )}
+
+                {role === "manager" && (
+                  <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 space-y-2 text-sm">
+                    <p><strong>Inviting Landlord:</strong> {inviteContext?.landlordName || "Landlord"}</p>
+                    <p><strong>Assigned Properties:</strong> {(inviteContext?.properties || []).join(", ") || "All assigned properties"}</p>
+                    <Checkbox
+                      checked={managerAccepted}
+                      onChange={() => setManagerAccepted((a) => !a)}
+                      label="I accept this manager invitation and its permission scope."
+                    />
+                  </div>
+                )}
+
+                {role === "tenant" && (
+                  <p className="text-sm text-[var(--lodale-ink-muted)]">
+                    Your identity and contact details are ready. Finish creating your tenant account to start searching and applying.
+                  </p>
+                )}
+
+                {submitErr && (
+                  <p className="text-sm text-[var(--lodale-danger)]">{submitErr}</p>
+                )}
+
+                <div className="flex justify-between">
+                  <Button variant="ghost" onClick={() => setStep(steps.indexOf("Contact"))}>Back</Button>
+                  <Button
+                    loading={submitting}
+                    disabled={role === "manager" && !managerAccepted}
+                    onClick={handleFinishAccount}
+                  >
+                    Create Account
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* STEP: WELCOME */}
+          {currentStepName === "Welcome" && (
+            <Card>
+              <CardContent className="space-y-5 text-center py-6">
+                <div className="mx-auto h-14 w-14 rounded-full bg-[var(--lodale-success-soft)] text-[var(--lodale-success)] flex items-center justify-center">
+                  <Sparkles className="h-7 w-7" />
+                </div>
+                <div className="space-y-2">
+                  <div className="flex justify-center">
+                    <Badge variant={isPendingReview ? "pending" : "verified"}>
+                      {isPendingReview ? "Pending Manual Review" : "ID Verified"}
+                    </Badge>
+                  </div>
+                  <h1 className="font-display text-2xl font-bold">Welcome to Lodale, {splitName(lockedName).firstName || "Friend"}!</h1>
+                  <p className="text-sm text-[var(--lodale-ink-muted)]">
+                    {isPendingReview
+                      ? "Your alternative ID is under review. You can explore your dashboard while we verify it."
+                      : "Your identity is confirmed and your account is ready."}
+                  </p>
+                </div>
+
+                <div className="flex justify-center">
+                  <Switch checked={guidedTour} onChange={setGuidedTour} label="Show me a quick guided tour" />
+                </div>
+
+                <Button onClick={() => navigate(dashboardPath)}>Go to Dashboard</Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

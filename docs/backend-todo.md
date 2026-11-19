@@ -106,3 +106,7 @@
 
 27. **NIN Identity Lookup (`identityService.js` — `src/services/mock/identityMock.js`):**
    - `POST /identity/nin-lookup` (`{ nin }` -> `{ fullName }` only; enforce 3/day rate limit)
+
+28. **Name Correction & Foreign-Resident ID Manual Review (`SignUp.jsx` — `src/services/mock/verificationStore.js`):**
+   - `GET /api/admin/verifications`, `POST /api/verifications/request` (`{ type: "name_correction" | "alternative_id", ... }`), `PATCH /api/admin/verifications/:id`
+   - `POST /api/auth/send-otp` & `POST /api/auth/verify-otp` (`{ phone, code }`)
