@@ -37,6 +37,8 @@ const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
 const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
 const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
+const TenantDocuments = lazy(() => import("./pages/TenantDashboard/TenantDocuments"));
+const TenantMaintenance = lazy(() => import("./pages/TenantDashboard/TenantMaintenance"));
 const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
 const TenantSettings = lazy(() => import("./pages/TenantDashboard/TenantSettings"));
 
@@ -301,8 +303,8 @@ export default function App() {
                   <Route path="home" element={<TenantHome />} />
                   <Route path="search" element={<TenantSearch />} />
                   <Route path="applications" element={<TenantApplications />} />
-                  <Route path="documents" element={<ComingSoonPage title="Documents" backTo="/dashboard/tenant/home" />} />
-                  <Route path="maintenance" element={<ComingSoonPage title="Maintenance" backTo="/dashboard/tenant/home" />} />
+                  <Route path="documents" element={<TenantDocuments />} />
+                  <Route path="maintenance" element={<TenantMaintenance />} />
                   <Route path="chat" element={<TenantChat />} />
                   <Route path="receipts" element={<ComingSoonPage title="Payment History" backTo="/dashboard/tenant/home" />} />
                   <Route path="settings" element={<TenantSettings />} />

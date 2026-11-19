@@ -1,0 +1,284 @@
+import { useCallback, useEffect, useState } from "react";
+import { Camera, Download, FileSignature, FileText, Lock, Upload } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  errorMessage,
+  formatDate,
+  formatNaira,
+  Input,
+  Modal,
+  PageHeader,
+  PreviewTag,
+  Select,
+  SkeletonCard,
+  StatusChip,
+  Switch,
+  Tabs,
+} from "../../components/ui";
+import { leaseService } from "../../services/leaseService";
+import { inspectionService } from "../../services/inspectionService";
+import {
+  addTenantUpload,
+  listTenantUploads,
+  toggleTenantUploadReuse,
+} from "../../services/mock/tenantDocumentsMock";
+import { triggerToast } from "../../context/ToastContext";
+
+function leaseChip(lease) {
+  const s = String(lease.status || "").toLowerCase();
+  if (s === "active" || s === "fully_signed" || s === "signed" || lease.tenant_signed) {
+    return { status: "verified", label: "Signed", signed: true };
+  }
+  return { status: "pending", label: "Pending Signature", signed: false };
+}
+
+export default function TenantDocuments() {
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState("lease");
+  const [leases, setLeases] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const [uploads, setUploads] = useState([]);
+  const [signingId, setSigningId] = useState("");
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [docType, setDocType] = useState("Government ID");
+  const [docFileName, setDocFileName] = useState("");
+  const [reuseFlag, setReuseFlag] = useState(true);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      const [leaseRes, inspRes, upRes] = await Promise.all([
+        leaseService.getMyLeases().catch(() => []),
+        inspectionService.getAllInspections().catch(() => []),
+        listTenantUploads().catch(() => []),
+      ]);
+      setLeases(Array.isArray(leaseRes) ? leaseRes : leaseRes?.leases || []);
+      setInspections(Array.isArray(inspRes) ? inspRes : []);
+      setUploads(Array.isArray(upRes) ? upRes : []);
+    } catch (e) {
+      setErr(errorMessage(e, "Unable to load your documents."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleSign = async (lease) => {
+    setSigningId(String(lease.id));
+    try {
+      await leaseService.signLease(lease.id);
+      triggerToast("Lease signed.", "success");
+      loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to sign lease."), "error");
+    } finally {
+      setSigningId("");
+    }
+  };
+
+  const handleUploadSubmit = async (e) => {
+    e.preventDefault();
+    if (!docFileName) {
+      triggerToast("Choose a file to upload.", "error");
+      return;
+    }
+    await addTenantUpload({ name: docFileName, docType, reuseInApplications: reuseFlag });
+    setUploads(await listTenantUploads());
+    setUploadOpen(false);
+    setDocFileName("");
+    triggerToast("Document uploaded.", "success");
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Documents"
+        description="View and sign your tenancy lease, inspect move-in/out reports, and manage reusable documents."
+        actions={
+          <Button onClick={() => setUploadOpen(true)}>
+            <Upload className="h-4 w-4" /> Upload Document
+          </Button>
+        }
+      />
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "lease", label: "Lease", count: leases.length },
+          { id: "inspections", label: "Inspection Reports", count: inspections.length },
+          { id: "uploads", label: "My Uploads", count: uploads.length },
+        ]}
+      />
+
+      {err && (
+        <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[var(--lodale-danger)]">{err}</p>
+            <Button size="sm" variant="secondary" onClick={loadData}>Retry</Button>
+          </div>
+        </Card>
+      )}
+
+      {loading ? (
+        <div className="space-y-4"><SkeletonCard /><SkeletonCard /></div>
+      ) : tab === "lease" ? (
+        leases.length === 0 ? (
+          <EmptyState icon={FileText} title="No lease agreements yet" text="Your tenancy agreement will appear here once issued by your landlord." />
+        ) : (
+          <div className="space-y-4">
+            {leases.map((l) => {
+              const chip = leaseChip(l);
+              return (
+                <Card key={l.id}>
+                  <CardContent className="space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-display text-lg font-bold text-[var(--lodale-ink)]">
+                            {l.property_title || "Residential Lease"}
+                          </h3>
+                          <StatusChip status={chip.status} label={chip.label} />
+                          {chip.signed && (
+                            <Badge variant="neutral"><Lock className="h-3 w-3" /> Locked</Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">
+                          Term: {l.start_date ? formatDate(l.start_date) : "—"} → {l.end_date ? formatDate(l.end_date) : "—"} ·{" "}
+                          Rent: {formatNaira(l.rent_amount || 0)}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {!chip.signed && (
+                          <Button size="sm" loading={signingId === String(l.id)} onClick={() => handleSign(l)}>
+                            <FileSignature className="h-3.5 w-3.5" /> Sign Lease
+                          </Button>
+                        )}
+                        <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs leading-relaxed text-[var(--lodale-ink)]">
+                      {l.custom_clauses || "Standard Nigerian residential tenancy terms apply. A signed lease cannot be edited or deleted."}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : tab === "inspections" ? (
+        inspections.length === 0 ? (
+          <EmptyState icon={Camera} title="No inspection reports" text="Move-in and move-out reports with photos will appear here." />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {inspections.map((insp) => {
+              const photos = Array.isArray(insp.photos) ? insp.photos : [];
+              return (
+                <Card key={insp.id}>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">
+                        {insp.type === "move_out" ? "Move-out Report" : "Move-in Report"}
+                      </h3>
+                      <StatusChip
+                        status={String(insp.status).toLowerCase() === "completed" ? "verified" : "pending"}
+                        label={insp.status || "Pending"}
+                      />
+                    </div>
+                    <p className="text-xs text-[var(--lodale-ink-muted)]">
+                      {insp.location || "Property"} · {insp.date ? formatDate(insp.date) : "—"}
+                    </p>
+                    {insp.notes && <p className="text-xs text-[var(--lodale-ink)]">{insp.notes}</p>}
+                    {photos.length > 0 && (
+                      <div className="flex gap-2 overflow-x-auto">
+                        {photos.slice(0, 4).map((url, idx) => (
+                          <img key={idx} src={url} alt={`Inspection ${idx + 1}`} className="h-16 w-20 rounded-[10px] object-cover border border-[var(--lodale-border)]" />
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-[var(--lodale-ink-muted)]">Toggle &quot;Reuse in applications&quot; to pre-attach verified documents when applying.</p>
+            <PreviewTag />
+          </div>
+          {uploads.length === 0 ? (
+            <EmptyState
+              icon={Upload}
+              title="No uploaded documents"
+              text="Upload your ID, proof of employment, or guarantor form."
+              action={<Button onClick={() => setUploadOpen(true)}>Upload Document</Button>}
+            />
+          ) : (
+            <div className="space-y-3">
+              {uploads.map((u) => (
+                <Card key={u.id}>
+                  <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[var(--lodale-ink)]">{u.name}</p>
+                      <p className="text-xs text-[var(--lodale-ink-muted)]">{u.docType} · Uploaded {formatDate(u.uploadedAt)}</p>
+                    </div>
+                    <Switch
+                      checked={Boolean(u.reuseInApplications)}
+                      onChange={async (val) => {
+                        await toggleTenantUploadReuse(u.id, val);
+                        setUploads(await listTenantUploads());
+                      }}
+                      label="Reuse in applications"
+                    />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <Modal
+        isOpen={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        title="Upload Document"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setUploadOpen(false)}>Cancel</Button>
+            <Button onClick={handleUploadSubmit}>Upload</Button>
+          </>
+        }
+      >
+        <form onSubmit={handleUploadSubmit} className="space-y-4">
+          <Select
+            id="tdoc-type"
+            label="Document Type"
+            value={docType}
+            onChange={(e) => setDocType(e.target.value)}
+            options={[
+              { value: "Government ID", label: "Government ID" },
+              { value: "Proof of Employment", label: "Proof of Employment" },
+              { value: "Guarantor Form", label: "Guarantor Form" },
+            ]}
+          />
+          <Input id="tdoc-file" label="File" type="file" onChange={(e) => setDocFileName(e.target.files?.[0]?.name || "")} />
+          <Switch checked={reuseFlag} onChange={setReuseFlag} label="Reuse in applications" />
+        </form>
+      </Modal>
+    </div>
+  );
+}

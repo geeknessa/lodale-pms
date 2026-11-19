@@ -87,3 +87,9 @@
 21. **Tenant Application Drafts & 72h Offer Countdown (`TenantApplications.jsx` — `src/services/mock/applicationOfferMock.js`):**
    - `GET /api/applications/drafts`, `POST /api/applications/drafts`, `DELETE /api/applications/drafts/:id`
    - `approved_at` / `offer_expires_at` timestamp on approved applications for 72-hour countdown
+
+22. **Tenant Reusable Document Uploads (`TenantDocuments.jsx` — `src/services/mock/tenantDocumentsMock.js`):**
+   - `GET /api/tenant/documents`, `POST /api/tenant/documents`, `PATCH /api/tenant/documents/:id` (`{ reuseInApplications }`)
+
+23. **Tenant Maintenance Comments (`TenantMaintenance.jsx` — `src/services/mock/tenantMaintenanceMock.js`):**
+   - `GET /api/maintenance/:id/comments`, `POST /api/maintenance/:id/comments` (`{ text }`)
