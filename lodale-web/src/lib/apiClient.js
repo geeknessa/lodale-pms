@@ -6,6 +6,11 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5050
  * Custom REST API Client for communicating with the local Express Backend
  */
 export async function apiClient(endpoint, options = {}) {
+  if (import.meta.env.VITE_DATA_MODE === 'mock') {
+    const { handleMockRequest } = await import('./mockApi');
+    return handleMockRequest(endpoint, options);
+  }
+
   const token = safeGetItem('session', 'lodale_token');
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
