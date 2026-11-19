@@ -21,6 +21,7 @@ const SignUp = lazy(() => import("./pages/SignUp"));
 const Application = lazy(() => import("./pages/Application"));
 const AccessDenied = lazy(() => import("./pages/AccessDenied"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard/AdminDashboard"));
+const AdminOverview = lazy(() => import("./pages/AdminDashboard/AdminOverview"));
 const LandlordHome = lazy(() => import("./pages/LandlordDashboard/LandlordHome"));
 const LandlordProperties = lazy(() => import("./pages/LandlordDashboard/LandlordProperties"));
 const LandlordPropertyDetail = lazy(() => import("./pages/LandlordDashboard/PropertyDetailPage"));
@@ -225,26 +226,27 @@ export default function App() {
                   path="/admin"
                   element={
                     <RequireRole roles={["admin"]}>
-                      <AdminDashboard />
+                      <DashboardLayout role="admin" />
                     </RequireRole>
                   }
-                />
-                <Route
-                  path="/admin/dashboard"
-                  element={
-                    <RequireRole roles={["admin"]}>
-                      <AdminDashboard />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/dashboard/admin"
-                  element={
-                    <RequireRole roles={["admin"]}>
-                      <AdminDashboard />
-                    </RequireRole>
-                  }
-                />
+                >
+                  <Route index element={<Navigate to="overview" replace />} />
+                  <Route path="dashboard" element={<Navigate to="/admin/overview" replace />} />
+                  <Route path="overview" element={<AdminOverview />} />
+                  <Route path="users" element={<ComingSoonPage title="User Management" backTo="/admin/overview" />} />
+                  <Route path="verifications" element={<ComingSoonPage title="Verifications" backTo="/admin/overview" />} />
+                  <Route path="listings" element={<ComingSoonPage title="Listings" backTo="/admin/overview" />} />
+                  <Route path="requests" element={<ComingSoonPage title="Property Requests" backTo="/admin/overview" />} />
+                  <Route path="reviews" element={<ComingSoonPage title="Review Moderation" backTo="/admin/overview" />} />
+                  <Route path="support" element={<ComingSoonPage title="Support Messages" backTo="/admin/overview" />} />
+                  <Route path="recycle-bin" element={<ComingSoonPage title="Recycle Bin" backTo="/admin/overview" />} />
+                  <Route path="payments" element={<ComingSoonPage title="Payments & Revenue" backTo="/admin/overview" />} />
+                  <Route path="audit-log" element={<ComingSoonPage title="Audit Log" backTo="/admin/overview" />} />
+                  <Route path="settings" element={<ComingSoonPage title="Platform Settings" backTo="/admin/overview" />} />
+                  <Route path="profile" element={<ComingSoonPage title="My Profile" backTo="/admin/overview" />} />
+                  <Route path="*" element={<Navigate to="overview" replace />} />
+                </Route>
+                <Route path="/dashboard/admin" element={<Navigate to="/admin/overview" replace />} />
                 <Route
                   path="/apply/:listingId"
                   element={

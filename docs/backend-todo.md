@@ -118,3 +118,8 @@
 30. **Password Recovery (`ForgotPassword.jsx`, `ResetPassword.jsx` — `src/services/mock/authRecoveryMock.js`):**
    - `POST /api/auth/forgot-password` (`{ email }`)
    - `POST /api/auth/reset-password` (`{ token, newPassword }`)
+
+31. **Admin Store: Audit Log, Health, Payments, Platform Settings (`adminStore.js`):**
+   - `GET /api/admin/audit-log`, `POST /api/admin/audit-log` (append-only)
+   - `GET /api/admin/health`, `GET /api/admin/transactions`, `POST /api/admin/transactions/:id/refund` (dual admin approval)
+   - `GET /api/admin/settings`, `PUT /api/admin/settings/:section`, `POST /api/admin/settings/:section/rollback`
