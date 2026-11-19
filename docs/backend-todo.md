@@ -51,3 +51,7 @@
 13. **Public Receipt Verification & Void (`ReceiptsPage.jsx`, `VerifyReceiptPage.jsx` — `src/services/mock/receiptVerificationMock.js`):**
    - `GET /api/receipts/verify/:code` -> `{ found: boolean, receipt?: { code, receiptNumber, amount, date, propertyName } }`
    - `POST /api/rent/invoices/:id/void` -> `{ ok: true, status: "void", reason }`
+
+14. **Property Documents & Lease Addendums (`DocumentsPage.jsx` — `src/services/mock/documentsMock.js`):**
+   - `GET /api/documents`, `POST /api/documents`, `PATCH /api/documents/:id` (`{ name, sharedWithTenant, deleted }`)
+   - `POST /api/leases/:id/addendum` -> `{ ok: true, addendum }`

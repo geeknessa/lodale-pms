@@ -29,6 +29,7 @@ const LandlordChat = lazy(() => import("./pages/LandlordDashboard/components/Lan
 const LandlordSettings = lazy(() => import("./pages/LandlordDashboard/Settings"));
 const LandlordPerformance = lazy(() => import("./pages/LandlordDashboard/PerformanceOverview"));
 const LandlordReceipts = lazy(() => import("./pages/LandlordDashboard/ReceiptsPage"));
+const LandlordDocuments = lazy(() => import("./pages/LandlordDashboard/DocumentsPage"));
 const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const TenantDashboard = lazy(() => import("./pages/TenantDashboard/TenantDashboard"));
 
@@ -262,7 +263,7 @@ export default function App() {
                   <Route path="finance/overview" element={<LandlordPerformance />} />
                   <Route path="finance/performance" element={<LandlordPerformance />} />
                   <Route path="finance/receipts" element={<LandlordReceipts />} />
-                  <Route path="documents" element={<ComingSoonPage title="Documents" description="Unified leases, inspection reports, and property documents are coming soon." />} />
+                  <Route path="documents" element={<LandlordDocuments />} />
                   <Route path="managers" element={<ComingSoonPage title="Managers" description="Invite property managers and configure granular permissions." />} />
                   <Route path="profile" element={<ComingSoonPage title="Landlord Profile" description="Your public landlord Rental Record and tenant reviews." />} />
                   <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
