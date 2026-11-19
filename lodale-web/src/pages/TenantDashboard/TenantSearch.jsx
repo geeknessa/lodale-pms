@@ -309,7 +309,7 @@ export default function TenantSearch() {
         <div className="p-4 flex-1 flex flex-col justify-between gap-3" onClick={() => setSelectedProp(prop)}>
           <div className="space-y-1.5">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="font-display text-base font-bold text-[var(--lodale-ink)] truncate">{prop.title}</h3>
+              <h3 className="font-sans text-base font-bold text-[var(--lodale-ink)] truncate">{prop.title}</h3>
               <Badge variant="verified" className="shrink-0">
                 <ShieldCheck className="h-3 w-3" /> Verified
               </Badge>

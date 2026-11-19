@@ -331,7 +331,7 @@ export default function TenantApplications() {
                       </div>
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-display text-lg font-bold text-[var(--lodale-ink)]">
+                          <h3 className="font-sans text-lg font-bold text-[var(--lodale-ink)]">
                             {app.property_title || "Property Application"}
                           </h3>
                           <StatusChip status={chip.status} label={chip.label} />

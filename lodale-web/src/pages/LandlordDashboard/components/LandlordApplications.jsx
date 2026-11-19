@@ -445,7 +445,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {comparedApps.map((a) => (
             <Card key={a.id} padding="p-4" className="space-y-2 text-sm">
-              <h4 className="font-display font-bold text-base">{a.applicantName}</h4>
+              <h4 className="font-sans font-bold text-base">{a.applicantName}</h4>
               <p className="text-xs text-[var(--lodale-ink-muted)]">{a.unitLabel}</p>
               <p>Income: {a.monthly_income ? formatNaira(a.monthly_income) : "—"}</p>
               <p>Occupation: {a.occupation || "—"}</p>

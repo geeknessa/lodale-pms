@@ -221,7 +221,7 @@ export default function LandlordProperties({ managerMode = false } = {}) {
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-lg font-bold text-[var(--lodale-ink)] truncate">{prop.title}</h3>
+                      <h3 className="font-sans text-lg font-bold text-[var(--lodale-ink)] truncate">{prop.title}</h3>
                       <StatusChip status={chip.status} label={chip.label} />
                     </div>
                     <p className="text-xs text-[var(--lodale-ink-muted)] truncate">

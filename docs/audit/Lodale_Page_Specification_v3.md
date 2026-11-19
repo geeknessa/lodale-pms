@@ -1642,3 +1642,19 @@ You said you do not see the need for paid history checks and asked me to check w
 | F      | Refunds and risky platform settings need a second admin to approve?                          | Yes                                                                    |
 
 When you have answered these, the next step would be turning each page into a screen-by-screen walkthrough with the exact wording of every button and message.
+
+
+---
+
+## Demo-Ready Updates (`polish/demo-ready`)
+
+- **A4. Applications:** Replaced Kanban board & per-card `"Move:"` dropdowns with a single-row `FilterBar` (search + Property), segmented status chips (`All`, `New`, `Under review`, `Shortlisted`, `Approved`, `Rejected`), 6-column `Table`, sticky `"Compare (n)"` bar, and row-click `Drawer`.
+- **A5. Maintenance:** Replaced Kanban board with an Urgent-first `Table`, segmented status chips, single-row `FilterBar` (search + Priority), and a plain-list `"Recurring Services"` second tab.
+- **B1. Tenant Dashboard:** 12-column hierarchy with greeting + verification chip, slim overdue banner, 3 equal `StatCard`s (Balance with breakdown Drawer, Next rent due, My Lease with `ProgressBar` & Renew CTA), 8-col My Tenancy + 4-col Recent payments & 2x2 quick actions. Removed charts and Autopay.
+- **B2. Tenant Search:** Single-row `FilterBar` with 4 primary controls (`search`, `State`, `Property type`, `Sort`) and `"More"` popover (`LGA / Area` + amenities); removed min/max price and bedrooms filters.
+- **B7. Tenant Receipts & B8. Tenant Settings:** Removed Autopay toggles, state, and endpoints; renamed Settings billing tab to `"Payment methods"`.
+- **C2. Admin Users & C9. Verifications:** Merged `alternative_id` document reviews into Admin Users (`"ID document"` amber chip, `"Needs ID review (n)"` filter chip, `"Review document"` Drawer with Approve/Reject + audit log) and removed the separate Verification queue tab.
+- **C3. Listings & C4. Property Requests:** Single `<Tabs>` row (`All listings`, `Flagged for review`), single-row `FilterBar`, and full-height row-click `Drawer` with gallery, units/rents, amenities, landlord card, fraud signals, and Approve/Reject/Pause/Feature actions.
+- **C11. Audit Log:** Updated subtitle (`"A permanent record of every sensitive action: who did what, to whom, and when. Entries cannot be edited or deleted."`) with single-row `FilterBar` + `DateRangeFilter` and before/after `Drawer`.
+- **C12. Platform Settings:** Interactive controls for all 6 tabs (`Listing rules` incl. banned words tags, `Verification`, `Payment partner` masked Paystack config + Test Connection, `Templates and legal` edit modals, `Admin roles` roster + Invite Admin, `Recycle Bin`) with unsaved-changes confirmation guard.
+- **Global & Tour:** Hidden `"Take a Tour"` on Admin; upgraded `DashboardTour` to spotlight steps (`src/config/tours.js`) + mobile bottom sheet + `"Restart tours"` in avatar menu; fixed `Modal`/`Drawer` focus-loss on keystrokes; standardized card titles to `font-sans`.

@@ -14,7 +14,7 @@ export function CardHeader({ children, className = "" }) {
 }
 
 export function CardTitle({ children, className = "" }) {
-  return <h3 className={`font-display text-lg font-bold text-[var(--lodale-ink)] ${className}`}>{children}</h3>;
+  return <h3 className={`font-sans text-lg font-bold text-[var(--lodale-ink)] ${className}`}>{children}</h3>;
 }
 
 export function CardContent({ children, className = "" }) {

@@ -145,7 +145,7 @@ export default function TenantDocuments() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="font-display text-lg font-bold text-[var(--lodale-ink)]">
+                          <h3 className="font-sans text-lg font-bold text-[var(--lodale-ink)]">
                             {l.property_title || "Residential Lease"}
                           </h3>
                           <StatusChip status={chip.status} label={chip.label} />
