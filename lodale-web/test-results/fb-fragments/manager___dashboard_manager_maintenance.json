@@ -1,0 +1,35 @@
+{
+  "role": "manager",
+  "route": "/dashboard/manager/maintenance",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/maintenance",
+      "label": "Requests 5",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/maintenance",
+      "label": "Recurring Services 2",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/maintenance",
+      "label": "(icon button)",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/maintenance",
+      "label": "(icon button)",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

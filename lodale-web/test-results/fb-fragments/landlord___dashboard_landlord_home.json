@@ -1,0 +1,42 @@
+{
+  "role": "landlord",
+  "route": "/dashboard/landlord/home",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/home",
+      "label": "Cash received",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/home",
+      "label": "Rent earned",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/home",
+      "label": "Snooze Overdue rent",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/home",
+      "label": "Snooze Open maintenance requests",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/home",
+      "label": "Snooze Listings in review",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

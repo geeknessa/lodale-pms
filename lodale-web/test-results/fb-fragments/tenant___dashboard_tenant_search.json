@@ -1,0 +1,42 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/search",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/search",
+      "label": "Save Search",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/search",
+      "label": "Results 6",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/search",
+      "label": "Saved 0",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/search",
+      "label": "(icon button)",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/search",
+      "label": "Save Search",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

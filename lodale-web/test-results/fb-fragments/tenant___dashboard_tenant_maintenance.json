@@ -1,0 +1,14 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/maintenance",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/maintenance",
+      "label": "New Request",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

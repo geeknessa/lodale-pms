@@ -1,0 +1,28 @@
+{
+  "role": "public",
+  "route": "/login",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "public",
+      "route": "/login",
+      "label": "Show password",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "public",
+      "route": "/login",
+      "label": "Sign In",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "public",
+      "route": "/login",
+      "label": "Demo accounts",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

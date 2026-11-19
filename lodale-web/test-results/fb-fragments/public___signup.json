@@ -1,0 +1,28 @@
+{
+  "role": "public",
+  "route": "/signup",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "public",
+      "route": "/signup",
+      "label": "Tenant",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "public",
+      "route": "/signup",
+      "label": "Landlord",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "public",
+      "route": "/signup",
+      "label": "Continue",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "role": "manager",
+  "route": "/dashboard/manager/finance/receipts",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Export CSV",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Generate Invoice",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Invoices 11",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Receipts 8",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Any dates",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "manager",
+      "route": "/dashboard/manager/finance/receipts",
+      "label": "Last 7 days",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=5",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

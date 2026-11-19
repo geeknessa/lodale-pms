@@ -211,7 +211,7 @@ export default function ProfilePage() {
           <Card>
             <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="relative h-16 w-16 rounded-full bg-[var(--lodale-surface-muted)] text-[var(--lodale-primary)] flex items-center justify-center font-display text-xl font-bold overflow-hidden shrink-0">
+                <div className="relative h-16 w-16 rounded-full bg-[var(--lodale-surface-muted)] text-[var(--lodale-primary)] flex items-center justify-center font-sans text-xl font-bold overflow-hidden shrink-0">
                   {profile?.avatar_url ? (
                     <img src={profile.avatar_url} alt={displayName} className="h-full w-full object-cover" />
                   ) : (
@@ -229,7 +229,7 @@ export default function ProfilePage() {
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-xl font-bold text-[var(--lodale-ink)]">{displayName}</h2>
+                    <h2 className="font-sans text-xl font-bold text-[var(--lodale-ink)]">{displayName}</h2>
                     <Badge variant="verified">
                       <ShieldCheck className="h-3.5 w-3.5" /> Verified
                     </Badge>
@@ -262,7 +262,7 @@ export default function ProfilePage() {
                   <div className="flex items-center gap-3">
                     <div className="flex items-center gap-1 text-[var(--lodale-warning)]">
                       <Star className="h-5 w-5 fill-current" />
-                      <span className="font-display text-2xl font-bold text-[var(--lodale-ink)] tabular-nums">
+                      <span className="font-sans text-2xl font-bold text-[var(--lodale-ink)] tabular-nums">
                         {avgScore.toFixed(1)}
                       </span>
                     </div>

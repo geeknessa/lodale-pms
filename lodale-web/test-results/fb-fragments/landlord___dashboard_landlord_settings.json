@@ -1,0 +1,77 @@
+{
+  "role": "landlord",
+  "route": "/dashboard/landlord/settings",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Account",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Verification",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Notifications",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Rent Rules",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Payouts",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Invoice Branding",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=5",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Appearance",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=6",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Privacy & Data",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=7",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Download",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=8",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "landlord",
+      "route": "/dashboard/landlord/settings",
+      "label": "Delete",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=9",
+      "result": "Intentionally disabled"
+    }
+  ]
+}

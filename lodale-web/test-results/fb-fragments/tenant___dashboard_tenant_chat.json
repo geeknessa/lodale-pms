@@ -1,0 +1,28 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/chat",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/chat",
+      "label": "Deji Adeyemi Thanks Babajide, Chinedu is bringing ",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/chat",
+      "label": "Chinedu Okeke Hi Chinedu, please let me know what ",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/chat",
+      "label": "Lodale Support How do I download my Q3 generator l",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}

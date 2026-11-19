@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "qa:audit": "node qa/run-audit.mjs",
     "qa:audit:quick": "node qa/run-audit.mjs --quick",
-    "qa:data": "npx playwright test qa/dataIntegrity.spec.js"
+    "qa:data": "npx playwright test qa/dataIntegrity.spec.js",
+    "qa:buttons": "node qa/run-fb.mjs buttons",
+    "qa:fonts": "node qa/run-fb.mjs fonts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

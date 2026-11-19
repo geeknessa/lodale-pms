@@ -1,0 +1,56 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/settings",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Account",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Verification",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Notifications",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Payment methods",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Appearance",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Privacy & Data",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=5",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/settings",
+      "label": "Download",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=6",
+      "result": "Triggered (no DOM delta)"
+    }
+  ]
+}

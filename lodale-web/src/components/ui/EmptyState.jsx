@@ -14,7 +14,7 @@ export default function EmptyState({
       <div className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-[var(--lodale-surface-muted)] text-[var(--lodale-primary)]">
         <Icon className="h-6 w-6" aria-hidden="true" />
       </div>
-      <h3 className="font-display text-lg font-bold text-[var(--lodale-ink)]">{title}</h3>
+      <h3 className="font-sans text-lg font-bold text-[var(--lodale-ink)]">{title}</h3>
       {text && <p className="mt-1 max-w-md text-sm text-[var(--lodale-ink-muted)]">{text}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

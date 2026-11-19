@@ -15,12 +15,12 @@ export default function ManagerProfile() {
 
       <Card>
         <CardContent className="flex items-center gap-4">
-          <div className="h-14 w-14 rounded-full bg-[var(--lodale-surface-muted)] text-[var(--lodale-primary)] flex items-center justify-center font-display text-lg font-bold">
+          <div className="h-14 w-14 rounded-full bg-[var(--lodale-surface-muted)] text-[var(--lodale-primary)] flex items-center justify-center font-sans text-lg font-bold">
             {name.slice(0, 2).toUpperCase()}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="font-display text-xl font-bold text-[var(--lodale-ink)]">{name}</h2>
+              <h2 className="font-sans text-xl font-bold text-[var(--lodale-ink)]">{name}</h2>
               <Badge variant="verified"><ShieldCheck className="h-3.5 w-3.5" /> Verified</Badge>
             </div>
             <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">

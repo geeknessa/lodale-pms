@@ -1,0 +1,6 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/home",
+  "fontItems": [],
+  "buttonResults": []
+}

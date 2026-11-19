@@ -4,119 +4,145 @@ import { test } from "@playwright/test";
 import { ROUTES_BY_ROLE } from "./routes.js";
 import { createAuthenticatedContext, loginRoleAndSaveState } from "./helpers/login.js";
 
-const QA_DOCS_DIR = path.resolve(process.cwd(), "..", "docs", "qa");
+const FRAGMENTS_DIR = path.resolve(process.cwd(), "test-results", "fb-fragments");
+const MODE = process.env.QA_FB_MODE || "both"; // "buttons" | "fonts" | "both"
 
-test("Dynamic button click scan and computed font audit", async ({ browser }) => {
-  test.setTimeout(10 * 60 * 1000);
-  fs.mkdirSync(QA_DOCS_DIR, { recursive: true });
+test.describe.configure({ mode: "parallel" });
 
-  for (const role of ["landlord", "manager", "tenant", "admin"]) {
-    await loginRoleAndSaveState(browser, role);
-  }
+for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
+  for (const route of routes) {
+    test(`[${role}] ${route} (${MODE})`, async ({ browser }) => {
+      test.setTimeout(60_000);
+      fs.mkdirSync(FRAGMENTS_DIR, { recursive: true });
 
-  const fontDeviations = [];
-  const buttonResults = [];
+      let context;
+      if (role === "public") {
+        context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      } else {
+        const authFile = path.resolve(process.cwd(), "qa", ".auth", `${role}.json`);
+        if (!fs.existsSync(authFile)) {
+          await loginRoleAndSaveState(browser, role);
+        }
+        context = await createAuthenticatedContext(browser, role);
+      }
 
-  for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
-    const context = await createAuthenticatedContext(browser, role);
-    const page = await context.newPage();
+      const page = await context.newPage();
+      await page.goto(route, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      await page.waitForSelector("main, form, h1", { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(350);
 
-    for (const route of routes) {
-      await page.goto(route, { waitUntil: "domcontentloaded", timeout: 30000 });
-      await page.waitForTimeout(500);
+      let fontItems = [];
+      if (MODE === "fonts" || MODE === "both") {
+        fontItems = await page.evaluate(() => {
+          const bad = [];
+          const nodes = document.querySelectorAll("h1, h2, h3, h4, p, button, a, td, th, label, input, select, span");
+          for (const el of Array.from(nodes).slice(0, 180)) {
+            const text = el.textContent?.trim();
+            if (!text) continue;
+            const cs = window.getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden") continue;
+            const ff = cs.fontFamily || "";
+            if (text === "Lodale" && /Playball|Inria Serif/i.test(ff)) continue;
+            if (el.className && typeof el.className === "string" && el.className.includes("font-mono")) continue;
+            const isH1 = el.tagName === "H1";
+            const isGreeting = Boolean(el.closest("[data-greeting='true']"));
+            const ok =
+              isH1 || isGreeting
+                ? /Inter|Inria Serif/i.test(ff)
+                : /Inter|ui-sans-serif|system-ui/i.test(ff) && !/Inria Serif/i.test(ff);
+            if (!ok) {
+              bad.push({
+                tag: el.tagName.toLowerCase(),
+                fontFamily: ff,
+                text: text.slice(0, 50),
+              });
+            }
+          }
+          return bad;
+        });
+      }
 
-      // 1. Font audit
-      const routeFonts = await page.evaluate(() => {
-        const bad = [];
-        const nodes = document.querySelectorAll("h1, h2, h3, p, button, a, td, th, label, input, select");
-        for (const el of Array.from(nodes).slice(0, 120)) {
-          const cs = window.getComputedStyle(el);
-          const ff = cs.fontFamily || "";
-          const isH1 = el.tagName === "H1";
-          const ok = isH1
-            ? /Inter|Inria Serif/i.test(ff)
-            : /Inter|ui-sans-serif|system-ui/i.test(ff);
-          if (!ok && el.textContent?.trim()) {
-            bad.push({ tag: el.tagName.toLowerCase(), fontFamily: ff, text: el.textContent.trim().slice(0, 40) });
+      const buttonResults = [];
+      if (MODE === "buttons" || MODE === "both") {
+        const selector = "main button:visible, main [role='tab']:visible";
+        const count = await page.locator(selector).count();
+        const limit = Math.min(count, 10);
+        for (let i = 0; i < limit; i++) {
+          const btn = page.locator(selector).nth(i);
+          if (!(await btn.isVisible().catch(() => false))) continue;
+          const label = (
+            (await btn.innerText({ timeout: 1500 }).catch(() => "")) ||
+            (await btn.getAttribute("aria-label", { timeout: 1500 }).catch(() => "")) ||
+            "(icon button)"
+          )
+            .trim()
+            .replace(/\s+/g, " ")
+            .slice(0, 50);
+          if (/sign out|reset demo|delete account|delete property/i.test(label)) continue;
+
+          const isDisabled = await btn.isDisabled({ timeout: 1500 }).catch(() => false);
+          if (isDisabled) {
+            buttonResults.push({
+              role,
+              route,
+              label,
+              selector: `${selector} >> nth=${i}`,
+              result: "Intentionally disabled",
+            });
+            continue;
+          }
+
+          const beforeUrl = page.url();
+          const beforeHtmlLen = await page.evaluate(() => (document.querySelector("main") || document.body).innerHTML.length);
+          const beforeDialogs = await page.evaluate(() => document.querySelectorAll("[role='dialog']").length);
+          let errMsg = "";
+          try {
+            await btn.click({ timeout: 2500 });
+            await page.waitForTimeout(200);
+          } catch (e) {
+            errMsg = String(e.message || e).split("\n")[0].slice(0, 80);
+          }
+          const afterUrl = page.url();
+          const afterHtmlLen = await page.evaluate(() => (document.querySelector("main") || document.body).innerHTML.length);
+          const afterDialogs = await page.evaluate(() => document.querySelectorAll("[role='dialog']").length);
+          const changed = beforeUrl !== afterUrl || beforeHtmlLen !== afterHtmlLen || afterDialogs !== beforeDialogs;
+
+          buttonResults.push({
+            role,
+            route,
+            label,
+            selector: `${selector} >> nth=${i}`,
+            result: errMsg ? `Error: ${errMsg}` : changed ? "Interactive (UI/Route changed)" : "Triggered (no DOM delta)",
+          });
+
+          if (afterDialogs > beforeDialogs) {
+            const closeBtn = page.locator("[role='dialog'] [aria-label*='Close' i], [role='dialog'] button:has-text('Cancel')").first();
+            if (await closeBtn.isVisible().catch(() => false)) {
+              await closeBtn.click({ timeout: 1500 }).catch(() => {});
+            } else {
+              await page.keyboard.press("Escape").catch(() => {});
+            }
+            await page.waitForTimeout(150);
+            if ((await page.locator("[role='dialog']").count()) > beforeDialogs) {
+              await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20_000 });
+              await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => {});
+            }
+          }
+          if (afterUrl !== beforeUrl) {
+            await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20_000 });
+            await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => {});
           }
         }
-        return bad.slice(0, 10);
-      });
-      if (routeFonts.length > 0) {
-        fontDeviations.push({ role, route, items: routeFonts });
       }
 
-      // 2. Dynamic button/tab click scan (sample interactive tabs & buttons safely, skipping Sign Out / Reset)
-      const clickableCount = await page.locator("main button:visible, main [role='tab']:visible").count();
-      const limit = Math.min(clickableCount, 6);
-      for (let i = 0; i < limit; i++) {
-        const btn = page.locator("main button:visible, main [role='tab']:visible").nth(i);
-        const label = (await btn.innerText().catch(() => "")).trim().slice(0, 40) || "(icon button)";
-        if (/sign out|delete|reset demo/i.test(label)) continue;
+      const slug = route.replace(/[^a-zA-Z0-9]+/g, "_");
+      fs.writeFileSync(
+        path.join(FRAGMENTS_DIR, `${role}__${slug}.json`),
+        JSON.stringify({ role, route, fontItems, buttonResults }, null, 2),
+        "utf-8"
+      );
 
-        const beforeUrl = page.url();
-        const beforeHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
-        let errMsg = "";
-        try {
-          await btn.click({ timeout: 2000 });
-          await page.waitForTimeout(200);
-        } catch (e) {
-          errMsg = String(e.message || e).slice(0, 80);
-        }
-        const afterUrl = page.url();
-        const afterHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
-        const changed = beforeUrl !== afterUrl || beforeHtmlLen !== afterHtmlLen;
-
-        buttonResults.push({
-          role,
-          route,
-          label,
-          result: errMsg ? `Error: ${errMsg}` : changed ? "UI/Route changed" : "Triggered",
-        });
-
-        if (afterUrl !== beforeUrl) {
-          await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20000 });
-          await page.waitForTimeout(300);
-        }
-      }
-    }
-
-    await context.close();
+      await context.close();
+    });
   }
-
-  // Write docs/qa/fonts-report.md
-  const fontLines = [
-    "# Lodale Computed Font Audit Report",
-    "",
-    `- **Generated:** ${new Date().toISOString()}`,
-    `- **Policy:** \`Inter\` for all UI text; \`Inria Serif\` for \`h1\` / greeting.`,
-    `- **Pages with deviations:** ${fontDeviations.length}`,
-    "",
-  ];
-  for (const d of fontDeviations) {
-    fontLines.push(`## ${d.role} \`${d.route}\``);
-    for (const item of d.items) {
-      fontLines.push(`- \`<${item.tag}>\` "${item.text}" -> \`${item.fontFamily}\``);
-    }
-    fontLines.push("");
-  }
-  fs.writeFileSync(path.join(QA_DOCS_DIR, "fonts-report.md"), fontLines.join("\n"), "utf-8");
-
-  // Append dynamic scan summary to docs/qa/buttons-report.md
-  const btnPath = path.join(QA_DOCS_DIR, "buttons-report.md");
-  const existing = fs.existsSync(btnPath) ? fs.readFileSync(btnPath, "utf-8") : "";
-  const dynSection = [
-    "",
-    "## Dynamic Button & Tab Click Scan",
-    "",
-    `- **Total interactive elements tested:** ${buttonResults.length}`,
-    `- **Errors:** ${buttonResults.filter((b) => b.result.startsWith("Error")).length}`,
-    "",
-    "| Role | Page | Element | Result |",
-    "|---|---|---|---|",
-    ...buttonResults.slice(0, 120).map((b) => `| ${b.role} | \`${b.route}\` | ${b.label.replace(/\|/g, "\\|")} | ${b.result} |`),
-    "",
-  ].join("\n");
-  fs.writeFileSync(btnPath, existing + dynSection, "utf-8");
-});
-
+}

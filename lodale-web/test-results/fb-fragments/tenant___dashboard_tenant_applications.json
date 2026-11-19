@@ -1,0 +1,49 @@
+{
+  "role": "tenant",
+  "route": "/dashboard/tenant/applications",
+  "fontItems": [],
+  "buttonResults": [
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "New Application",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=0",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "Drafts 0",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=1",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "Submitted 1",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=2",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "Approved 0",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=3",
+      "result": "Interactive (UI/Route changed)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "Rejected 0",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=4",
+      "result": "Triggered (no DOM delta)"
+    },
+    {
+      "role": "tenant",
+      "route": "/dashboard/tenant/applications",
+      "label": "Search Homes",
+      "selector": "main button:visible, main [role='tab']:visible >> nth=5",
+      "result": "Interactive (UI/Route changed)"
+    }
+  ]
+}
