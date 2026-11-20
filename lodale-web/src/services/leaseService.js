@@ -42,15 +42,34 @@ export const leaseService = {
    * @param {string} leaseId - The UUID of the lease.
    */
   async signLease(leaseId) {
-    try {
-      const data = await apiClient(`/leases/${leaseId}/sign`, {
-        method: 'PATCH',
-      });
-      return data?.lease || null;
-    } catch (e) {
-      console.error("Backend signLease API error:", e);
-      return null;
-    }
+    const data = await apiClient(`/leases/${leaseId}/sign`, {
+      method: 'PATCH',
+    });
+    return data?.lease || null;
+  },
+
+  async requestChanges(leaseId, payload) {
+    const data = await apiClient(`/leases/${leaseId}/request-changes`, {
+      method: 'POST',
+      body: payload,
+    });
+    return data?.lease || null;
+  },
+
+  async reviseLease(leaseId, payload) {
+    const data = await apiClient(`/leases/${leaseId}/revise`, {
+      method: 'POST',
+      body: payload,
+    });
+    return data?.lease || null;
+  },
+
+  async saveHandover(leaseId, payload) {
+    const data = await apiClient(`/leases/${leaseId}/handover`, {
+      method: 'POST',
+      body: payload,
+    });
+    return data?.lease || null;
   },
 
   /**

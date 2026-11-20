@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Camera, Download, FileSignature, FileText, Lock, Upload } from "lucide-react";
 import {
   Badge,
@@ -31,13 +32,23 @@ import { triggerToast } from "../../context/ToastContext";
 
 function leaseChip(lease) {
   const s = String(lease.status || "").toLowerCase();
-  if (s === "active" || s === "fully_signed" || s === "signed" || lease.tenant_signed) {
-    return { status: "verified", label: "Signed", signed: true };
+  if (s === "active" || s === "ready_for_move_in") {
+    return { status: "verified", label: s === "active" ? "Active" : "Ready for Move-In", signed: true };
+  }
+  if (s === "executed" || s === "fully_signed" || s === "signed" || (lease.tenant_signed && lease.landlord_signed)) {
+    return { status: "verified", label: "Executed", signed: true };
+  }
+  if (lease.tenant_signed) {
+    return { status: "paid", label: "Awaiting Landlord", signed: true };
+  }
+  if (s === "changes_requested") {
+    return { status: "warning", label: "Changes Requested", signed: false };
   }
   return { status: "pending", label: "Pending Signature", signed: false };
 }
 
 export default function TenantDocuments() {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("lease");
@@ -45,6 +56,9 @@ export default function TenantDocuments() {
   const [inspections, setInspections] = useState([]);
   const [uploads, setUploads] = useState([]);
   const [signingId, setSigningId] = useState("");
+  const [changeLease, setChangeLease] = useState(null);
+  const [changeClauseTitle, setChangeClauseTitle] = useState("General Terms");
+  const [changeComment, setChangeComment] = useState("");
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [docType, setDocType] = useState("Government ID");
@@ -163,18 +177,33 @@ export default function TenantDocuments() {
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        <Badge variant="neutral">v{l.version || 1}</Badge>
                         {!chip.signed && (
-                          <Button size="sm" loading={signingId === String(l.id)} onClick={() => handleSign(l)}>
-                            <FileSignature className="h-3.5 w-3.5" /> Sign Lease
-                          </Button>
+                          <>
+                            <Button size="sm" loading={signingId === String(l.id)} onClick={() => handleSign(l)}>
+                              <FileSignature className="h-3.5 w-3.5" /> Sign Lease
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setChangeLease(l)}>
+                              Request Changes
+                            </Button>
+                          </>
                         )}
-                        <Button size="sm" variant="secondary" onClick={() => window.print()}>
-                          <Download className="h-3.5 w-3.5" /> Download
+                        <Button size="sm" variant="secondary" onClick={() => navigate(`/documents/lease/${l.id}/print`)}>
+                          <Download className="h-3.5 w-3.5" /> Download PDF
                         </Button>
                       </div>
                     </div>
-                    <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs leading-relaxed text-[var(--lodale-ink)]">
-                      {l.custom_clauses || "Standard Nigerian residential tenancy terms apply. A signed lease cannot be edited or deleted."}
+                    <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs leading-relaxed text-[var(--lodale-ink)] space-y-2">
+                      {Array.isArray(l.clauses) && l.clauses.length > 0 ? (
+                        l.clauses.map((c, idx) => (
+                          <div key={c.id || idx}>
+                            <p className="font-semibold">{c.title}</p>
+                            <p className="text-[var(--lodale-ink-muted)]">{c.text}</p>
+                          </div>
+                        ))
+                      ) : (
+                        <p>{l.custom_clauses || "Standard Nigerian residential tenancy terms apply. A signed lease cannot be edited or deleted."}</p>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -321,6 +350,49 @@ export default function TenantDocuments() {
           />
           <Switch checked={reuseFlag} onChange={setReuseFlag} label="Reuse in applications" />
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(changeLease)}
+        onClose={() => setChangeLease(null)}
+        title="Request Lease Changes"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setChangeLease(null)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!changeLease || !changeComment.trim()) return;
+                await leaseService.requestChanges(changeLease.id, {
+                  clauseTitle: changeClauseTitle,
+                  comment: changeComment.trim(),
+                });
+                triggerToast("Change request sent to landlord.", "success");
+                setChangeLease(null);
+                setChangeComment("");
+                loadData();
+              }}
+            >
+              Submit Request
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <Input
+            label="Clause / Section"
+            value={changeClauseTitle}
+            onChange={(e) => setChangeClauseTitle(e.target.value)}
+          />
+          <Input
+            label="Requested edit or comment"
+            multiline
+            rows={3}
+            value={changeComment}
+            onChange={(e) => setChangeComment(e.target.value)}
+            placeholder="Describe the change you would like..."
+          />
+        </div>
       </Modal>
 
       <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />

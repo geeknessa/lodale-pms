@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Download,
@@ -43,29 +44,35 @@ import { listOtherDocuments, updateOtherDocument, uploadOtherDocument } from "..
 import { LockedAction } from "../../components/Permitted";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
+import { now as demoNow } from "../../lib/demoStore/clock";
 
 function leaseStatusMeta(lease) {
   const s = String(lease.status || "").toLowerCase();
-  const now = new Date();
+  const nowDate = new Date(demoNow());
   if (s === "terminated" || s === "ended") return { status: "overdue", label: "Terminated" };
-  if (lease.end_date && new Date(lease.end_date) < now) return { status: "neutral", label: "Expired" };
-  if (s === "active" || s === "fully_signed" || (lease.landlord_signed && lease.tenant_signed)) {
+  if (s === "active") return { status: "verified", label: "Active Tenancy" };
+  if (s === "ready_for_move_in") return { status: "verified", label: "Ready for Move-In" };
+  if (s === "changes_requested") return { status: "warning", label: "Changes Requested" };
+  if (lease.end_date && new Date(lease.end_date) < nowDate) return { status: "neutral", label: "Expired" };
+  if (s === "executed" || s === "fully_signed" || (lease.landlord_signed && lease.tenant_signed)) {
     return { status: "verified", label: "Fully Signed" };
   }
   if (s === "signed" || lease.tenant_signed) return { status: "paid", label: "Signed by Tenant" };
-  if (s === "sent" || s === "pending_signature") return { status: "pending", label: "Sent for Signature" };
+  if (s === "sent" || s === "revised" || s === "pending_signature") return { status: "pending", label: "Sent for Signature" };
   return { status: "neutral", label: "Draft" };
 }
 
 function isExpiringWithin60Days(lease) {
   if (!lease.end_date) return false;
-  const now = new Date();
+  const nowDate = new Date(demoNow());
   const end = new Date(lease.end_date);
-  const diffDays = (end - now) / 86400000;
+  const diffDays = (end - nowDate) / 86400000;
   return diffDays >= 0 && diffDays <= 60;
 }
 
 export default function DocumentsPage({ managerMode = false } = {}) {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -85,6 +92,10 @@ export default function DocumentsPage({ managerMode = false } = {}) {
   const [addendums, setAddendums] = useState({});
   const [addendumOpen, setAddendumOpen] = useState(false);
   const [addendumText, setAddendumText] = useState("");
+  const [reviseOpen, setReviseOpen] = useState(false);
+  const [reviseNote, setReviseNote] = useState("");
+  const [meterReading, setMeterReading] = useState("");
+  const [keysHanded, setKeysHanded] = useState(true);
 
   // Create / Renew Lease Modal
   const [leaseModalOpen, setLeaseModalOpen] = useState(false);
@@ -143,6 +154,15 @@ export default function DocumentsPage({ managerMode = false } = {}) {
       })),
     [leases]
   );
+
+  const openId = searchParams.get("open");
+  useEffect(() => {
+    if (!openId || enrichedLeases.length === 0) return;
+    const match = enrichedLeases.find((l) => String(l.id) === String(openId) || String(l.application_id) === String(openId));
+    if (match && selectedLease?.id !== match.id) {
+      setSelectedLease(match);
+    }
+  }, [openId, enrichedLeases, selectedLease?.id]);
 
   const visibleDocs = useMemo(
     () => otherDocs.filter((d) => (showRecycle ? d.deleted : !d.deleted)),
@@ -495,14 +515,27 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         description={`Tenant: ${selectedLease?.tenantDisplay || "—"}`}
         footer={
           <div className="flex flex-wrap gap-2">
-            {selectedLease && !selectedLease.tenant_signed && selectedLease.statusMeta?.label !== "Fully Signed" && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  triggerToast(`Lease sent to ${selectedLease.tenantDisplay} for signature.`, "success");
-                }}
-              >
-                <Send className="h-4 w-4" /> Send for Tenant Signature
+            {selectedLease && !selectedLease.landlord_signed && (
+              <LockedAction permission="sign_leases" reason="You do not have permission to sign leases.">
+                <Button
+                  onClick={async () => {
+                    try {
+                      const updated = await leaseService.signLease(selectedLease.id);
+                      triggerToast("Lease countersigned!", "success");
+                      setSelectedLease((prev) => (prev ? { ...prev, ...updated, statusMeta: leaseStatusMeta(updated || prev) } : null));
+                      loadData();
+                    } catch (e) {
+                      triggerToast(errorMessage(e, "Unable to sign lease."), "error");
+                    }
+                  }}
+                >
+                  Countersign Lease
+                </Button>
+              </LockedAction>
+            )}
+            {selectedLease && !["executed", "signed", "active", "ready_for_move_in"].includes(String(selectedLease.status).toLowerCase()) && (
+              <Button variant="outline" onClick={() => setReviseOpen(true)}>
+                Revise & Resend
               </Button>
             )}
             {selectedLease?.statusMeta?.label === "Fully Signed" && (
@@ -510,9 +543,11 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 <FilePlus2 className="h-4 w-4" /> Add addendum
               </Button>
             )}
-            <Button onClick={() => window.print()}>
-              <Download className="h-4 w-4" /> Download
-            </Button>
+            {selectedLease && (
+              <Button variant="secondary" onClick={() => navigate(`/documents/lease/${selectedLease.id}/print`)}>
+                <Download className="h-4 w-4" /> Download PDF
+              </Button>
+            )}
           </div>
         }
       >
@@ -535,6 +570,16 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 <strong>{formatNaira(selectedLease.rent_amount || 0)}</strong>.
               </p>
               {selectedLease.custom_clauses && <p>{selectedLease.custom_clauses}</p>}
+              {(selectedLease.change_requests || []).length > 0 && (
+                <div className="mt-2 border-t border-[var(--lodale-border)] pt-2 space-y-1">
+                  <p className="font-semibold text-amber-700">Tenant Change Requests</p>
+                  {selectedLease.change_requests.map((cr) => (
+                    <p key={cr.id} className="text-[11px]">
+                      <strong>{cr.clause_title}:</strong> {cr.comment}
+                    </p>
+                  ))}
+                </div>
+              )}
               {(addendums[selectedLease.id] || []).map((ad, i) => (
                 <div key={i} className="mt-2 border-t border-[var(--lodale-border)] pt-2">
                   <p className="font-semibold">Addendum #{i + 1}</p>
@@ -542,6 +587,37 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 </div>
               ))}
             </div>
+
+            {String(selectedLease.status).toLowerCase() === "ready_for_move_in" && (
+              <div className="rounded-[16px] border border-[var(--lodale-primary)]/30 bg-[var(--lodale-primary-soft)]/25 p-4 space-y-3">
+                <p className="text-xs font-bold uppercase text-[var(--lodale-primary)]">Move-In Handover Checklist</p>
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" checked={keysHanded} onChange={(e) => setKeysHanded(e.target.checked)} />
+                  <span>Keys & access cards handed over</span>
+                </label>
+                <Input
+                  label="Initial Electricity Meter Reading"
+                  placeholder="e.g. 04215 kWh"
+                  value={meterReading}
+                  onChange={(e) => setMeterReading(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    const updated = await leaseService.saveHandover(selectedLease.id, {
+                      keysHandedOver: keysHanded,
+                      meterReading,
+                      activateNow: true,
+                    });
+                    triggerToast("Tenancy activated! Welcome home notification sent.", "success");
+                    setSelectedLease((prev) => (prev ? { ...prev, ...updated, statusMeta: leaseStatusMeta(updated || prev) } : null));
+                    loadData();
+                  }}
+                >
+                  Complete Handover & Activate Tenancy
+                </Button>
+              </div>
+            )}
 
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-3">
@@ -703,6 +779,42 @@ export default function DocumentsPage({ managerMode = false } = {}) {
           value={addendumText}
           onChange={(e) => setAddendumText(e.target.value)}
           placeholder="Specify amended rent, parking, or utility terms..."
+        />
+      </Modal>
+
+      <Modal
+        isOpen={reviseOpen}
+        onClose={() => setReviseOpen(false)}
+        title="Revise & Resend Lease"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReviseOpen(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!selectedLease) return;
+                const updated = await leaseService.reviseLease(selectedLease.id, {
+                  note: reviseNote || "Updated per tenant request",
+                });
+                triggerToast(`Revised lease v${updated?.version || (selectedLease.version || 1) + 1} sent to tenant.`, "success");
+                setReviseOpen(false);
+                setReviseNote("");
+                setSelectedLease((prev) => (prev ? { ...prev, ...updated, statusMeta: leaseStatusMeta(updated || prev) } : null));
+                loadData();
+              }}
+            >
+              Send Revision
+            </Button>
+          </>
+        }
+      >
+        <Input
+          label="Revision Summary Note"
+          multiline
+          rows={3}
+          value={reviseNote}
+          onChange={(e) => setReviseNote(e.target.value)}
+          placeholder="Summarize the updated terms..."
         />
       </Modal>
 

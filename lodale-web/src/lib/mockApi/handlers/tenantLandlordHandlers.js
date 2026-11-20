@@ -711,14 +711,225 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     const user = requireAuth(options, store);
     const lease = store.leases.find((l) => l.id === decodeURIComponent(leaseSignMatch[1]));
     if (!lease) throw new MockHttpError(404, "Lease not found.");
-    if (user.role === "tenant") lease.tenant_signed = true;
-    else lease.landlord_signed = true;
-    if (lease.tenant_signed && lease.landlord_signed) {
-      lease.status = "signed";
-      lease.signed_at = new Date().toISOString();
+    if (user.role === "manager") {
+      const scope = resolveManagerOrLandlordScope(user, options, store);
+      if (!(scope.permissions || []).includes("sign_leases")) {
+        throw new MockHttpError(403, "Manager lacks sign_leases permission.");
+      }
     }
-    saveDemoStore(store);
+    const ts = nowIso();
+    lease.signature_trail = Array.isArray(lease.signature_trail) ? lease.signature_trail : [];
+    const sigEntry = {
+      role: user.role,
+      signer_id: user.id,
+      signer_name: user.full_name || `${user.first_name || ""} ${user.last_name || ""}`.trim() || "Signer",
+      signed_at: ts,
+      device_id: `DEV-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      ip_masked: "102.89.xx.xx",
+    };
+    if (user.role === "tenant") {
+      lease.tenant_signed = true;
+      lease.tenant_signed_at = ts;
+    } else {
+      lease.landlord_signed = true;
+      lease.landlord_signed_at = ts;
+    }
+    lease.signature_trail.push(sigEntry);
+
+    let nextStore = store;
+    if (lease.tenant_signed && lease.landlord_signed) {
+      lease.status = "executed";
+      lease.signed_at = ts;
+      lease.verification_code = lease.verification_code || `AGR-2026-${String(store.leases.length + 100)}`;
+      lease.hash = lease.hash || `LD-${Math.random().toString(36).slice(2, 12).toUpperCase()}`;
+
+      // Advance matching application to awaiting_move_in_payment
+      const app = store.applications.find((a) => String(a.id) === String(lease.application_id));
+      if (app) {
+        app.status = "awaiting_move_in_payment";
+        app.updated_at = ts;
+        app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+        app.timeline.push({ status: "awaiting_move_in_payment", at: ts, by: user.id, label: "Lease executed; move-in invoice issued" });
+      }
+
+      // Issue move-in invoice if not yet created
+      const existingInv = store.invoices.find(
+        (i) => (lease.application_id && String(i.application_id) === String(lease.application_id)) || String(i.lease_id) === String(lease.id)
+      );
+      let invId = existingInv?.id;
+      let invTotal = existingInv?.amount;
+      if (!existingInv) {
+        const plan = String(lease.rent_period || "annual").toLowerCase();
+        const divisor = plan === "monthly" ? 12 : plan === "quarterly" ? 4 : plan === "bi-annual" ? 2 : 1;
+        const rentPart = Math.round(Number(lease.rent_amount || 0) / divisor);
+        const sc = Number(lease.service_charge || 0);
+        const cd = Number(lease.caution_deposit || 0);
+        invTotal = rentPart + sc + cd;
+        const seq = store.invoices.length + 1001;
+        const invNumber = `INV-2026-${seq}`;
+        const newInv = {
+          id: nextId("inv"),
+          invoiceNumber: invNumber,
+          invoice_number: invNumber,
+          tenant_id: lease.tenant_id,
+          tenantId: lease.tenant_id,
+          tenant_name: lease.tenant_name,
+          landlord_id: lease.landlord_id,
+          landlordId: lease.landlord_id,
+          property_id: lease.property_id,
+          propertyId: lease.property_id,
+          property_name: lease.property_name,
+          propertyName: lease.property_name,
+          application_id: lease.application_id || null,
+          lease_id: lease.id,
+          amount: invTotal,
+          subtotal: invTotal,
+          lodaleFee: Math.round(invTotal * 0.015),
+          grandTotal: invTotal,
+          paid_amount: 0,
+          paidAmount: 0,
+          balance: invTotal,
+          status: "pending",
+          dueDate: new Date(now() + 7 * 86400000).toISOString().slice(0, 10),
+          due_date: new Date(now() + 7 * 86400000).toISOString().slice(0, 10),
+          issueDate: ts.slice(0, 10),
+          issue_date: ts.slice(0, 10),
+          description: `Move-in invoice (${plan} rent + service charge + caution deposit)`,
+          created_at: ts,
+        };
+        store.invoices.unshift(newInv);
+        invId = newInv.id;
+      }
+
+      nextStore = notifyInStore(
+        nextStore,
+        "lease_executed",
+        { leaseId: lease.id, applicationId: lease.application_id, propertyId: lease.property_id, propertyName: lease.property_name },
+        { recipientIds: [lease.tenant_id, lease.landlord_id], propertyId: lease.property_id, actingUserId: user.id }
+      ).store;
+      nextStore = notifyInStore(
+        nextStore,
+        "move_in_invoice_issued",
+        { invoiceId: invId, propertyId: lease.property_id, propertyName: lease.property_name, amountLabel: `₦${Number(invTotal || 0).toLocaleString("en-NG")}` },
+        { recipientIds: [lease.tenant_id], includeManagers: false }
+      ).store;
+    } else if (user.role === "tenant") {
+      nextStore = notifyInStore(
+        nextStore,
+        "lease_signed_by_tenant",
+        { leaseId: lease.id, applicationId: lease.application_id, propertyId: lease.property_id, propertyName: lease.property_name, tenantName: lease.tenant_name },
+        { recipientIds: [lease.landlord_id], propertyId: lease.property_id, actingUserId: user.id }
+      ).store;
+    }
+
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
     return { message: "Lease signed.", lease };
+  }
+
+  const leaseChangeReqMatch = path.match(/^\/leases\/([^/]+)\/request-changes$/);
+  if (method === "POST" && leaseChangeReqMatch) {
+    const user = requireAuth(options, store);
+    const lease = store.leases.find((l) => l.id === decodeURIComponent(leaseChangeReqMatch[1]));
+    if (!lease) throw new MockHttpError(404, "Lease not found.");
+    if (["signed", "executed", "active"].includes(String(lease.status).toLowerCase())) {
+      throw new MockHttpError(400, "Executed leases cannot be edited; request an addendum instead.");
+    }
+    const ts = nowIso();
+    lease.change_requests = Array.isArray(lease.change_requests) ? lease.change_requests : [];
+    const reqItem = {
+      id: nextId("chg"),
+      clause_id: body.clauseId || "general",
+      clause_title: body.clauseTitle || "General Terms",
+      comment: body.comment || "",
+      requested_by: user.id,
+      created_at: ts,
+    };
+    lease.change_requests.unshift(reqItem);
+    lease.status = "changes_requested";
+    const res = notifyInStore(
+      store,
+      "lease_changes_requested",
+      { leaseId: lease.id, applicationId: lease.application_id, propertyId: lease.property_id, propertyName: lease.property_name, tenantName: lease.tenant_name, clauseTitle: reqItem.clause_title },
+      { recipientIds: [lease.landlord_id], propertyId: lease.property_id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, lease };
+  }
+
+  const leaseReviseMatch = path.match(/^\/leases\/([^/]+)\/revise$/);
+  if (method === "POST" && leaseReviseMatch) {
+    const user = requireAuth(options, store);
+    const lease = store.leases.find((l) => l.id === decodeURIComponent(leaseReviseMatch[1]));
+    if (!lease) throw new MockHttpError(404, "Lease not found.");
+    const ts = nowIso();
+    const nextVer = Number(lease.version || 1) + 1;
+    lease.version = nextVer;
+    if (Array.isArray(body.clauses)) lease.clauses = body.clauses;
+    if (body.rent_amount) lease.rent_amount = Number(body.rent_amount);
+    if (body.start_date) lease.start_date = body.start_date;
+    if (body.end_date) lease.end_date = body.end_date;
+    lease.versions = Array.isArray(lease.versions) ? lease.versions : [];
+    lease.versions.push({ version: nextVer, created_at: ts, note: body.note || `Revision v${nextVer}`, clauses: lease.clauses || [] });
+    lease.tenant_signed = false;
+    lease.landlord_signed = false;
+    lease.status = "revised";
+    const res = notifyInStore(
+      store,
+      "lease_revised",
+      { leaseId: lease.id, applicationId: lease.application_id, propertyId: lease.property_id, propertyName: lease.property_name, versionLabel: `v${nextVer}` },
+      { recipientIds: [lease.tenant_id], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, lease };
+  }
+
+  const leaseHandoverMatch = path.match(/^\/leases\/([^/]+)\/handover$/);
+  if (method === "POST" && leaseHandoverMatch) {
+    const user = requireAuth(options, store);
+    const lease = store.leases.find((l) => l.id === decodeURIComponent(leaseHandoverMatch[1]));
+    if (!lease) throw new MockHttpError(404, "Lease not found.");
+    const ts = nowIso();
+    lease.handover_checklist = {
+      keys_handed_over: Boolean(body.keysHandedOver),
+      meter_reading: body.meterReading || "",
+      inspection_notes: body.inspectionNotes || "",
+      updated_at: ts,
+    };
+    let nextStore = store;
+    if (body.activateNow) {
+      lease.status = "active";
+      lease.activated_at = ts;
+      const app = store.applications.find((a) => String(a.id) === String(lease.application_id));
+      if (app) {
+        app.status = "active";
+        app.updated_at = ts;
+        app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+        app.timeline.push({ status: "active", at: ts, by: user.id, label: "Tenancy activated" });
+        // Close competing apps on same unit
+        for (const other of store.applications) {
+          if (other.id !== app.id && String(other.property_id) === String(app.property_id) && (!app.unit_id || String(other.unit_id) === String(app.unit_id)) && ["submitted", "under_review", "info_requested", "shortlisted"].includes(String(other.status).toLowerCase())) {
+            other.status = "closed_unit_let";
+            other.updated_at = ts;
+          }
+        }
+      }
+      const prop = store.properties.find((p) => String(p.id) === String(lease.property_id));
+      if (prop && Array.isArray(prop.units)) {
+        prop.units = prop.units.map((u) => (!lease.unit_id || String(u.id) === String(lease.unit_id) ? { ...u, status: "occupied" } : u));
+      }
+      nextStore = notifyInStore(
+        nextStore,
+        "tenancy_started",
+        { leaseId: lease.id, propertyId: lease.property_id, propertyName: lease.property_name, unitName: lease.unit_name },
+        { recipientIds: [lease.tenant_id, lease.landlord_id], propertyId: lease.property_id }
+      ).store;
+    }
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
+    return { success: true, lease };
   }
 
   const leaseIdMatch = path.match(/^\/leases\/([^/]+)$/);
@@ -819,9 +1030,10 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     inv.paidAmount = inv.paid_amount;
     inv.balance = Math.max(0, Number(inv.amount) - inv.paid_amount);
     inv.status = inv.balance === 0 ? "paid" : "partial";
-    inv.paid_at = new Date().toISOString();
-    inv.payment_method = body.paymentMethod || "Bank Transfer";
-    inv.payment_reference = body.paymentReference || `PAY-${Date.now().toString(36).toUpperCase()}`;
+    const ts = nowIso();
+    inv.paid_at = ts;
+    inv.payment_method = body.paymentMethod || "Paystack";
+    inv.payment_reference = body.paymentReference || `PAY-${now().toString(36).toUpperCase()}`;
 
     const seq = store.receipts.length + 1;
     const receipt = {
@@ -853,7 +1065,47 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       refundApprovals: [],
       createdAt: inv.paid_at,
     });
-    saveDemoStore(store);
+
+    let nextStore = store;
+    nextStore = notifyInStore(
+      nextStore,
+      "move_in_payment_received",
+      {
+        receiptId: receipt.id,
+        invoiceId: inv.id,
+        propertyId: inv.property_id,
+        propertyName: inv.property_name,
+        tenantName: inv.tenant_name,
+        amountLabel: `₦${Number(amountPaid).toLocaleString("en-NG")}`,
+      },
+      { recipientIds: [inv.landlord_id, inv.tenant_id], propertyId: inv.property_id }
+    ).store;
+
+    if (inv.balance === 0 && (inv.lease_id || inv.application_id)) {
+      const lease = store.leases.find(
+        (l) => (inv.lease_id && String(l.id) === String(inv.lease_id)) || (inv.application_id && String(l.application_id) === String(inv.application_id))
+      );
+      if (lease && ["signed", "executed"].includes(String(lease.status).toLowerCase())) {
+        lease.status = "ready_for_move_in";
+        lease.handover_checklist = lease.handover_checklist || { keys_handed_over: false, meter_reading: "", inspection_notes: "" };
+        const app = store.applications.find((a) => String(a.id) === String(lease.application_id));
+        if (app) {
+          app.status = "ready_for_move_in";
+          app.updated_at = ts;
+          app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+          app.timeline.push({ status: "ready_for_move_in", at: ts, by: inv.tenant_id, label: "Move-in payment confirmed" });
+        }
+        nextStore = notifyInStore(
+          nextStore,
+          "move_in_checklist_ready",
+          { applicationId: lease.application_id, propertyId: lease.property_id, propertyName: lease.property_name },
+          { recipientIds: [lease.tenant_id, lease.landlord_id], propertyId: lease.property_id }
+        ).store;
+      }
+    }
+
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
     return { message: "Payment recorded.", invoice: inv, payment: receipt };
   }
 
