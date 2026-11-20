@@ -23,6 +23,11 @@ import inspectionRoutes from './routes/inspections.js';
 import ratingRoutes from './routes/ratingRoutes.js';
 import searchRoutes from './routes/searches.js';
 import documentRoutes from './routes/documents.js';
+import webhookRoutes from './routes/webhooks.js';
+import paymentRoutes from './routes/payments.js';
+import receiptRoutes from './routes/receipts.js';
+import financeRoutes from './routes/finance.js';
+import bankRoutes from './routes/banks.js';
 import { runAllJobs } from './worker.js';
 import path from 'path';
 import fs from 'fs';
@@ -92,6 +97,8 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
+// Webhooks MUST be mounted before express.json() so raw body HMAC-SHA512 verification works
+app.use('/api/webhooks', webhookRoutes);
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -131,6 +138,10 @@ app.use('/api/inspections', inspectionRoutes);
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/searches', searchRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/receipts', receiptRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api', bankRoutes);
 
 if (process.env.NODE_ENV !== 'production') {
   app.post('/api/dev/worker/tick', async (_req, res, next) => {
