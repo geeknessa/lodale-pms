@@ -82,7 +82,7 @@ for (const role of ["landlord", "manager", "tenant"]) {
       const dialog = page.getByRole("dialog", { name: /Workspace Tour/i });
       await expect(dialog).toBeVisible();
 
-      for (let step = 0; step < 3; step++) {
+      for (let step = 0; step < 12; step++) {
         const box = await dialog.boundingBox();
         expect(box).not.toBeNull();
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -90,11 +90,13 @@ for (const role of ["landlord", "manager", "tenant"]) {
         expect(box.x + box.width).toBeLessThanOrEqual(width + 2);
         expect(box.y + box.height).toBeLessThanOrEqual(height + 2);
 
-        if (step < 2) {
-          await dialog.getByRole("button", { name: "Next" }).click();
+        const nextBtn = dialog.getByRole("button", { name: "Next" });
+        if (await nextBtn.isVisible().catch(() => false)) {
+          await nextBtn.click();
           await page.waitForTimeout(150);
         } else {
           await dialog.getByRole("button", { name: /Finish Tour/i }).click();
+          break;
         }
       }
       await expect(dialog).toBeHidden();

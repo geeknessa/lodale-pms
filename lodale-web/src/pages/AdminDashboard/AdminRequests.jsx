@@ -225,7 +225,16 @@ export default function AdminRequests({ embedded = false }) {
                   <Badge variant="neutral">
                     <Clock className="h-3 w-3" /> {waitTimerLabel(item.created_at)}
                   </Badge>
-                  <Button size="sm" variant="secondary">Review</Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelected(item);
+                    }}
+                  >
+                    Review
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -254,6 +263,38 @@ export default function AdminRequests({ embedded = false }) {
       >
         {selected && (
           <div className="space-y-4 text-sm">
+            {(selected.images?.length > 0 || selected.cover_image) && (
+              <div className="grid grid-cols-2 gap-2">
+                {(Array.isArray(selected.images) && selected.images.length > 0
+                  ? selected.images
+                  : [selected.cover_image]
+                )
+                  .slice(0, 4)
+                  .map((src, idx) => (
+                    <img
+                      key={idx}
+                      src={src}
+                      alt={`${selected.title || "Property"} ${idx + 1}`}
+                      className="h-24 w-full rounded-[10px] object-cover border border-[var(--lodale-border)]"
+                    />
+                  ))}
+              </div>
+            )}
+
+            {selected.whyFlagged?.length > 0 && (
+              <div className="rounded-[12px] border border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)] p-3 space-y-1.5">
+                <p className="text-xs font-semibold text-[var(--lodale-ink)]">Why this is flagged for review</p>
+                <p className="text-xs text-[var(--lodale-ink-muted)]">
+                  Listings with unverified landlords, duplicate addresses, or outlier pricing are held here for manual admin check before going live.
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {selected.whyFlagged.map((w) => (
+                    <Badge key={w} variant="warning">{w}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-4">
               <div className="flex justify-between py-2.5">
                 <span className="text-[var(--lodale-ink-muted)]">Landlord</span>
@@ -267,7 +308,7 @@ export default function AdminRequests({ embedded = false }) {
               </div>
               <div className="flex justify-between py-2.5">
                 <span className="text-[var(--lodale-ink-muted)]">Ownership Proof</span>
-                <span>{selected.ownership_proof_url ? "Attached" : "On file"}</span>
+                <span>{selected.ownership_proof_url || selected.ownership_doc_url ? "Attached" : "On file"}</span>
               </div>
               <div className="flex justify-between py-2.5">
                 <span className="text-[var(--lodale-ink-muted)]">Rent</span>

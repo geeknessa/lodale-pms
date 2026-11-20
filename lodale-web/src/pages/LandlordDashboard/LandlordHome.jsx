@@ -130,7 +130,6 @@ export default function LandlordHome() {
   const [ratingSummary, setRatingSummary] = useState({ avg: 0, count: 0 });
 
   const [chartPeriod, setChartPeriod] = useState("this_year");
-  const [incomeMode, setIncomeMode] = useState("cash"); // "cash" | "earned"
   const [snoozed, setSnoozed] = useState(readSnoozed);
 
   const landlordId =
@@ -269,24 +268,12 @@ export default function LandlordHome() {
       if (byKey[dueYm]) byKey[dueYm].expected += amt;
 
       if (String(inv.status).toLowerCase() === "paid") {
-        if (incomeMode === "earned" && inv.billing_period_start && inv.billing_period_end) {
-          const s = new Date(inv.billing_period_start);
-          const e = new Date(inv.billing_period_end);
-          const span = Math.max(1, (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth()) + 1);
-          const monthly = Math.round(amt / span);
-          for (let m = 0; m < span; m++) {
-            const cur = new Date(s.getFullYear(), s.getMonth() + m, 1);
-            const k = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}`;
-            if (byKey[k]) byKey[k].collected += monthly;
-          }
-        } else {
-          const paidYm = String(inv.paid_at || inv.due_date || "").slice(0, 7);
-          if (byKey[paidYm]) byKey[paidYm].collected += amt;
-        }
+        const paidYm = String(inv.paid_at || inv.due_date || "").slice(0, 7);
+        if (byKey[paidYm]) byKey[paidYm].collected += amt;
       }
     }
     return buckets;
-  }, [invoices, chartPeriod, incomeMode]);
+  }, [invoices, chartPeriod]);
 
   const hasChartData = chartData.some((d) => d.collected > 0 || d.expected > 0);
 
@@ -425,7 +412,7 @@ export default function LandlordHome() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+        <div data-tour="kpi-cards" className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           <Link to="/dashboard/landlord/properties" className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
             <StatCard
               icon={Building2}
@@ -486,7 +473,7 @@ export default function LandlordHome() {
 
       {/* Row 3: Rental Income Overview (8 cols) + Needs Attention (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-8">
+        <Card data-tour="income-overview" className="lg:col-span-8">
           <CardHeader className="flex-col sm:flex-row sm:items-center">
             <div>
               <CardTitle>Rental Income Overview</CardTitle>
@@ -495,24 +482,6 @@ export default function LandlordHome() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setIncomeMode("cash")}
-                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${incomeMode === "cash" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
-                    }`}
-                >
-                  Cash received
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIncomeMode("earned")}
-                  className={`px-2.5 py-1 rounded-[8px] font-medium cursor-pointer ${incomeMode === "earned" ? "bg-[var(--lodale-surface)] text-[var(--lodale-ink)] shadow-xs" : "text-[var(--lodale-ink-muted)]"
-                    }`}
-                >
-                  Rent earned
-                </button>
-              </div>
               <div className="w-36">
                 <Select
                   id="income-period"
@@ -551,7 +520,7 @@ export default function LandlordHome() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-4">
+        <Card data-tour="needs-attention" className="lg:col-span-4">
           <CardHeader>
             <CardTitle>Needs Attention</CardTitle>
             <PreviewTag />
@@ -607,7 +576,7 @@ export default function LandlordHome() {
 
       {/* Row 4: My Properties (8 cols) + Recent Activity (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card className="lg:col-span-8">
+        <Card data-tour="income-overview" className="lg:col-span-8">
           <CardHeader>
             <CardTitle>My Properties</CardTitle>
             <Link
@@ -677,7 +646,7 @@ export default function LandlordHome() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-4">
+        <Card data-tour="needs-attention" className="lg:col-span-4">
           <CardHeader>
             <CardTitle>Recent Activity</CardTitle>
           </CardHeader>

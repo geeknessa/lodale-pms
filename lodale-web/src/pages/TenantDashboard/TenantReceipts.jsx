@@ -265,7 +265,7 @@ export default function TenantReceipts() {
           ]}
           rowActions={(r) => (
             <div className="inline-flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => setSelectedReceipt(r)}>QR</Button>
+              <Button size="sm" variant="secondary" onClick={() => setSelectedReceipt(r)}>View Receipt</Button>
               <Button size="sm" variant="ghost" onClick={() => window.print()} aria-label="Download PDF">
                 <Download className="h-3.5 w-3.5" />
               </Button>

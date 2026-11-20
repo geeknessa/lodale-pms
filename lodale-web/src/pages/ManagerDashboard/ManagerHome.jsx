@@ -104,6 +104,34 @@ export default function ManagerHome() {
     };
   }, [properties, leases, invoices, applications, maintenance, approvalRequests, selectedLandlord]);
 
+  const chartData = useMemo(() => {
+    const now = new Date();
+    const buckets = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      buckets.push({
+        key,
+        name: d.toLocaleString("en-NG", { month: "short" }),
+        collected: 0,
+        expected: 0,
+      });
+    }
+    const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]));
+    for (const inv of invoices) {
+      const amt = Number(inv.grand_total ?? inv.amount ?? 0);
+      const dueYm = String(inv.due_date || "").slice(0, 7);
+      if (byKey[dueYm]) byKey[dueYm].expected += amt;
+      if (String(inv.status).toLowerCase() === "paid") {
+        const paidYm = String(inv.paid_at || inv.due_date || "").slice(0, 7);
+        if (byKey[paidYm]) byKey[paidYm].collected += amt;
+      }
+    }
+    return buckets;
+  }, [invoices]);
+
+  const hasChartData = chartData.some((d) => d.collected > 0 || d.expected > 0);
+
   const attentionItems = [
     { id: "overdue", icon: AlertCircle, label: "Overdue rent", count: metrics.overdueCount, to: "/dashboard/manager/tenants" },
     { id: "apps", icon: ClipboardList, label: "New applications", count: metrics.pendingApps, to: "/dashboard/manager/applications" },
@@ -140,7 +168,7 @@ export default function ManagerHome() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+        <div data-tour="kpi-cards" className="grid grid-cols-2 lg:grid-cols-4 gap-6">
           <StatCard icon={Building2} label="Assigned Properties" value={metrics.totalProps} state="info" />
           <StatCard icon={Users} label="Active Tenants" value={metrics.activeTenants} state="success" />
           {canSeeFinance ? (
@@ -158,7 +186,33 @@ export default function ManagerHome() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <Card className={canSeeFinance ? "lg:col-span-5" : "lg:col-span-12"}>
+        {canSeeFinance && (
+          <Card data-tour="income-overview" className="lg:col-span-8">
+            <CardHeader>
+              <div>
+                <CardTitle>Rental Income Overview</CardTitle>
+                <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+                  Collected vs Expected rent (last 6 months)
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {hasChartData ? (
+                <BarChart
+                  data={chartData}
+                  series={[
+                    { key: "collected", label: "Collected", color: "var(--lodale-primary)" },
+                    { key: "expected", label: "Expected", color: "var(--lodale-accent)" },
+                  ]}
+                />
+              ) : (
+                <EmptyState icon={Wallet} title="No rent recorded yet" text="Collected invoices for this landlord will chart here." />
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        <Card data-tour="needs-attention" className={canSeeFinance ? "lg:col-span-4" : "lg:col-span-12"}>
           <CardHeader>
             <CardTitle>Needs Attention</CardTitle>
             <PreviewTag />
@@ -190,20 +244,49 @@ export default function ManagerHome() {
             )}
           </CardContent>
         </Card>
-
-        {canSeeFinance && (
-          <Card className="lg:col-span-7">
-            <CardHeader><CardTitle>Rental Income Overview</CardTitle></CardHeader>
-            <CardContent>
-              {metrics.totalCollected > 0 ? (
-                <BarChart data={[{ name: "Collected", value: metrics.totalCollected }]} />
-              ) : (
-                <EmptyState icon={Wallet} title="No rent recorded yet" text="Collected invoices for this landlord will chart here." />
-              )}
-            </CardContent>
-          </Card>
-        )}
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <div>
+            <CardTitle>Assigned Properties</CardTitle>
+            <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+              Properties delegated to you under {selectedLandlord?.landlordName || "this landlord"}
+            </p>
+          </div>
+          <Link to="/dashboard/manager/properties">
+            <Button size="sm" variant="secondary">View all</Button>
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {properties.length === 0 ? (
+            <EmptyState icon={Building2} title="No assigned properties" text="Properties assigned to you will appear here." />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {properties.slice(0, 6).map((p) => (
+                <Link
+                  key={p.id}
+                  to={`/dashboard/manager/properties/${p.id}`}
+                  className="group rounded-[16px] border border-[var(--lodale-border)] overflow-hidden bg-[var(--lodale-surface)] hover:border-[var(--lodale-primary)] transition-colors"
+                >
+                  <div className="h-32 w-full bg-[var(--lodale-surface-muted)] overflow-hidden flex items-center justify-center">
+                    {p.cover_image || p.images?.[0] ? (
+                      <img src={p.cover_image || p.images[0]} alt={p.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
+                    ) : (
+                      <Building2 className="h-6 w-6 text-[var(--lodale-ink-muted)]" />
+                    )}
+                  </div>
+                  <div className="p-3.5 space-y-1">
+                    <p className="text-sm font-semibold text-[var(--lodale-ink)] truncate">{p.title}</p>
+                    <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{p.city || "Nigeria"}</p>
+                    <p className="text-xs font-bold text-[var(--lodale-primary)] tabular-nums">{formatNaira(p.rent_amount || 0)}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Camera,
   Download,
   Edit,
   FilePlus2,
@@ -19,7 +18,6 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
   ConfirmDialog,
   Drawer,
   EmptyState,
@@ -39,7 +37,6 @@ import {
   Timeline,
 } from "../../components/ui";
 import { leaseService } from "../../services/leaseService";
-import { inspectionService } from "../../services/inspectionService";
 import { propertyService } from "../../services/propertyService";
 import { listOtherDocuments, updateOtherDocument, uploadOtherDocument } from "../../services/mock/documentsMock";
 import { LockedAction } from "../../components/Permitted";
@@ -74,11 +71,15 @@ export default function DocumentsPage({ managerMode = false } = {}) {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("leases");
   const [leases, setLeases] = useState([]);
-  const [inspections, setInspections] = useState([]);
   const [properties, setProperties] = useState([]);
   const [otherDocs, setOtherDocs] = useState([]);
 
   const [selectedLease, setSelectedLease] = useState(null);
+  const [customLeaseOpen, setCustomLeaseOpen] = useState(false);
+  const [customLeaseFile, setCustomLeaseFile] = useState(null);
+  const [customLeasePropId, setCustomLeasePropId] = useState("");
+  const [customLeaseTenant, setCustomLeaseTenant] = useState("");
+  const [uploadingCustomLease, setUploadingCustomLease] = useState(false);
   const [addendums, setAddendums] = useState({});
   const [addendumOpen, setAddendumOpen] = useState(false);
   const [addendumText, setAddendumText] = useState("");
@@ -110,14 +111,12 @@ export default function DocumentsPage({ managerMode = false } = {}) {
     setLoading(true);
     setErr("");
     try {
-      const [leaseRes, inspRes, propRes, docsRes] = await Promise.all([
+      const [leaseRes, propRes, docsRes] = await Promise.all([
         leaseService.getMyLeases().catch(() => []),
-        inspectionService.getAllInspections().catch(() => []),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
         listOtherDocuments().catch(() => []),
       ]);
       setLeases(Array.isArray(leaseRes) ? leaseRes : []);
-      setInspections(Array.isArray(inspRes) ? inspRes : []);
       setProperties(Array.isArray(propRes) ? propRes : propRes?.properties || []);
       setOtherDocs(Array.isArray(docsRes) ? docsRes : []);
     } catch (e) {
@@ -247,12 +246,26 @@ export default function DocumentsPage({ managerMode = false } = {}) {
     <div className="space-y-6">
       <PageHeader
         title="Documents"
-        description="Manage tenancy leases, move-in/out inspection reports, and shared property files."
+        description="Manage tenancy agreements, custom lease uploads, and shared property files."
         actions={
-          <Button onClick={openCreateLease}>
-            <Plus className="h-4 w-4" />
-            Create Lease
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCustomLeasePropId(properties[0]?.id ? String(properties[0].id) : "");
+                setCustomLeaseTenant("");
+                setCustomLeaseFile(null);
+                setCustomLeaseOpen(true);
+              }}
+            >
+              <Upload className="h-4 w-4" />
+              Upload Custom Lease
+            </Button>
+            <Button onClick={openCreateLease}>
+              <Plus className="h-4 w-4" />
+              Create Lease
+            </Button>
+          </div>
         }
       />
 
@@ -261,7 +274,6 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         onChange={setTab}
         tabs={[
           { id: "leases", label: "Leases", count: enrichedLeases.length },
-          { id: "inspections", label: "Inspection Reports", count: inspections.length },
           { id: "other", label: "Other Documents", count: otherDocs.filter((d) => !d.deleted).length },
         ]}
       />
@@ -351,48 +363,6 @@ export default function DocumentsPage({ managerMode = false } = {}) {
               );
             }}
           />
-        )
-      ) : tab === "inspections" ? (
-        inspections.length === 0 ? (
-          <EmptyState
-            icon={Camera}
-            title="No inspection reports yet"
-            text="Move-in and move-out inspection checklists with photos will appear here."
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {inspections.map((insp) => {
-              const photos = Array.isArray(insp.photos) ? insp.photos : [];
-              return (
-                <Card key={insp.id}>
-                  <CardContent className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">
-                          {insp.type === "move_out" ? "Move-out Inspection" : "Move-in Inspection"}
-                        </h3>
-                        <p className="text-xs text-[var(--lodale-ink-muted)]">
-                          {insp.location || "Property"} · {insp.date ? formatDate(insp.date) : "Scheduled"}
-                        </p>
-                      </div>
-                      <StatusChip
-                        status={String(insp.status).toLowerCase() === "completed" ? "verified" : "pending"}
-                        label={insp.status || "Pending"}
-                      />
-                    </div>
-                    {insp.notes && <p className="text-xs text-[var(--lodale-ink)]">{insp.notes}</p>}
-                    {photos.length > 0 && (
-                      <div className="flex gap-2 overflow-x-auto">
-                        {photos.slice(0, 4).map((url, idx) => (
-                          <img key={idx} src={url} alt={`Inspection ${idx + 1}`} className="h-16 w-20 rounded-[10px] object-cover border border-[var(--lodale-border)]" />
-                        ))}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
         )
       ) : (
         <div className="space-y-4">
@@ -510,7 +480,17 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         title={selectedLease?.propertyUnit || "Lease Agreement"}
         description={`Tenant: ${selectedLease?.tenantDisplay || "—"}`}
         footer={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {selectedLease && !selectedLease.tenant_signed && selectedLease.statusMeta?.label !== "Fully Signed" && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  triggerToast(`Lease sent to ${selectedLease.tenantDisplay} for signature.`, "success");
+                }}
+              >
+                <Send className="h-4 w-4" /> Send for Tenant Signature
+              </Button>
+            )}
             {selectedLease?.statusMeta?.label === "Fully Signed" && (
               <Button variant="secondary" onClick={() => setAddendumOpen(true)}>
                 <FilePlus2 className="h-4 w-4" /> Add addendum
@@ -553,11 +533,98 @@ export default function DocumentsPage({ managerMode = false } = {}) {
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-3">
                 Signature Trail
               </h4>
+              <div className="grid grid-cols-2 gap-2 mb-3 text-xs">
+                <div className="rounded-[12px] border border-[var(--lodale-border)] p-3">
+                  <p className="text-[var(--lodale-ink-muted)]">Landlord Signature</p>
+                  <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">
+                    {selectedLease.landlord_signed || selectedLease.statusMeta.label === "Fully Signed" ? "Signed" : "Pending"}
+                  </p>
+                </div>
+                <div className="rounded-[12px] border border-[var(--lodale-border)] p-3">
+                  <p className="text-[var(--lodale-ink-muted)]">Tenant Signature</p>
+                  <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">
+                    {selectedLease.tenant_signed || selectedLease.statusMeta.label === "Fully Signed" ? "Signed" : "Awaiting signature"}
+                  </p>
+                </div>
+              </div>
               <Timeline items={signatureTrailFor(selectedLease)} />
             </div>
           </div>
         )}
       </Drawer>
+
+      {/* Upload Custom Lease Modal */}
+      <Modal
+        isOpen={customLeaseOpen}
+        onClose={() => setCustomLeaseOpen(false)}
+        title="Upload Custom Lease Agreement"
+        description="Upload your own PDF or DOCX tenancy agreement to send to the tenant for digital signature."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCustomLeaseOpen(false)}>Cancel</Button>
+            <Button
+              loading={uploadingCustomLease}
+              onClick={async () => {
+                if (!customLeaseFile) {
+                  triggerToast("Please select a lease document file.", "warning");
+                  return;
+                }
+                setUploadingCustomLease(true);
+                try {
+                  const prop = properties.find((p) => String(p.id) === String(customLeasePropId));
+                  await leaseService.generateLease({
+                    propertyId: customLeasePropId || properties[0]?.id,
+                    tenantName: customLeaseTenant || "Tenant",
+                    startDate: new Date().toISOString().slice(0, 10),
+                    endDate: new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+                    rentAmount: Number(prop?.rent_amount || 0),
+                    customClauses: `Custom uploaded lease file: ${customLeaseFile.name}`,
+                    landlord_signed: true,
+                  });
+                  triggerToast(`Custom lease "${customLeaseFile.name}" uploaded and sent for tenant signature.`, "success");
+                  setCustomLeaseOpen(false);
+                  loadData();
+                } catch (e) {
+                  triggerToast(errorMessage(e, "Could not upload custom lease."), "error");
+                } finally {
+                  setUploadingCustomLease(false);
+                }
+              }}
+            >
+              Upload & Send for Signature
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Select
+            id="cl-prop"
+            label="Property"
+            value={customLeasePropId}
+            onChange={(e) => setCustomLeasePropId(e.target.value)}
+            options={properties.map((p) => ({ value: String(p.id), label: p.title || "Property" }))}
+          />
+          <Input
+            id="cl-tenant"
+            label="Tenant Name"
+            placeholder="e.g. Chinedu Okafor"
+            value={customLeaseTenant}
+            onChange={(e) => setCustomLeaseTenant(e.target.value)}
+          />
+          <label className="flex flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-[var(--lodale-border)] p-5 text-center cursor-pointer hover:border-[var(--lodale-primary)]">
+            <Upload className="h-5 w-5 text-[var(--lodale-primary)]" />
+            <span className="text-sm font-medium text-[var(--lodale-ink)]">
+              {customLeaseFile ? customLeaseFile.name : "Choose lease PDF or DOCX"}
+            </span>
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx"
+              className="hidden"
+              onChange={(e) => setCustomLeaseFile(e.target.files?.[0] || null)}
+            />
+          </label>
+        </div>
+      </Modal>
 
       {/* Create / Renew Lease Modal */}
       <Modal

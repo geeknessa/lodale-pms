@@ -175,6 +175,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                   <div key={item.id} className="space-y-1">
                     <button
                       type="button"
+                      data-tour={!isMobile ? `nav-${item.id}` : undefined}
                       onClick={() => toggleGroup(item.id)}
                       aria-expanded={isOpen}
                       className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
@@ -221,6 +222,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                 <NavLink
                   key={item.id}
                   to={item.to}
+                  data-tour={!isMobile ? `nav-${item.id}` : undefined}
                   onClick={() => isMobile && setMobileOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive

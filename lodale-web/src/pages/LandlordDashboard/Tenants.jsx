@@ -71,6 +71,7 @@ export default function Tenants({ managerMode = false } = {}) {
 
   const [endTarget, setEndTarget] = useState(null);
   const [ending, setEnding] = useState(false);
+  const [moreTenant, setMoreTenant] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -129,9 +130,13 @@ export default function Tenants({ managerMode = false } = {}) {
 
   const summary = useMemo(() => {
     const overdueCount = rows.filter((r) => r.rentStatus === "overdue").length;
-    const totalOwed = rows.reduce((s, r) => s + r.balance, 0);
-    return { total: rows.length, overdueCount, totalOwed };
-  }, [rows]);
+    const totalReceived = invoices.reduce((s, i) => {
+      const st = String(i.status || "").toLowerCase();
+      if (st === "paid") return s + Number(i.paid_amount ?? i.grand_total ?? i.amount ?? 0);
+      return s + Number(i.paid_amount || 0);
+    }, 0);
+    return { total: rows.length, overdueCount, totalReceived };
+  }, [rows, invoices]);
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -240,7 +245,7 @@ export default function Tenants({ managerMode = false } = {}) {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <StatCard icon={Users} label="Total Tenants" value={summary.total} state="info" />
             <StatCard icon={AlertCircle} label="Overdue" value={summary.overdueCount} state={summary.overdueCount > 0 ? "danger" : "success"} />
-            <StatCard icon={Wallet} label="Total Owed" value={formatNaira(summary.totalOwed)} state={summary.totalOwed > 0 ? "warning" : "success"} />
+            <StatCard icon={Wallet} label="Total Received" value={formatNaira(summary.totalReceived)} state="success" />
           </div>
 
           <FilterBar search={search} onSearchChange={setSearch} searchPlaceholder="Search tenants, properties, or units..." />
@@ -314,17 +319,12 @@ export default function Tenants({ managerMode = false } = {}) {
               ]}
               rowActions={(r) => (
                 <div className="inline-flex flex-wrap justify-end gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => sendReminder(r)}>Reminder</Button>
                   <Button size="sm" variant="secondary" onClick={() => { setPayModalTenant(r); setPayAmount(String(r.balance || "")); }}>
                     Record payment
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => navigate(`/dashboard/${managerMode ? "manager" : "landlord"}/chat`)}>Message</Button>
-                  <Button size="sm" variant="ghost" onClick={() => openDrawer(r)}>Lease</Button>
-                  {managerMode ? (
-                    <LockedAction perm="manage_tenancies" target={r.name} label="End" onAction={() => setEndTarget(r)} />
-                  ) : (
-                    <Button size="sm" variant="danger" onClick={() => setEndTarget(r)}>End</Button>
-                  )}
+                  <Button size="sm" variant="ghost" onClick={() => setMoreTenant(r)}>
+                    More
+                  </Button>
                 </div>
               )}
             />
@@ -456,6 +456,75 @@ export default function Tenants({ managerMode = false } = {}) {
             <Button type="submit" loading={savingPay}>Save Payment</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(moreTenant)}
+        onClose={() => setMoreTenant(null)}
+        title={moreTenant ? `Actions · ${moreTenant.name}` : "Tenant Actions"}
+        description={moreTenant?.propertyUnit || ""}
+        size="sm"
+      >
+        {moreTenant && (
+          <div className="flex flex-col gap-2">
+            <Button
+              variant="secondary"
+              className="justify-start"
+              onClick={() => {
+                const target = moreTenant;
+                setMoreTenant(null);
+                sendReminder(target);
+              }}
+            >
+              <Bell className="h-4 w-4" /> Send Rent Reminder
+            </Button>
+            <Button
+              variant="secondary"
+              className="justify-start"
+              onClick={() => {
+                setMoreTenant(null);
+                navigate(`/dashboard/${managerMode ? "manager" : "landlord"}/chat`);
+              }}
+            >
+              <MessageSquare className="h-4 w-4" /> Message Tenant
+            </Button>
+            <Button
+              variant="secondary"
+              className="justify-start"
+              onClick={() => {
+                const target = moreTenant;
+                setMoreTenant(null);
+                openDrawer(target);
+              }}
+            >
+              View Lease & History
+            </Button>
+            {managerMode ? (
+              <LockedAction
+                perm="manage_tenancies"
+                target={moreTenant.name}
+                label="End Tenancy"
+                onAction={() => {
+                  const target = moreTenant;
+                  setMoreTenant(null);
+                  setEndTarget(target);
+                }}
+              />
+            ) : (
+              <Button
+                variant="danger"
+                className="justify-start"
+                onClick={() => {
+                  const target = moreTenant;
+                  setMoreTenant(null);
+                  setEndTarget(target);
+                }}
+              >
+                End Tenancy
+              </Button>
+            )}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

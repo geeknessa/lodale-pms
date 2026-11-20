@@ -255,7 +255,9 @@ export default function App() {
                     <Route path="support" element={<AdminSupportChat />} />
                     <Route path="recycle-bin" element={<Navigate to="/admin/platform-settings?tab=recycle-bin" replace />} />
                     <Route path="payments" element={<AdminPayments />} />
+                    <Route path="audit" element={<AdminAuditLog />} />
                     <Route path="audit-log" element={<AdminAuditLog />} />
+                    <Route path="platform-settings" element={<AdminSettings />} />
                     <Route path="settings" element={<AdminSettings />} />
                     <Route path="profile" element={<AdminProfile />} />
                     <Route path="*" element={<Navigate to="overview" replace />} />

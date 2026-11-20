@@ -27,6 +27,7 @@ import { chatService } from "../../../services/chatService";
 import { inspectionService } from "../../../services/inspectionService";
 import { requestGuarantorConfirmation } from "../../../services/mock/guarantorMock";
 import { usePermissions } from "../../../hooks/usePermissions";
+import LeaseBuilderModal from "../../../components/LeaseBuilderModal";
 import { triggerToast } from "../../../context/ToastContext";
 
 const COLUMNS = [
@@ -63,6 +64,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
   const [stageFilter, setStageFilter] = useState("all");
   const [propertyFilter, setPropertyFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [leaseApp, setLeaseApp] = useState(null);
   const [compareIds, setCompareIds] = useState([]);
   const [compareOpen, setCompareOpen] = useState(false);
 
@@ -148,6 +150,9 @@ export default function LandlordApplications({ managerMode = false } = {}) {
       setApps((prev) => prev.map((a) => (a.id === app.id ? { ...a, status: nextStatus } : a)));
       if (activeApp?.id === app.id) setActiveApp((prev) => ({ ...prev, status: nextStatus, stage: normalizeStage(nextStatus) }));
       triggerToast(`Application updated to ${nextStatus}.`, "success");
+      if (nextStatus === "approved") {
+        setLeaseApp(app);
+      }
     } catch (e) {
       triggerToast(errorMessage(e, "Could not update application status."), "error");
     } finally {
@@ -296,13 +301,15 @@ export default function LandlordApplications({ managerMode = false } = {}) {
               ),
             },
             { key: "applicantName", label: "Applicant", sortable: true },
-            { key: "unitLabel", label: "Unit" },
+            { key: "unitLabel", label: "Property / Unit" },
             { key: "created_at", label: "Date", render: (a) => formatDate(a.created_at) },
             { key: "stage", label: "Status", render: (a) => <StatusChip status={stageChip(a.stage)} label={a.stage.replace("_", " ")} /> },
           ]}
           rowActions={(a) => (
             <div className="inline-flex gap-1">
-              {canDecide ? (
+              {a.stage === "approved" ? (
+                <Button size="sm" variant="primary" onClick={() => setLeaseApp(a)}>Create Lease</Button>
+              ) : canDecide ? (
                 <Button size="sm" variant="secondary" onClick={() => updateStage(a, "approved")}>Approve</Button>
               ) : (
                 <Button size="sm" variant="secondary" onClick={() => { triggerToast("Recommended to landlord for approval.", "success"); }}>Recommend</Button>
@@ -384,7 +391,11 @@ export default function LandlordApplications({ managerMode = false } = {}) {
             </div>
 
             <div className="flex flex-wrap gap-2 pt-3 border-t border-[var(--lodale-border)]">
-              {canDecide ? (
+              {activeApp.stage === "approved" ? (
+                <Button size="sm" onClick={() => setLeaseApp(activeApp)}>
+                  <CheckCircle2 className="h-4 w-4" /><span>Create & Sign Lease</span>
+                </Button>
+              ) : canDecide ? (
                 <Button size="sm" onClick={() => updateStage(activeApp, "approved")} loading={submitting}>
                   <CheckCircle2 className="h-4 w-4" /><span>Approve</span>
                 </Button>
@@ -454,6 +465,28 @@ export default function LandlordApplications({ managerMode = false } = {}) {
           ))}
         </div>
       </Modal>
+
+      <LeaseBuilderModal
+        isOpen={Boolean(leaseApp)}
+        onClose={() => setLeaseApp(null)}
+        application={leaseApp}
+        property={{
+          id: leaseApp?.property_id,
+          title: leaseApp?.propertyTitle,
+          rent_amount: leaseApp?.property?.rent_amount || leaseApp?.rent_amount || 0,
+          rent_period: leaseApp?.property?.rent_period || "annually",
+        }}
+        tenant={{
+          id: leaseApp?.tenant_id || leaseApp?.tenantId,
+          full_name: leaseApp?.applicantName,
+          email: leaseApp?.email || leaseApp?.tenant_email,
+          preferred_move_in_date: leaseApp?.preferred_move_in_date,
+        }}
+        onSuccess={() => {
+          setLeaseApp(null);
+          triggerToast("Lease generated and sent to tenant for signature.", "success");
+        }}
+      />
     </div>
   );
 }

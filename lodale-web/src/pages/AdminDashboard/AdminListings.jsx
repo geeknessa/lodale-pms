@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, Building2, Home, PauseCircle, Star } from "lucide-react";
+import { Building2, FileText, Home, PauseCircle, ShieldCheck, Star } from "lucide-react";
 import {
   Badge,
   Button,
@@ -24,7 +24,7 @@ import {
 import { propertyService } from "../../services/propertyService";
 import { adminService } from "../../services/adminService";
 import AdminRequests from "./AdminRequests";
-import { recordAuditLog } from "../../services/mock/adminStore";
+import { getAutoApprovalPaused, recordAuditLog } from "../../services/mock/adminStore";
 import { triggerToast } from "../../context/ToastContext";
 
 function listingChip(status = "") {
@@ -252,19 +252,23 @@ export default function AdminListings() {
                 { key: "rent_amount", label: "Rent", numeric: true, sortable: true, render: (l) => formatNaira(l.rent_amount || 0) },
                 { key: "status", label: "Status", render: (l) => <StatusChip status={l.chip.status} label={l.chip.label} /> },
                 {
-                  key: "signals",
-                  label: "Signals & Reports",
-                  render: (l) => (
-                    <div className="flex flex-wrap gap-1">
-                      {l.reportsCount > 0 && <Badge variant="danger">{l.reportsCount} reports</Badge>}
-                      {l.signals.map((sig) => (
-                        <Badge key={sig} variant="warning">
-                          <AlertTriangle className="h-3 w-3" /> {sig}
+                  key: "approval_mode",
+                  label: "Auto / Manual",
+                  render: (l) => {
+                    const isManual =
+                      l.approval_type === "manual" ||
+                      l.signals.length > 0 ||
+                      l.chip.label === "Pending" ||
+                      l.chip.label === "Rejected";
+                    return (
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant={isManual ? "warning" : "verified"}>
+                          {isManual ? "Manual" : "Auto-approved"}
                         </Badge>
-                      ))}
-                      {l.reportsCount === 0 && l.signals.length === 0 && <span className="text-xs text-[var(--lodale-ink-muted)]">Clean</span>}
-                    </div>
-                  ),
+                        {l.reportsCount > 0 && <Badge variant="danger">{l.reportsCount} reports</Badge>}
+                      </div>
+                    );
+                  },
                 },
                 { key: "created_at", label: "Listed", render: (l) => (l.created_at ? formatDate(l.created_at) : "—") },
               ]}
@@ -376,8 +380,8 @@ export default function AdminListings() {
                   {(Array.isArray(selectedListing.images) && selectedListing.images.length > 0
                     ? selectedListing.images
                     : selectedListing.cover_image
-                    ? [selectedListing.cover_image]
-                    : []
+                      ? [selectedListing.cover_image]
+                      : []
                   )
                     .slice(0, 4)
                     .map((src, idx) => (
@@ -394,6 +398,68 @@ export default function AdminListings() {
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Landlord</p>
                   <p className="font-semibold text-[var(--lodale-ink)]">{selectedListing.landlord_name || "—"}</p>
                   <p className="text-xs text-[var(--lodale-ink-muted)]">{selectedListing.landlord_email || ""} · {selectedListing.address_line1 || selectedListing.city || ""}</p>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5" /> Auto-Approval Status
+                    </p>
+                    <Badge variant={getAutoApprovalPaused() ? "warning" : "verified"}>
+                      Engine: {getAutoApprovalPaused() ? "Paused" : "Active"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-[var(--lodale-ink-muted)]">Approval Path</span>
+                    <Badge
+                      variant={
+                        selectedListing.approval_type === "manual" || selectedListing.signals?.length > 0
+                          ? "warning"
+                          : "verified"
+                      }
+                    >
+                      {selectedListing.approval_type === "manual" || selectedListing.signals?.length > 0
+                        ? "Manual Review Required"
+                        : "Auto-approved"}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5" /> Uploaded Documents
+                  </p>
+                  {selectedListing.ownership_doc_url || selectedListing.ownership_proof_url || selectedListing.ownership_doc || (Array.isArray(selectedListing.documents) && selectedListing.documents.length > 0) ? (
+                    <div className="space-y-1.5">
+                      {(Array.isArray(selectedListing.documents) && selectedListing.documents.length > 0
+                        ? selectedListing.documents
+                        : [
+                          {
+                            name: selectedListing.ownership_doc_type || "Ownership Proof / Deed",
+                            url: selectedListing.ownership_doc_url || selectedListing.ownership_proof_url || selectedListing.ownership_doc,
+                          },
+                        ]
+                      ).map((doc, idx) => (
+                        <div key={idx} className="flex items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
+                          <span className="font-medium text-[var(--lodale-ink)] truncate">{doc.name || `Document ${idx + 1}`}</span>
+                          {typeof doc.url === "string" && doc.url.startsWith("http") ? (
+                            <a href={doc.url} target="_blank" rel="noreferrer" className="font-semibold text-[var(--lodale-primary)] hover:underline shrink-0">
+                              View file
+                            </a>
+                          ) : (
+                            <Badge variant="verified">Verified on file</Badge>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
+                      <span className="text-[var(--lodale-ink)]">Title / Ownership Verification</span>
+                      <Badge variant={selectedListing.landlord_verified === false ? "warning" : "verified"}>
+                        {selectedListing.landlord_verified === false ? "Pending upload" : "On file"}
+                      </Badge>
+                    </div>
+                  )}
                 </div>
 
                 {selectedListing.signals?.length > 0 && (

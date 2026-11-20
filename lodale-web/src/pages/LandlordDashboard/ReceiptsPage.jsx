@@ -746,10 +746,21 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         title={selectedReceipt?.receiptNumber || "Receipt"}
         description="Sequential read-only receipt with public QR verification."
         footer={
-          <Button variant="secondary" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" />
-            Download / Print PDF
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              onClick={() => {
+                triggerToast(`Receipt ${selectedReceipt?.receiptNumber || ""} sent to ${selectedReceipt?.tenantDisplay || "tenant"}.`, "success");
+              }}
+            >
+              <Send className="h-4 w-4" />
+              Send Receipt
+            </Button>
+            <Button variant="secondary" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              Download / Print PDF
+            </Button>
+          </div>
         }
       >
         {selectedReceipt && (
