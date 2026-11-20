@@ -414,7 +414,7 @@ export function seedDemoData() {
       units: [
         { id: "unit-palm-a1", name: "Unit 1", block: "Block A", annualRent: 1200000, paymentPlan: "annual", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-amina" },
         { id: "unit-palm-a2", name: "Unit 2", block: "Block A", annualRent: 1200000, paymentPlan: "bi-annual", rent: 1200000, status: "occupied", tenant_id: "usr-tenant-chika" },
-        { id: "unit-palm-a3", name: "Unit 3", block: "Block A", annualRent: 1350000, paymentPlan: "annual", rent: 1350000, status: "vacant", tenant_id: null },
+        { id: "unit-palm-a3", name: "Unit 3", block: "Block A", annualRent: 1400000, paymentPlan: "quarterly", rent: 1400000, serviceCharge: 150000, cautionDeposit: 140000, status: "vacant", tenant_id: null },
       ],
       created_at: daysFromNow(-300),
     },
@@ -2326,5 +2326,12 @@ export function seedDemoData() {
     tenantPassportExtras,
     autopayByUser: { "usr-tenant-babajide": false, "usr-tenant-amina": true },
     snoozedAttention: {},
+    demoClockOffsetMs: 0,
+    viewings: [],
+    guarantors: [],
+    outbox: [],
+    notificationPreferences: {
+      "usr-landlord-deji": { in_app: true, email: true, sms: true },
+    },
   };
 }

@@ -516,7 +516,24 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         footer={
           <div className="flex flex-wrap gap-2">
             {selectedLease && !selectedLease.landlord_signed && (
-              <LockedAction permission="sign_leases" reason="You do not have permission to sign leases.">
+              managerMode ? (
+                <LockedAction
+                  perm="sign_leases"
+                  label="Countersign Lease"
+                  variant="primary"
+                  target={selectedLease.propertyUnit}
+                  onAction={async () => {
+                    try {
+                      const updated = await leaseService.signLease(selectedLease.id);
+                      triggerToast("Lease countersigned!", "success");
+                      setSelectedLease((prev) => (prev ? { ...prev, ...updated, statusMeta: leaseStatusMeta(updated || prev) } : null));
+                      loadData();
+                    } catch (e) {
+                      triggerToast(errorMessage(e, "Unable to sign lease."), "error");
+                    }
+                  }}
+                />
+              ) : (
                 <Button
                   onClick={async () => {
                     try {
@@ -531,7 +548,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 >
                   Countersign Lease
                 </Button>
-              </LockedAction>
+              )
             )}
             {selectedLease && !["executed", "signed", "active", "ready_for_move_in"].includes(String(selectedLease.status).toLowerCase()) && (
               <Button variant="outline" onClick={() => setReviseOpen(true)}>
