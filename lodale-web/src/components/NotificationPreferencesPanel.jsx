@@ -9,6 +9,7 @@ import {
   notify,
   saveUserNotificationPreferences,
 } from "../lib/notifications";
+import { isSoundEnabled, setSoundEnabled } from "../lib/notifications/sound";
 import { safeGetItem } from "../utils/safeStorage";
 import { triggerToast } from "../context/ToastContext";
 
@@ -30,7 +31,10 @@ const CHANNELS = [
 
 export default function NotificationPreferencesPanel() {
   const userId = readUserId() || "usr-landlord-deji";
-  const [prefs, setPrefs] = useState(() => getUserNotificationPreferences(getDemoStore(), userId));
+  const [prefs, setPrefs] = useState(() => {
+    const base = getUserNotificationPreferences(getDemoStore(), userId);
+    return { ...base, soundEnabled: isSoundEnabled(userId) || Boolean(base.soundEnabled) };
+  });
   const [savedBanner, setSavedBanner] = useState(false);
 
   const toggleCell = (cat, ch) => {
@@ -50,6 +54,7 @@ export default function NotificationPreferencesPanel() {
 
   const handleSave = () => {
     saveUserNotificationPreferences(userId, prefs);
+    setSoundEnabled(userId, Boolean(prefs.soundEnabled));
     setSavedBanner(true);
     triggerToast("Notification preferences saved.", "success");
   };
@@ -120,6 +125,23 @@ export default function NotificationPreferencesPanel() {
                 setSavedBanner(false);
               }}
               aria-label="Chat Digest Batching"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 md:col-span-2 pt-3 border-t border-[var(--lodale-border)]">
+            <div>
+              <p className="text-sm font-medium text-[var(--lodale-ink)]">Play a sound for new notifications</p>
+              <p className="text-xs text-[var(--lodale-ink-muted)]">
+                Plays a soft tone when new alerts arrive (off by default, max once every 10 seconds).
+              </p>
+            </div>
+            <Switch
+              checked={Boolean(prefs.soundEnabled)}
+              onChange={(val) => {
+                setPrefs((p) => ({ ...p, soundEnabled: val }));
+                setSoundEnabled(userId, val);
+                setSavedBanner(false);
+              }}
+              aria-label="Play a sound for new notifications"
             />
           </div>
         </div>

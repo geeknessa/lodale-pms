@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -37,10 +37,84 @@ import { resetApp } from "../lib/resetApp";
 import { advanceDemoTime, jumpToDate, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
 import { runDueJobs } from "../lib/notifications/scheduler";
 import { formatRelativeTime } from "../lib/notifications/renderer";
+import { playNotificationSound, registerSoundGestureListener } from "../lib/notifications/sound";
 import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
+import { IS_MOCK_MODE } from "../lib/mode";
 
-const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
+function isUrgentNotification(n) {
+  if (!n) return false;
+  const prio = String(n.priority || n.severity || "").toLowerCase();
+  if (prio === "urgent" || prio === "high" || prio === "critical") return true;
+  const key = String(n.eventKey || n.type || n.title || "").toLowerCase();
+  return key.includes("overdue") || key.includes("urgent") || key.includes("dispute") || key.includes("rejected") || key.includes("failed");
+}
+
+function getNavItemCategories(itemId, role) {
+  switch (itemId) {
+    case "applications":
+      return ["applications"];
+    case "maintenance":
+      return ["maintenance"];
+    case "chat":
+      return ["chat"];
+    case "support":
+      return ["support"];
+    case "receipts":
+    case "accounting":
+    case "finance-receipts":
+    case "finance":
+      return ["receipts", "payments"];
+    case "documents":
+      return ["leases"];
+    case "managers":
+      return ["managers"];
+    case "properties":
+      return ["properties"];
+    case "tenants":
+      return ["tenants"];
+    case "search":
+      return role === "tenant" ? ["properties", "listings"] : [];
+    case "users":
+      return ["users"];
+    case "listings":
+      return ["listings"];
+    case "reviews":
+      return ["reviews"];
+    case "payments":
+      return ["payments"];
+    default:
+      return [];
+  }
+}
+
+function getNavAttention(itemId, categoryCounts, notifications, role) {
+  const cats = getNavItemCategories(itemId, role);
+  if (cats.length === 0) return { count: 0, urgent: false };
+
+  let count = 0;
+  for (const c of cats) {
+    if (c === "payments" && cats.includes("receipts")) {
+      // Avoid double counting if receipts already mirrors payments
+      count = Math.max(count, Number(categoryCounts?.[c] || 0));
+    } else {
+      count += Number(categoryCounts?.[c] || 0);
+    }
+  }
+
+  const urgent =
+    count > 0 &&
+    Array.isArray(notifications) &&
+    notifications.some(
+      (n) =>
+        !n.is_read &&
+        !n.deletedAt &&
+        cats.includes(String(n.category || "").toLowerCase()) &&
+        isUrgentNotification(n)
+    );
+
+  return { count, urgent };
+}
 
 function formatToday() {
   return new Intl.DateTimeFormat("en-NG", {
@@ -62,9 +136,32 @@ export default function DashboardLayout({ role = "landlord" }) {
   const location = useLocation();
   const signOut = useSignOut();
   const { profile } = useProfileSync();
+  const [bellPulsing, setBellPulsing] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const bellPulseTimerRef = useRef(null);
+
+  useEffect(() => {
+    registerSoundGestureListener();
+    return () => {
+      if (bellPulseTimerRef.current) clearTimeout(bellPulseTimerRef.current);
+    };
+  }, []);
+
   const { notifications, unreadCount, categoryCounts, markAsRead, markAllAsRead } = useNotifications({
     onNewNotification: (n) => {
-      if (n?.title) triggerToast(n.title, "info");
+      if (n?.title) {
+        triggerToast(n.title, "info");
+        setLiveAnnouncement(`New notification: ${n.title}${n.message ? `. ${n.message}` : ""}`);
+      }
+      setBellPulsing(true);
+      if (bellPulseTimerRef.current) clearTimeout(bellPulseTimerRef.current);
+      bellPulseTimerRef.current = setTimeout(() => setBellPulsing(false), 10_000);
+
+      playNotificationSound({
+        urgent: isUrgentNotification(n),
+        userId: profile?.id,
+        actorId: n?.actorId || n?.actor_id,
+      });
     },
   });
 
@@ -198,6 +295,7 @@ export default function DashboardLayout({ role = "landlord" }) {
               const Icon = item.icon;
               if (item.children) {
                 const isOpen = Boolean(openGroups[item.id]);
+                const groupAtt = getNavAttention(item.id, categoryCounts, notifications, role);
                 return (
                   <div key={item.id} className="space-y-1">
                     <button
@@ -207,35 +305,90 @@ export default function DashboardLayout({ role = "landlord" }) {
                       aria-expanded={isOpen}
                       className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
                     >
-                      <span className="flex items-center gap-2.5">
-                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {(!collapsed || isMobile) && <span>{item.label}</span>}
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="relative inline-flex shrink-0">
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {groupAtt.count > 0 && collapsed && !isMobile && (
+                            <span
+                              data-attention-pulse="true"
+                              data-attention-urgent={groupAtt.urgent ? "true" : "false"}
+                              aria-label={`${item.label}: ${groupAtt.count} unread`}
+                              className={`lodale-pulse-dot absolute -top-1 -right-1 ${groupAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                            />
+                          )}
+                        </span>
+                        {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
                       </span>
                       {(!collapsed || isMobile) && (
-                        <ChevronDown
-                          className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                          aria-hidden="true"
-                        />
+                        <span className="flex items-center gap-2 shrink-0">
+                          {groupAtt.count > 0 && (
+                            <span
+                              className="inline-flex items-center gap-1.5"
+                              aria-label={`${item.label}: ${groupAtt.count} unread`}
+                            >
+                              <span
+                                data-attention-pulse="true"
+                                data-attention-urgent={groupAtt.urgent ? "true" : "false"}
+                                className={`lodale-pulse-dot ${groupAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                              />
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${groupAtt.urgent
+                                  ? "bg-[var(--lodale-danger)] text-white"
+                                  : "bg-[var(--lodale-accent)] text-[#07130D]"
+                                  }`}
+                              >
+                                {groupAtt.count > 99 ? "99+" : groupAtt.count}
+                              </span>
+                            </span>
+                          )}
+                          <ChevronDown
+                            className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </span>
                       )}
                     </button>
                     {isOpen && (!collapsed || isMobile) && (
                       <div className="ml-4 space-y-1 border-l border-white/15 pl-2.5">
                         {item.children.map((child) => {
                           const ChildIcon = child.icon;
+                          const childAtt = getNavAttention(child.id, categoryCounts, notifications, role);
                           return (
                             <NavLink
                               key={child.id}
                               to={child.to}
                               onClick={() => isMobile && setMobileOpen(false)}
                               className={({ isActive }) =>
-                                `flex items-center gap-2.5 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
+                                `flex items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
                                   ? "bg-[var(--lodale-sidebar-active)] text-white"
                                   : "text-white/75 hover:bg-white/10 hover:text-white"
                                 }`
                               }
                             >
-                              <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>{child.label}</span>
+                              <span className="flex items-center gap-2.5 min-w-0">
+                                <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{child.label}</span>
+                              </span>
+                              {childAtt.count > 0 && (
+                                <span
+                                  className="inline-flex items-center gap-1.5 shrink-0"
+                                  aria-label={`${child.label}: ${childAtt.count} unread`}
+                                >
+                                  <span
+                                    data-attention-pulse="true"
+                                    data-attention-urgent={childAtt.urgent ? "true" : "false"}
+                                    className={`lodale-pulse-dot ${childAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                                  />
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${childAtt.urgent
+                                      ? "bg-[var(--lodale-danger)] text-white"
+                                      : "bg-[var(--lodale-accent)] text-[#07130D]"
+                                      }`}
+                                  >
+                                    {childAtt.count > 99 ? "99+" : childAtt.count}
+                                  </span>
+                                </span>
+                              )}
                             </NavLink>
                           );
                         })}
@@ -245,6 +398,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                 );
               }
 
+              const att = getNavAttention(item.id, categoryCounts, notifications, role);
               return (
                 <NavLink
                   key={item.id}
@@ -258,42 +412,40 @@ export default function DashboardLayout({ role = "landlord" }) {
                     }`
                   }
                 >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {(!collapsed || isMobile) && <span>{item.label}</span>}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="relative inline-flex shrink-0">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {att.count > 0 && collapsed && !isMobile && (
+                        <span
+                          data-attention-pulse="true"
+                          data-attention-urgent={att.urgent ? "true" : "false"}
+                          aria-label={`${item.label}: ${att.count} unread`}
+                          className={`lodale-pulse-dot absolute -top-1 -right-1 ${att.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                        />
+                      )}
+                    </span>
+                    {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
                   </span>
-                  {(() => {
-                    const badgeCount =
-                      item.id === "applications"
-                        ? categoryCounts.applications
-                        : item.id === "maintenance"
-                          ? categoryCounts.maintenance
-                          : item.id === "chat" || item.id === "support"
-                            ? (item.id === "support" ? categoryCounts.support : categoryCounts.chat)
-                            : item.id === "receipts" || item.id === "accounting"
-                              ? categoryCounts.receipts
-                              : item.id === "documents"
-                                ? categoryCounts.leases
-                                : item.id === "managers"
-                                  ? categoryCounts.managers
-                                  : item.id === "properties"
-                                    ? categoryCounts.properties
-                                    : item.id === "users"
-                                      ? categoryCounts.users
-                                      : item.id === "listings"
-                                        ? categoryCounts.listings
-                                        : item.id === "reviews"
-                                          ? categoryCounts.reviews
-                                          : item.id === "payments"
-                                            ? categoryCounts.payments
-                                            : 0;
-                    if (badgeCount <= 0 || (collapsed && !isMobile)) return null;
-                    return (
-                      <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
-                        {badgeCount > 99 ? "99+" : badgeCount}
+                  {att.count > 0 && (!collapsed || isMobile) && (
+                    <span
+                      className="inline-flex items-center gap-1.5 shrink-0"
+                      aria-label={`${item.label}: ${att.count} unread`}
+                    >
+                      <span
+                        data-attention-pulse="true"
+                        data-attention-urgent={att.urgent ? "true" : "false"}
+                        className={`lodale-pulse-dot ${att.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                      />
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${att.urgent
+                          ? "bg-[var(--lodale-danger)] text-white"
+                          : "bg-[var(--lodale-accent)] text-[#07130D]"
+                          }`}
+                      >
+                        {att.count > 99 ? "99+" : att.count}
                       </span>
-                    );
-                  })()}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -352,10 +504,16 @@ export default function DashboardLayout({ role = "landlord" }) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              className="md:hidden rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+              aria-label={unreadCount > 0 ? `Open navigation menu (${unreadCount} unread)` : "Open navigation menu"}
+              className="relative md:hidden rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
             >
               <Menu className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span
+                  data-attention-pulse="true"
+                  className="lodale-pulse-dot absolute top-1.5 right-1.5"
+                />
+              )}
             </button>
             {!isHomePage && role !== "admin" && (
               <div className="min-w-0 md:hidden">
@@ -419,18 +577,26 @@ export default function DashboardLayout({ role = "landlord" }) {
 
             {/* Notifications Bell */}
             <div className="relative" data-tour="notifications">
+              <div role="status" aria-live="polite" className="sr-only">
+                {liveAnnouncement}
+              </div>
               <button
                 type="button"
                 onClick={() => {
                   setNotifOpen((o) => !o);
                   setAvatarMenuOpen(false);
+                  setBellPulsing(false);
                 }}
-                aria-label="Notifications"
-                className="relative rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+                aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
+                data-bell-pulse={bellPulsing ? "true" : "false"}
+                className={`relative rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer ${bellPulsing ? "lodale-bell-pulse" : ""}`}
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--lodale-danger)] px-1 text-[10px] font-bold text-white tabular-nums">
+                  <span
+                    aria-label={`${unreadCount} unread notifications`}
+                    className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--lodale-danger)] px-1 text-[10px] font-bold text-white tabular-nums"
+                  >
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
@@ -775,22 +941,33 @@ export default function DashboardLayout({ role = "landlord" }) {
           className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)]/95 backdrop-blur px-1 py-1"
         >
           {[
-            { label: "Home", to: "/dashboard/tenant/home", icon: LayoutDashboard },
-            { label: "Search", to: "/dashboard/tenant/search", icon: Search },
-            { label: "Apps", to: "/dashboard/tenant/applications", icon: ClipboardList },
-            { label: "Chat", to: "/dashboard/tenant/chat", icon: MessageSquare },
+            { id: "home", label: "Home", to: "/dashboard/tenant/home", icon: LayoutDashboard },
+            { id: "search", label: "Search", to: "/dashboard/tenant/search", icon: Search },
+            { id: "applications", label: "Apps", to: "/dashboard/tenant/applications", icon: ClipboardList },
+            { id: "chat", label: "Chat", to: "/dashboard/tenant/chat", icon: MessageSquare },
           ].map((tab) => {
             const TabIcon = tab.icon;
+            const tabAtt = getNavAttention(tab.id, categoryCounts, notifications, role);
             return (
               <NavLink
                 key={tab.to}
                 to={tab.to}
                 className={({ isActive }) =>
-                  `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
+                  `relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
                   }`
                 }
               >
-                <TabIcon className="h-4 w-4" aria-hidden="true" />
+                <span className="relative inline-flex">
+                  <TabIcon className="h-4 w-4" aria-hidden="true" />
+                  {tabAtt.count > 0 && (
+                    <span
+                      data-attention-pulse="true"
+                      data-attention-urgent={tabAtt.urgent ? "true" : "false"}
+                      aria-label={`${tab.label}: ${tabAtt.count} unread`}
+                      className={`lodale-pulse-dot absolute -top-1 -right-1.5 ${tabAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                    />
+                  )}
+                </span>
                 <span>{tab.label}</span>
               </NavLink>
             );
@@ -798,9 +975,18 @@ export default function DashboardLayout({ role = "landlord" }) {
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium text-[var(--lodale-ink-muted)] cursor-pointer"
+            className="relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium text-[var(--lodale-ink-muted)] cursor-pointer"
           >
-            <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            <span className="relative inline-flex">
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              {(categoryCounts.maintenance > 0 || categoryCounts.receipts > 0 || categoryCounts.leases > 0) && (
+                <span
+                  data-attention-pulse="true"
+                  aria-label="More menu has unread items"
+                  className="lodale-pulse-dot absolute -top-1 -right-1.5"
+                />
+              )}
+            </span>
             <span>More</span>
           </button>
         </nav>
