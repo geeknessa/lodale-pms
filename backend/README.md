@@ -31,3 +31,4 @@ node --test tests/stage2ListingsLeases.test.js
 node --test tests/stage3Payments.test.js
 node --test tests/stage4ManagersAdmin.test.js
 ```
+

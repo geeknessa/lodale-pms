@@ -21,3 +21,4 @@ export function buildReceiptDocumentModel(receipt, invoice = null) {
     lodaleFee: Number(invoice?.lodaleFee || Math.round(amount * 0.015)),
   };
 }
+

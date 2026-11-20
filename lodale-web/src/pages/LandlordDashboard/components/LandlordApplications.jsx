@@ -279,8 +279,8 @@ export default function LandlordApplications({ managerMode = false } = {}) {
               type="button"
               onClick={() => setStageFilter(chip.id)}
               className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${active
-                  ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
-                  : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+                ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
+                : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
                 }`}
             >
               <span>{chip.label}</span>
@@ -342,7 +342,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
                   size="sm"
                   variant="secondary"
                   onClick={async () => {
-                    await applicationService.recommend(a.id, "Recommended for approval").catch(() => {});
+                    await applicationService.recommend(a.id, "Recommended for approval").catch(() => { });
                     triggerToast("Recommended to landlord for approval.", "success");
                   }}
                 >
@@ -510,7 +510,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
                 <Button
                   size="sm"
                   onClick={async () => {
-                    await applicationService.recommend(activeApp.id, "Recommended for approval").catch(() => {});
+                    await applicationService.recommend(activeApp.id, "Recommended for approval").catch(() => { });
                     triggerToast("Recommended to landlord for approval.", "success");
                   }}
                 >

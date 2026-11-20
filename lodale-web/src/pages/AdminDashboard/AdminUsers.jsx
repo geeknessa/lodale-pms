@@ -214,8 +214,8 @@ export default function AdminUsers() {
               type="button"
               onClick={() => setSearchParams(needsIdOnly ? {} : { filter: "needs_id" })}
               className={`inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${needsIdOnly
-                  ? "border-[var(--lodale-warning)] bg-[var(--lodale-warning-soft)] text-[var(--lodale-ink)]"
-                  : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+                ? "border-[var(--lodale-warning)] bg-[var(--lodale-warning-soft)] text-[var(--lodale-ink)]"
+                : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
                 }`}
             >
               <span>Needs ID review ({pendingVerDocs.length})</span>

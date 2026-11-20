@@ -26,7 +26,7 @@ export const leaseService = {
   async getLeaseByApplicationId(applicationId) {
     if (!applicationId) return null;
     const appIdStr = String(applicationId);
-    
+
     try {
       const leases = await this.getMyLeases();
       const match = (leases || []).find(l => String(l.applicationId || l.application_id) === appIdStr);

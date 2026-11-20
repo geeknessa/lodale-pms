@@ -9,3 +9,4 @@
 
 ## Verification
 - `backend/tests/stage4ManagersAdmin.test.js`: `1/1` suite passed against `lodale_test`.
+

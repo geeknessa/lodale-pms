@@ -76,7 +76,6 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
     notificationPreferences: {},
   };
 
-  // 1. Actor excluded + scoped/permitted manager included + non-permitted/suspended excluded
   const recips = resolveRecipients(store, {
     recipientIds: ["usr-landlord", "usr-tenant"],
     propertyId: "prop-1",
@@ -86,7 +85,6 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
   });
   assert.deepEqual(recips.sort(), ["usr-landlord", "usr-mgr-ok"]);
 
-  // 2. Multi-landlord manager gets landlord prefix in title
   const resApp = notifyInStoreWithClock(
     store,
     "application_submitted",
@@ -96,7 +94,6 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
   const mgrNotif = resApp.store.notifications.find((n) => n.recipientId === "usr-mgr-ok");
   assert.ok(mgrNotif.title.startsWith("Deji Adeyemi: "));
 
-  // 3. Landlord NEVER receives manager-tenant chat notifications
   const resChat = notifyInStoreWithClock(
     store,
     "message_received",
@@ -106,7 +103,6 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
   assert.equal(resChat.store.notifications.some((n) => n.recipientId === "usr-landlord"), false);
   assert.equal(resChat.store.notifications.some((n) => n.recipientId === "usr-tenant"), true);
 
-  // 4. External guarantor goes only to outbox
   const resExt = notifyInStoreWithClock(
     store,
     "guarantor_invited",
@@ -115,6 +111,82 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
   );
   assert.equal(resExt.createdIds.length, 0);
   assert.equal(resExt.outboxIds.length, 2);
+});
+
+test("Quiet hours hold non-urgent SMS/WhatsApp while urgent bypasses, and chat digest batches per thread", () => {
+  const nightMs = new Date(2026, 10, 20, 23, 30, 0).getTime(); // 23:30 local time (quiet hours)
+  const store = {
+    users: [{ id: "usr-1", role: "landlord", full_name: "Deji", email: "deji@lodale.ng", phone: "+234800", status: "active" }],
+    properties: [{ id: "prop-1", landlord_id: "usr-1", name: "Palm City" }],
+    managers: [],
+    notifications: [],
+    outbox: [],
+    notificationPreferences: {
+      "usr-1": {
+        quietHoursEnabled: true,
+        quietStartHour: 21,
+        quietEndHour: 7,
+        chatDigest: true,
+        matrix: {
+          applications: { in_app: true, email: true, sms: true, whatsapp: false },
+          maintenance: { in_app: true, email: true, sms: true, whatsapp: false },
+          chat: { in_app: true, email: true, sms: true, whatsapp: false },
+        },
+      },
+    },
+  };
+
+  // Non-urgent SMS during quiet hours -> skipped_quiet_hours
+  const r1 = notifyInStoreWithClock(
+    store,
+    "application_submitted",
+    { applicationId: "app-1", propertyId: "prop-1", propertyName: "Palm City", unitName: "Unit 1", tenantName: "Tunde" },
+    { recipientIds: ["usr-1"], includeManagers: false },
+    nightMs
+  );
+  const smsApp = r1.store.outbox.find((o) => o.channel === "sms" && o.event_key === "application_submitted");
+  assert.equal(smsApp.status, "skipped_quiet_hours");
+
+  // Urgent maintenance during quiet hours -> sent!
+  const r2 = notifyInStoreWithClock(
+    r1.store,
+    "request_created",
+    { ticketId: "t-1", propertyId: "prop-1", propertyName: "Palm City", tenantName: "Tunde", title: "Burst Pipe" },
+    { recipientIds: ["usr-1"], includeManagers: false },
+    nightMs
+  );
+  const smsUrgent = r2.store.outbox.find((o) => o.channel === "sms" && o.event_key === "request_created");
+  assert.equal(smsUrgent.status, "sent");
+
+  // Dedupe prevents duplicate notification within dedupe window
+  const rDedupe = notifyInStoreWithClock(
+    r2.store,
+    "request_created",
+    { ticketId: "t-1", propertyId: "prop-1", propertyName: "Palm City", tenantName: "Tunde", title: "Burst Pipe" },
+    { recipientIds: ["usr-1"], includeManagers: false },
+    nightMs + 1000
+  );
+  assert.equal(rDedupe.createdIds.length, 0);
+
+  // Chat digest batching (daytime): 1st email sent, 2nd within 15 min batched_digest
+  const dayMs = new Date(2026, 10, 20, 14, 0, 0).getTime();
+  const c1 = notifyInStoreWithClock(
+    r2.store,
+    "message_received",
+    { threadId: "thr-99", senderName: "Tunde", preview: "Hi 1" },
+    { recipientIds: ["usr-1"], includeManagers: false, dedupeKey: "m1" },
+    dayMs
+  );
+  const c2 = notifyInStoreWithClock(
+    c1.store,
+    "message_received",
+    { threadId: "thr-99", senderName: "Tunde", preview: "Hi 2" },
+    { recipientIds: ["usr-1"], includeManagers: false, dedupeKey: "m2" },
+    dayMs + 60000
+  );
+  const chatEmails = c2.store.outbox.filter((o) => o.channel === "email" && o.thread_id === "thr-99");
+  assert.equal(chatEmails.some((o) => o.status === "sent"), true);
+  assert.equal(chatEmails.some((o) => o.status === "batched_digest"), true);
 });
 
 test("formatRelativeTime returns human relative strings", () => {

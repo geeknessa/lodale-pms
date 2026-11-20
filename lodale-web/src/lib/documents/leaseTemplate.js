@@ -56,3 +56,4 @@ export function buildLeaseDocumentModel(lease) {
     landlordSigned: Boolean(lease.landlord_signed),
   };
 }
+

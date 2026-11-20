@@ -28,3 +28,4 @@
 | `account_suspended` / `account_reactivated` | Admin updates user status | `lodale-web/src/lib/mockApi/handlers/adminHandlers.js` | Yes |
 | `review_received` | Rating/review submitted | `lodale-web/src/lib/mockApi/handlers/tenantLandlordHandlers.js` | Yes |
 | `support_ticket_new` / `support_ticket_urgent` / `support_reply` | User or admin posts support message | `lodale-web/src/lib/mockApi/handlers/tenantLandlordHandlers.js` | Yes |
+

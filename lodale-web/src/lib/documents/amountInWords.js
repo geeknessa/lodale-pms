@@ -74,3 +74,4 @@ export function amountInWords(amount) {
   }
   return `${nairaText} Only`;
 }
+

@@ -3,3 +3,4 @@
 -- Adds storage_url column expected by propertyModel.js.
 
 ALTER TABLE property_images ADD COLUMN IF NOT EXISTS storage_url TEXT;
+

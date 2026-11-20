@@ -20,3 +20,4 @@
    - Run `npm run worker` as a separate supervised process (uses PostgreSQL advisory locks).
    - Build `lodale-web/` with `VITE_DATA_MODE=live`, `VITE_API_BASE_URL=https://api.lodale.ng/api`, `VITE_PAYMENTS_PROVIDER=paystack`.
    - Run `CONTRACT_TARGET=live CONTRACT_API_URL=https://api.lodale.ng/api npx playwright test qa/contract.spec.js` against staging before DNS cutover.
+

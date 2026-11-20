@@ -44,7 +44,7 @@ test.describe("End-to-End Application -> Lease -> Move-In -> Tenancy Flow", () =
     const ruleBoxes = tenantPage.locator('input[type="checkbox"]:visible');
     const boxCount = await ruleBoxes.count();
     for (let i = 0; i < boxCount; i += 1) {
-      await ruleBoxes.nth(i).check().catch(() => {});
+      await ruleBoxes.nth(i).check().catch(() => { });
     }
 
     await tenantPage.getByRole("button", { name: /Submit Rental Application/i }).first().click();

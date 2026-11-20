@@ -17,3 +17,4 @@
 ## 3. Known Limitations
 - Production adapters for external SMS/WhatsApp/Email (`EMAIL_PROVIDER`, `SMS_PROVIDER`, `WHATSAPP_PROVIDER`), S3 storage (`STORAGE_PROVIDER=s3`), and real NIMC (`IDENTITY_PROVIDER=real`) are documented stubs awaiting owner credentials in `docs/backend/needs-from-owner.md`.
 - `legacy` `users.role` and `NUMERIC` money columns were retained alongside `primary_role` and `*_kobo` in `lodale` so existing legacy controllers remain compatible during transition.
+

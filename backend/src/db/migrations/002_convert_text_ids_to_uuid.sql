@@ -1,39 +1,19 @@
 -- 002_convert_text_ids_to_uuid.sql
 -- Rollback note: Restore from pre-backend pg_dump or alter UUID columns back to TEXT USING col::text.
--- Converts all valid-UUID TEXT primary keys, foreign key columns, and *_id columns in public schema to native UUID.
+-- Converts all valid-UUID TEXT primary keys and foreign keys in public schema to native UUID.
 
 DO $$
 DECLARE
   fk RECORD;
   col RECORD;
   bad_count INTEGER;
+  col_list TEXT[];
 BEGIN
   CREATE TEMP TABLE _saved_fks (
     table_name TEXT,
     constraint_name TEXT,
     constraint_def TEXT
   ) ON COMMIT DROP;
-
-  CREATE TEMP TABLE _fk_cols (
-    table_name TEXT,
-    column_name TEXT
-  ) ON COMMIT DROP;
-
-  -- Record all FK referencing & referenced columns before dropping FKs
-  INSERT INTO _fk_cols (table_name, column_name)
-  SELECT DISTINCT cl.relname::text, a.attname::text
-  FROM pg_constraint c
-  JOIN pg_namespace n ON n.oid = c.connamespace
-  JOIN pg_class cl ON cl.oid = c.conrelid
-  JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
-  WHERE c.contype = 'f' AND n.nspname = 'public'
-  UNION
-  SELECT DISTINCT pcl.relname::text, pa.attname::text
-  FROM pg_constraint c
-  JOIN pg_namespace n ON n.oid = c.connamespace
-  JOIN pg_class pcl ON pcl.oid = c.confrelid
-  JOIN pg_attribute pa ON pa.attrelid = c.confrelid AND pa.attnum = ANY(c.confkey)
-  WHERE c.contype = 'f' AND n.nspname = 'public';
 
   -- Save and drop all foreign keys in public schema
   FOR fk IN
@@ -55,17 +35,10 @@ BEGIN
     FROM information_schema.columns c
     JOIN information_schema.tables t
       ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-    LEFT JOIN _fk_cols f ON f.table_name = c.table_name AND f.column_name = c.column_name
     WHERE c.table_schema = 'public'
       AND c.data_type IN ('text', 'character varying')
-      AND (
-        f.column_name IS NOT NULL
-        OR c.column_name = 'id'
-        OR (
-          c.column_name LIKE '%\_id' ESCAPE '\'
-          AND c.column_name NOT IN ('tax_id', 'event_id', 'external_id', 'paystack_id', 'reference_id', 'entity_id')
-        )
-      )
+      AND (c.column_name = 'id' OR c.column_name LIKE '%\_id' ESCAPE '\')
+      AND c.column_name NOT IN ('tax_id', 'event_id', 'external_id', 'paystack_id', 'reference_id', 'entity_id')
       AND c.table_name <> '_prisma_migrations'
   LOOP
     EXECUTE format(

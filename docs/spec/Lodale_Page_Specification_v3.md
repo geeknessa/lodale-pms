@@ -1658,3 +1658,11 @@ When you have answered these, the next step would be turning each page into a sc
 - **C11. Audit Log:** Updated subtitle (`"A permanent record of every sensitive action: who did what, to whom, and when. Entries cannot be edited or deleted."`) with single-row `FilterBar` + `DateRangeFilter` and before/after `Drawer`.
 - **C12. Platform Settings:** Interactive controls for all 6 tabs (`Listing rules` incl. banned words tags, `Verification`, `Payment partner` masked Paystack config + Test Connection, `Templates and legal` edit modals, `Admin roles` roster + Invite Admin, `Recycle Bin`) with unsaved-changes confirmation guard.
 - **Global & Tour:** Hidden `"Take a Tour"` on Admin; upgraded `DashboardTour` to spotlight steps (`src/config/tours.js`) + mobile bottom sheet + `"Restart tours"` in avatar menu; fixed `Modal`/`Drawer` focus-loss on keystrokes; standardized card titles to `font-sans`.
+
+
+## Notifications, Preferences, Outbox & Demo Tools (v3 Addendum)
+
+- **Bell Dropdown / Mobile Bottom Sheet:** Displays unread badge (capped at `99+`), `document.title` prefix `(N) Lodale`, latest 8 grouped `Today` / `Earlier` with relative timestamps (`5 min ago`) and `19 Nov 2026` dates, `"Mark all read"`, and `"View all"`. Under 640px renders as a bottom sheet.
+- **Notifications Page (`/dashboard/{role}/notifications` & `/admin/notifications`):** All/Unread tabs, category chips, search, bulk select/mark-read/delete, `"You're all caught up"` empty state, pagination (`Load more`), and deep links (`?open=<id>`).
+- **Settings > Notifications:** `categories x channels` matrix (`In-App`, `Email`, `SMS`, `WhatsApp`), quiet hours (`21:00–07:00`), chat digest toggle, locked `payments`/`security`/`receipts` In-App rows, and `"Send me a test notification"`.
+- **Mock-Only Developer Surfaces:** `/dev/outbox` (simulated Email/SMS/WhatsApp delivery log with Clear & filters) and **Demo Tools** in the account menu (`+1h`, `+1d`, `+48h`, `+72h`, Jump to date, Run scheduled jobs now, Open outbox, Reset demo data).

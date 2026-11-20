@@ -389,7 +389,7 @@ export default function TenantApplications() {
                           variant="outline"
                           onClick={() => {
                             const url = `${window.location.origin}/guarantor/${app.guarantor_token}`;
-                            navigator.clipboard?.writeText(url).catch(() => {});
+                            navigator.clipboard?.writeText(url).catch(() => { });
                             triggerToast(`Guarantor link copied: /guarantor/${app.guarantor_token}`, "success");
                           }}
                         >

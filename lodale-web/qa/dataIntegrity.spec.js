@@ -47,6 +47,11 @@ test.describe("Demo Data Consistency & Integrity", () => {
         if (!propIds.has(m.property_id)) issues.push(`Maintenance ${m.id} missing property ${m.property_id}`);
       }
 
+      for (const n of store.notifications || []) {
+        const uid = n.user_id || n.recipientId;
+        if (!userIds.has(uid)) issues.push(`Notification ${n.id} missing recipient ${uid}`);
+      }
+
       // Check Babajide balance = 350000
       const babajideUnpaid = (store.invoices || [])
         .filter((i) => i.tenant_id === "usr-tenant-babajide" && ["overdue", "pending", "partial"].includes(i.status))

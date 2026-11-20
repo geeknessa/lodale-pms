@@ -52,3 +52,4 @@ export default function NextStepCard({ application, role = "tenant", onAction, a
     </Card>
   );
 }
+

@@ -8,3 +8,4 @@ test("amountInWords formats standard Naira amounts", () => {
   assert.equal(amountInWords(350000), "Three Hundred Fifty Thousand Naira Only");
   assert.equal(amountInWords(12500.5), "Twelve Thousand, Five Hundred Naira and Fifty Kobo Only");
 });
+
