@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Mail, MessageSquare, ArrowLeft, RefreshCw } from "lucide-react";
+import { Mail, MessageSquare, ArrowLeft, RefreshCw, Trash2 } from "lucide-react";
 import {
   PageHeader,
   Card,
@@ -10,10 +10,10 @@ import {
   Tabs,
   Input,
   EmptyState,
-  formatDate,
 } from "../../components/ui";
-import { getOutboxMessages } from "../../lib/notifications";
-import { nowIso } from "../../lib/demoStore/clock";
+import { clearOutboxMessages, getOutboxMessages } from "../../lib/notifications";
+import { now, nowIso } from "../../lib/demoStore/clock";
+import { formatRelativeTime } from "../../lib/notifications/renderer";
 
 export default function OutboxPage() {
   const [messages, setMessages] = useState(() => getOutboxMessages());
@@ -49,11 +49,13 @@ export default function OutboxPage() {
     return (messages || []).filter((m) => {
       if (channel !== "all" && m.channel !== channel) return false;
       if (!q) return true;
-      return [m.recipient_name, m.recipient_contact, m.subject, m.body, m.event_key]
+      return [m.recipient_name, m.recipient_contact, m.subject, m.body, m.event_key, m.status]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
   }, [messages, channel, query]);
+
+  const currentMs = now();
 
   return (
     <div className="min-h-screen bg-[var(--lodale-bg)] px-4 py-8 sm:px-8">
@@ -66,20 +68,33 @@ export default function OutboxPage() {
             <ArrowLeft className="w-4 h-4" />
             Back to dashboard
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <span className="text-xs text-[var(--lodale-ink-muted)]">
-              Demo clock: {formatDate(clockLabel)}
+              Demo clock: {formatRelativeTime(clockLabel, currentMs)}
             </span>
             <Button variant="outline" size="sm" onClick={reload}>
               <RefreshCw className="w-4 h-4 mr-1.5" />
               Refresh
             </Button>
+            {messages.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  clearOutboxMessages();
+                  reload();
+                }}
+              >
+                <Trash2 className="w-4 h-4 mr-1.5" />
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
         <PageHeader
           title="Simulated Outbox"
-          subtitle="Email and SMS notifications dispatched by Lodale in demo mode, respecting user notification preferences."
+          subtitle="Email, SMS, and WhatsApp notifications dispatched in demo mode, respecting user preferences and quiet hours."
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -90,13 +105,14 @@ export default function OutboxPage() {
               { id: "all", label: `All (${messages.length})` },
               { id: "email", label: `Email (${messages.filter((m) => m.channel === "email").length})` },
               { id: "sms", label: `SMS (${messages.filter((m) => m.channel === "sms").length})` },
+              { id: "whatsapp", label: `WhatsApp (${messages.filter((m) => m.channel === "whatsapp").length})` },
             ]}
           />
           <div className="w-64">
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search recipient or subject..."
+              placeholder="Filter by recipient or status..."
               aria-label="Search outbox"
             />
           </div>
@@ -106,7 +122,7 @@ export default function OutboxPage() {
           <EmptyState
             icon={Mail}
             title="No outbox messages"
-            description="Triggered email and SMS notifications will appear here."
+            text="Triggered email, SMS, and WhatsApp notifications will appear here."
           />
         ) : (
           <div className="space-y-3">
@@ -123,12 +139,15 @@ export default function OutboxPage() {
                       <Badge variant={m.channel === "email" ? "primary" : "neutral"}>
                         {String(m.channel || "email").toUpperCase()}
                       </Badge>
+                      <Badge variant={m.status === "sent" ? "verified" : "neutral"}>
+                        {m.status || "sent"}
+                      </Badge>
                       <span className="text-sm font-semibold text-[var(--lodale-ink)]">
                         {m.subject}
                       </span>
                     </div>
                     <span className="text-xs text-[var(--lodale-ink-muted)]">
-                      {formatDate(m.created_at)}
+                      {formatRelativeTime(m.created_at || m.sentAt, currentMs)}
                     </span>
                   </div>
                   <p className="text-xs text-[var(--lodale-ink-muted)]">
@@ -144,4 +163,3 @@ export default function OutboxPage() {
     </div>
   );
 }
-

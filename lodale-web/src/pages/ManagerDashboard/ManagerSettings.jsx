@@ -1,4 +1,5 @@
 import { useState } from "react";
+import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { Bell, Lock, Palette, ShieldCheck, User } from "lucide-react";
 import {
   Badge,
@@ -127,6 +128,7 @@ export default function ManagerSettings() {
           )}
         </div>
       </div>
+      <NotificationPreferencesPanel />
     </div>
   );
 }

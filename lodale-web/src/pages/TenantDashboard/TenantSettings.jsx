@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import {
   Bell,
   Check,
@@ -403,6 +404,7 @@ export default function TenantSettings() {
         requireText="DELETE"
         confirmLabel="Delete Account"
       />
+      <NotificationPreferencesPanel />
     </div>
   );
 }

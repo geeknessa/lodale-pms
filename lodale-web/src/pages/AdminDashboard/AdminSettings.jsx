@@ -1,4 +1,5 @@
 import { useState } from "react";
+import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { useSearchParams } from "react-router-dom";
 import {
   Check,
@@ -441,6 +442,7 @@ export default function AdminSettings() {
           />
         </div>
       </Modal>
+      <NotificationPreferencesPanel />
     </div>
   );
 }

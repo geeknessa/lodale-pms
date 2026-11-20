@@ -33,8 +33,9 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
 import { resetDemoData } from "../lib/demoStore";
-import { advanceDemoTime, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
-import { runScheduledJobs } from "../lib/notifications/scheduler";
+import { advanceDemoTime, jumpToDate, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
+import { runDueJobs } from "../lib/notifications/scheduler";
+import { formatRelativeTime } from "../lib/notifications/renderer";
 import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
 
@@ -266,15 +267,29 @@ export default function DashboardLayout({ role = "landlord" }) {
                         ? categoryCounts.applications
                         : item.id === "maintenance"
                           ? categoryCounts.maintenance
-                          : item.id === "chat"
-                            ? categoryCounts.chat
+                          : item.id === "chat" || item.id === "support"
+                            ? (item.id === "support" ? categoryCounts.support : categoryCounts.chat)
                             : item.id === "receipts" || item.id === "accounting"
                               ? categoryCounts.receipts
-                              : 0;
+                              : item.id === "documents"
+                                ? categoryCounts.leases
+                                : item.id === "managers"
+                                  ? categoryCounts.managers
+                                  : item.id === "properties"
+                                    ? categoryCounts.properties
+                                    : item.id === "users"
+                                      ? categoryCounts.users
+                                      : item.id === "listings"
+                                        ? categoryCounts.listings
+                                        : item.id === "reviews"
+                                          ? categoryCounts.reviews
+                                          : item.id === "payments"
+                                            ? categoryCounts.payments
+                                            : 0;
                     if (badgeCount <= 0 || (collapsed && !isMobile)) return null;
                     return (
                       <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
-                        {badgeCount}
+                        {badgeCount > 99 ? "99+" : badgeCount}
                       </span>
                     );
                   })()}
@@ -415,84 +430,105 @@ export default function DashboardLayout({ role = "landlord" }) {
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--lodale-danger)] px-1 text-[10px] font-bold text-white tabular-nums">
-                    {unreadCount}
+                    {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] shadow-[var(--shadow-lg)] p-3 z-50">
-                  <div className="flex items-center justify-between pb-2 border-b border-[var(--lodale-border)]">
-                    <span className="text-xs font-bold text-[var(--lodale-ink)]">Notifications</span>
-                    {unreadCount > 0 && (
+                <>
+                  <div
+                    className="fixed inset-0 bg-black/30 z-40 sm:hidden"
+                    onClick={() => setNotifOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    role="dialog"
+                    aria-label="Notifications panel"
+                    onKeyDown={(e) => e.key === "Escape" && setNotifOpen(false)}
+                    className="fixed inset-x-0 bottom-0 sm:inset-auto sm:absolute sm:right-0 sm:mt-2 sm:w-80 rounded-t-[20px] sm:rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] shadow-[var(--shadow-lg)] p-3 z-50"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-[var(--lodale-border)]">
+                      <span className="text-xs font-bold text-[var(--lodale-ink)]">Notifications</span>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllAsRead}
+                          className="text-xs font-medium text-[var(--lodale-primary)] hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-[65vh] sm:max-h-72 overflow-y-auto divide-y divide-[var(--lodale-border)]">
+                      {notifications.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-[var(--lodale-ink-muted)]">
+                          You&apos;re all caught up.
+                        </p>
+                      ) : (
+                        (() => {
+                          const currentMs = now();
+                          const latest = notifications.slice(0, 8);
+                          const today = latest.filter((n) => isSameDemoDay(n.createdAt || n.created_at));
+                          const earlier = latest.filter((n) => !isSameDemoDay(n.createdAt || n.created_at));
+                          const renderSection = (label, items) =>
+                            items.length > 0 && (
+                              <div key={label} className="py-1">
+                                <p className="px-1 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)]">
+                                  {label}
+                                </p>
+                                {items.map((n) => (
+                                  <button
+                                    key={n.id}
+                                    type="button"
+                                    onClick={() => handleNotificationClick(n)}
+                                    className={`w-full text-left py-2 px-1.5 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer ${
+                                      n.is_read ? "opacity-75" : "bg-[var(--lodale-primary-soft)]/20"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {!n.is_read && (
+                                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--lodale-primary)] shrink-0" />
+                                        )}
+                                        <p className="text-xs font-semibold text-[var(--lodale-ink)] truncate">
+                                          {n.title || "Update"}
+                                        </p>
+                                      </div>
+                                      <span className="text-[10px] text-[var(--lodale-ink-muted)] shrink-0">
+                                        {formatRelativeTime(n.createdAt || n.created_at, currentMs)}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">
+                                      {n.body || n.message}
+                                    </p>
+                                  </button>
+                                ))}
+                              </div>
+                            );
+                          return (
+                            <>
+                              {renderSection("Today", today)}
+                              {renderSection("Earlier", earlier)}
+                            </>
+                          );
+                        })()
+                      )}
+                    </div>
+                    <div className="pt-2 mt-1 border-t border-[var(--lodale-border)] flex justify-center">
                       <button
                         type="button"
-                        onClick={markAllAsRead}
-                        className="text-xs font-medium text-[var(--lodale-primary)] hover:underline cursor-pointer"
+                        onClick={() => {
+                          setNotifOpen(false);
+                          navigate(role === "admin" ? "/admin/notifications" : `/dashboard/${role}/notifications`);
+                        }}
+                        className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline cursor-pointer"
                       >
-                        Mark all read
+                        View all
                       </button>
-                    )}
+                    </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-[var(--lodale-border)]">
-                    {notifications.length === 0 ? (
-                      <p className="py-6 text-center text-xs text-[var(--lodale-ink-muted)]">
-                        No notifications yet.
-                      </p>
-                    ) : (
-                      (() => {
-                        const latest = notifications.slice(0, 8);
-                        const today = latest.filter((n) => isSameDemoDay(n.created_at));
-                        const earlier = latest.filter((n) => !isSameDemoDay(n.created_at));
-                        const renderSection = (label, items) =>
-                          items.length > 0 && (
-                            <div key={label} className="py-1">
-                              <p className="px-1 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)]">
-                                {label}
-                              </p>
-                              {items.map((n) => (
-                                <button
-                                  key={n.id}
-                                  type="button"
-                                  onClick={() => handleNotificationClick(n)}
-                                  className={`w-full text-left py-2 px-1.5 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer ${n.is_read ? "opacity-75" : "bg-[var(--lodale-primary-soft)]/20"
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-1.5">
-                                    {!n.is_read && (
-                                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--lodale-primary)] shrink-0" />
-                                    )}
-                                    <p className="text-xs font-semibold text-[var(--lodale-ink)] truncate">
-                                      {n.title || "Update"}
-                                    </p>
-                                  </div>
-                                  <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">{n.message}</p>
-                                </button>
-                              ))}
-                            </div>
-                          );
-                        return (
-                          <>
-                            {renderSection("Today", today)}
-                            {renderSection("Earlier", earlier)}
-                          </>
-                        );
-                      })()
-                    )}
-                  </div>
-                  <div className="pt-2 mt-1 border-t border-[var(--lodale-border)] flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNotifOpen(false);
-                        navigate(role === "admin" ? "/admin/notifications" : `/dashboard/${role}/notifications`);
-                      }}
-                      className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline cursor-pointer"
-                    >
-                      View all
-                    </button>
-                  </div>
-                </div>
+                </>
               )}
             </div>
 
@@ -545,6 +581,17 @@ export default function DashboardLayout({ role = "landlord" }) {
                     type="button"
                     onClick={() => {
                       setAvatarMenuOpen(false);
+                      navigate(role === "admin" ? "/admin/notifications" : `/dashboard/${role}/notifications`);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                    <span>Notifications</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
                       navigate(settingsPath);
                     }}
                     className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
@@ -585,7 +632,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <div className="pt-1 mt-1 border-t border-[var(--lodale-border)] space-y-1">
                       <p className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)] flex items-center gap-1">
                         <Clock className="h-3 w-3" />
-                        <span>Demo Tools ({formatToday()})</span>
+                        <span>Demo Tools ({formatToday()} {nowDate().toTimeString().slice(0, 5)})</span>
                       </p>
                       <div className="grid grid-cols-4 gap-1 px-1.5">
                         {[
@@ -599,7 +646,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                             type="button"
                             onClick={() => {
                               advanceDemoTime(step.ms);
-                              const res = runScheduledJobs();
+                              const res = runDueJobs();
                               triggerToast(
                                 `Clock advanced ${step.label}${res.jobsTriggered.length ? ` (${res.jobsTriggered.length} jobs)` : ""}.`,
                                 "info"
@@ -611,10 +658,23 @@ export default function DashboardLayout({ role = "landlord" }) {
                           </button>
                         ))}
                       </div>
+                      <div className="px-1.5">
+                        <input
+                          type="date"
+                          aria-label="Jump to demo date"
+                          onChange={(e) => {
+                            if (!e.target.value) return;
+                            jumpToDate(`${e.target.value}T10:00:00.000Z`);
+                            const res = runDueJobs();
+                            triggerToast(`Jumped to ${e.target.value} (${res.jobsTriggered.length} jobs).`, "info");
+                          }}
+                          className="w-full rounded-[8px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-2 py-1 text-[11px] text-[var(--lodale-ink)]"
+                        />
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
-                          const res = runScheduledJobs();
+                          const res = runDueJobs();
                           triggerToast(
                             `Scheduled jobs ran (${res.jobsTriggered.length} triggered).`,
                             "info"
