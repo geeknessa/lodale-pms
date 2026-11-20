@@ -1,4 +1,4 @@
-import { getDemoStore, updateDemoStore } from "./index";
+import { getDemoStore, updateDemoStore } from "./index.js";
 
 const SYNC_CHANNEL = "lodale_demo_sync";
 

@@ -4,14 +4,25 @@ export const notificationService = {
   /**
    * Get notifications for the authenticated user
    */
-  async getMyNotifications() {
+  async getMyNotificationFeed() {
     try {
       const data = await apiClient('/notifications');
-      return Array.isArray(data) ? data : (data?.notifications || []);
+      if (Array.isArray(data)) {
+        return { notifications: data, counts: null };
+      }
+      return {
+        notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+        counts: data?.counts || null,
+      };
     } catch (err) {
-      console.warn('[notificationService.getMyNotifications error]:', err.message);
-      return [];
+      console.warn('[notificationService.getMyNotificationFeed error]:', err.message);
+      return { notifications: [], counts: null };
     }
+  },
+
+  async getMyNotifications() {
+    const res = await this.getMyNotificationFeed();
+    return res.notifications;
   },
 
   /**

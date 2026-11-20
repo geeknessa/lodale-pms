@@ -172,35 +172,54 @@ export function getAdminKpis(store) {
 }
 
 export function getUnreadNotificationCount(store, userId) {
-  return (store?.notifications || []).filter(
-    (n) => String(n.user_id) === String(userId) && !n.is_read
-  ).length;
+  return getUnreadNotificationCountsByCategory(store, userId).total;
 }
 
 export function getUnreadNotificationCountsByCategory(store, userId) {
+  const currentMs = demoNow();
   const counts = {
     total: 0,
     applications: 0,
+    leases: 0,
     maintenance: 0,
     chat: 0,
     receipts: 0,
-    leases: 0,
+    managers: 0,
+    properties: 0,
+    users: 0,
+    listings: 0,
+    reviews: 0,
+    support: 0,
+    payments: 0,
+    security: 0,
     system: 0,
   };
   for (const n of store?.notifications || []) {
-    if (String(n.user_id) !== String(userId) || n.is_read) continue;
+    if (String(n.user_id || n.recipientId) !== String(userId)) continue;
+    if (n.is_read || n.readAt || n.deletedAt) continue;
+    if (n.snoozedUntil && new Date(n.snoozedUntil).getTime() > currentMs) continue;
     counts.total += 1;
     const cat = String(n.category || n.type || "system").toLowerCase();
-    if (cat.includes("application") || cat.includes("viewing") || cat.includes("guarantor") || cat.includes("offer")) {
+    if (cat in counts && cat !== "total") {
+      counts[cat] += 1;
+    } else if (cat.includes("application") || cat.includes("viewing") || cat.includes("guarantor") || cat.includes("offer")) {
       counts.applications += 1;
     } else if (cat.includes("maintenance")) {
       counts.maintenance += 1;
     } else if (cat.includes("chat") || cat.includes("message")) {
       counts.chat += 1;
-    } else if (cat.includes("receipt") || cat.includes("invoice") || cat.includes("payment") || cat.includes("rent")) {
+    } else if (cat.includes("receipt") || cat.includes("invoice") || cat.includes("rent")) {
       counts.receipts += 1;
+    } else if (cat.includes("payment") || cat.includes("refund")) {
+      counts.payments += 1;
     } else if (cat.includes("lease") || cat.includes("tenancy")) {
       counts.leases += 1;
+    } else if (cat.includes("manager") || cat.includes("approval")) {
+      counts.managers += 1;
+    } else if (cat.includes("listing")) {
+      counts.listings += 1;
+    } else if (cat.includes("property")) {
+      counts.properties += 1;
     } else {
       counts.system += 1;
     }

@@ -1,7 +1,9 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { notificationService } from "../services/notificationService";
 import { safeGetItem } from "../utils/safeStorage";
-import { DEMO_STORE_KEY } from "../lib/demoStore";
+import { DEMO_STORE_KEY, getDemoStore } from "../lib/demoStore";
+import { getUnreadNotificationCountsByCategory } from "../lib/demoStore/selectors";
+import { runDueJobs } from "../lib/notifications/scheduler";
 
 function readActiveUser() {
   try {
@@ -14,40 +16,28 @@ function readActiveUser() {
   }
 }
 
-function computeCategoryCounts(list) {
-  const counts = {
-    total: 0,
-    applications: 0,
-    maintenance: 0,
-    chat: 0,
-    receipts: 0,
-    leases: 0,
-    system: 0,
-  };
-  for (const n of list || []) {
-    if (n.is_read) continue;
-    counts.total += 1;
-    const cat = String(n.category || n.type || "system").toLowerCase();
-    if (cat.includes("application") || cat.includes("viewing") || cat.includes("guarantor") || cat.includes("offer")) {
-      counts.applications += 1;
-    } else if (cat.includes("maintenance")) {
-      counts.maintenance += 1;
-    } else if (cat.includes("chat") || cat.includes("message")) {
-      counts.chat += 1;
-    } else if (cat.includes("receipt") || cat.includes("invoice") || cat.includes("payment") || cat.includes("rent")) {
-      counts.receipts += 1;
-    } else if (cat.includes("lease") || cat.includes("tenancy")) {
-      counts.leases += 1;
-    } else {
-      counts.system += 1;
-    }
-  }
-  return counts;
-}
+const EMPTY_COUNTS = {
+  total: 0,
+  applications: 0,
+  leases: 0,
+  maintenance: 0,
+  chat: 0,
+  receipts: 0,
+  managers: 0,
+  properties: 0,
+  users: 0,
+  listings: 0,
+  reviews: 0,
+  support: 0,
+  payments: 0,
+  security: 0,
+  system: 0,
+};
 
 export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
   const { isAuthenticated, user } = readActiveUser();
   const [notifications, setNotifications] = useState([]);
+  const [categoryCounts, setCategoryCounts] = useState(EMPTY_COUNTS);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const prevIdsRef = useRef(new Set());
@@ -65,23 +55,28 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
   const fetchNotifications = useCallback(async () => {
     if (!isAuthenticated || !user?.id) {
       setNotifications([]);
+      setCategoryCounts(EMPTY_COUNTS);
       return;
     }
     try {
-      const res = await notificationService.getMyNotifications();
-      const list = Array.isArray(res?.notifications)
-        ? res.notifications
-        : Array.isArray(res)
-        ? res
-        : [];
+      const feed = await notificationService.getMyNotificationFeed();
+      const list = Array.isArray(feed?.notifications) ? feed.notifications : [];
       setNotifications(list);
+
+      const counts = feed?.counts || getUnreadNotificationCountsByCategory(getDemoStore(), user.id);
+      setCategoryCounts(counts);
 
       const prevIds = prevIdsRef.current;
       if (prevIds.size > 0) {
-        const fresh = list.find((n) => !prevIds.has(n.id) && !n.is_read);
-        if (fresh) {
-          triggerToast(fresh);
-          if (onNewRef.current) onNewRef.current(fresh);
+        const freshList = list.filter((n) => !prevIds.has(n.id) && !n.is_read && !n.deletedAt);
+        if (freshList.length > 0) {
+          const first = freshList[0];
+          const groupedItem =
+            freshList.length > 1
+              ? { ...first, title: `${freshList.length} new notifications`, message: first.title }
+              : first;
+          triggerToast(groupedItem);
+          if (onNewRef.current) onNewRef.current(groupedItem);
         }
       }
       prevIdsRef.current = new Set(list.map((n) => n.id));
@@ -90,16 +85,53 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
     }
   }, [isAuthenticated, user?.id, triggerToast]);
 
+  const unreadCount = categoryCounts.total || 0;
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = unreadCount > 0 ? `(${unreadCount > 99 ? "99+" : unreadCount}) Lodale` : "Lodale";
+    }
+  }, [unreadCount]);
+
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {
       setNotifications([]);
+      setCategoryCounts(EMPTY_COUNTS);
       prevIdsRef.current = new Set();
       return;
     }
     setLoading(true);
     fetchNotifications().finally(() => setLoading(false));
 
-    const timer = setInterval(fetchNotifications, pollMs);
+    let timer = null;
+    const startPolling = () => {
+      if (timer) clearInterval(timer);
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        timer = setInterval(fetchNotifications, pollMs);
+      }
+    };
+    startPolling();
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+      } else {
+        runDueJobs();
+        fetchNotifications();
+        startPolling();
+      }
+    };
+
+    const onFocus = () => {
+      runDueJobs();
+      fetchNotifications();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
 
     let channel = null;
     if (typeof BroadcastChannel !== "undefined") {
@@ -121,44 +153,47 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
     window.addEventListener("storage", onStorage);
 
     return () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("storage", onStorage);
       if (channel) channel.close();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, [isAuthenticated, user?.id, pollMs, fetchNotifications]);
 
-  const markAsRead = useCallback(async (id) => {
-    try {
-      await notificationService.markAsRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-      );
-    } catch {
-      // ignore
-    }
-  }, []);
+  const markAsRead = useCallback(
+    async (id) => {
+      try {
+        await notificationService.markAsRead(id);
+        await fetchNotifications();
+      } catch {
+        // ignore
+      }
+    },
+    [fetchNotifications]
+  );
 
   const markAllAsRead = useCallback(async () => {
     try {
       await notificationService.markAsRead("all");
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      await fetchNotifications();
     } catch {
       // ignore
     }
-  }, []);
+  }, [fetchNotifications]);
 
-  const deleteNotification = useCallback(async (id) => {
-    try {
-      await notificationService.deleteNotification(id);
-      setNotifications((prev) => prev.filter((n) => n.id !== id));
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const categoryCounts = useMemo(() => computeCategoryCounts(notifications), [notifications]);
-  const unreadCount = categoryCounts.total;
+  const deleteNotification = useCallback(
+    async (id) => {
+      try {
+        await notificationService.deleteNotification(id);
+        await fetchNotifications();
+      } catch {
+        // ignore
+      }
+    },
+    [fetchNotifications]
+  );
 
   return {
     notifications,

@@ -1,4 +1,4 @@
-import { DEMO_STORE_VERSION, DEMO_ACCOUNTS, seedDemoData } from "./seed";
+import { DEMO_STORE_VERSION, DEMO_ACCOUNTS, seedDemoData } from "./seed.js";
 
 export const DEMO_STORE_KEY = "lodale_demo_v1";
 export { DEMO_STORE_VERSION, DEMO_ACCOUNTS };
