@@ -10,6 +10,7 @@ import {
   formatDate,
   formatNaira,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   PreviewTag,
@@ -48,7 +49,9 @@ export default function TenantDocuments() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [docType, setDocType] = useState("Government ID");
   const [docFileName, setDocFileName] = useState("");
+  const [docDataUrl, setDocDataUrl] = useState("");
   const [reuseFlag, setReuseFlag] = useState(true);
+  const [previewMedia, setPreviewMedia] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -92,10 +95,11 @@ export default function TenantDocuments() {
       triggerToast("Choose a file to upload.", "error");
       return;
     }
-    await addTenantUpload({ name: docFileName, docType, reuseInApplications: reuseFlag });
+    await addTenantUpload({ name: docFileName, docType, dataUrl: docDataUrl, reuseInApplications: reuseFlag });
     setUploads(await listTenantUploads());
     setUploadOpen(false);
     setDocFileName("");
+    setDocDataUrl("");
     triggerToast("Document uploaded.", "success");
   };
 
@@ -204,7 +208,14 @@ export default function TenantDocuments() {
                     {photos.length > 0 && (
                       <div className="flex gap-2 overflow-x-auto">
                         {photos.slice(0, 4).map((url, idx) => (
-                          <img key={idx} src={url} alt={`Inspection ${idx + 1}`} className="h-16 w-20 rounded-[10px] object-cover border border-[var(--lodale-border)]" />
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setPreviewMedia({ title: `Inspection Photo ${idx + 1}`, subtitle: insp.location || "Inspection", url, kind: "image" })}
+                            className="shrink-0 rounded-[10px] overflow-hidden border border-[var(--lodale-border)] cursor-pointer"
+                          >
+                            <img src={url} alt={`Inspection ${idx + 1}`} className="h-16 w-20 object-cover" />
+                          </button>
                         ))}
                       </div>
                     )}
@@ -230,20 +241,37 @@ export default function TenantDocuments() {
           ) : (
             <div className="space-y-3">
               {uploads.map((u) => (
-                <Card key={u.id}>
+                <Card
+                  key={u.id}
+                  className="cursor-pointer hover:border-[var(--lodale-primary)] transition-colors"
+                  onClick={() =>
+                    setPreviewMedia({
+                      title: u.name,
+                      subtitle: `${u.docType} · Uploaded ${formatDate(u.uploadedAt)}`,
+                      url: u.dataUrl || u.url,
+                      meta: [
+                        { label: "Document Type", value: u.docType || "Document" },
+                        { label: "Uploaded", value: formatDate(u.uploadedAt) },
+                        { label: "Reusable", value: u.reuseInApplications ? "Yes" : "No" },
+                      ],
+                    })
+                  }
+                >
                   <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-[var(--lodale-ink)]">{u.name}</p>
-                      <p className="text-xs text-[var(--lodale-ink-muted)]">{u.docType} · Uploaded {formatDate(u.uploadedAt)}</p>
+                      <p className="text-xs text-[var(--lodale-ink-muted)]">{u.docType} · Uploaded {formatDate(u.uploadedAt)} · Click to view</p>
                     </div>
-                    <Switch
-                      checked={Boolean(u.reuseInApplications)}
-                      onChange={async (val) => {
-                        await toggleTenantUploadReuse(u.id, val);
-                        setUploads(await listTenantUploads());
-                      }}
-                      label="Reuse in applications"
-                    />
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <Switch
+                        checked={Boolean(u.reuseInApplications)}
+                        onChange={async (val) => {
+                          await toggleTenantUploadReuse(u.id, val);
+                          setUploads(await listTenantUploads());
+                        }}
+                        label="Reuse in applications"
+                      />
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -275,10 +303,27 @@ export default function TenantDocuments() {
               { value: "Guarantor Form", label: "Guarantor Form" },
             ]}
           />
-          <Input id="tdoc-file" label="File" type="file" onChange={(e) => setDocFileName(e.target.files?.[0]?.name || "")} />
+          <Input
+            id="tdoc-file"
+            label="File"
+            type="file"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              setDocFileName(file?.name || "");
+              if (file) {
+                const reader = new FileReader();
+                reader.onload = () => setDocDataUrl(typeof reader.result === "string" ? reader.result : "");
+                reader.readAsDataURL(file);
+              } else {
+                setDocDataUrl("");
+              }
+            }}
+          />
           <Switch checked={reuseFlag} onChange={setReuseFlag} label="Reuse in applications" />
         </form>
       </Modal>
+
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 }

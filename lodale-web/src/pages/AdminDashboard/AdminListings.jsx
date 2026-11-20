@@ -13,6 +13,7 @@ import {
   formatDate,
   formatNaira,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   Select,
@@ -73,6 +74,7 @@ export default function AdminListings() {
   const [pauseReason, setPauseReason] = useState("");
   const [selectedListing, setSelectedListing] = useState(null);
   const [rejectNote, setRejectNote] = useState("");
+  const [previewMedia, setPreviewMedia] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -385,12 +387,25 @@ export default function AdminListings() {
                   )
                     .slice(0, 4)
                     .map((src, idx) => (
-                      <img
+                      <button
                         key={idx}
-                        src={src}
-                        alt={`${selectedListing.title} photo ${idx + 1}`}
-                        className="h-28 w-full rounded-[12px] object-cover border border-[var(--lodale-border)]"
-                      />
+                        type="button"
+                        onClick={() =>
+                          setPreviewMedia({
+                            title: `${selectedListing.title} · Photo ${idx + 1}`,
+                            subtitle: selectedListing.city || "Property Photo",
+                            url: src,
+                            kind: "image",
+                          })
+                        }
+                        className="group relative overflow-hidden rounded-[12px] border border-[var(--lodale-border)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
+                      >
+                        <img
+                          src={src}
+                          alt={`${selectedListing.title} photo ${idx + 1}`}
+                          className="h-28 w-full object-cover transition-transform group-hover:scale-105"
+                        />
+                      </button>
                     ))}
                 </div>
 
@@ -440,25 +455,49 @@ export default function AdminListings() {
                           },
                         ]
                       ).map((doc, idx) => (
-                        <div key={idx} className="flex items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() =>
+                            setPreviewMedia({
+                              title: doc.name || `Document ${idx + 1}`,
+                              subtitle: `Uploaded by ${selectedListing.landlord_name || "Landlord"}`,
+                              url: doc.url,
+                              meta: [
+                                { label: "Property", value: selectedListing.title },
+                                { label: "Landlord", value: selectedListing.landlord_name || "—" },
+                                { label: "Status", value: "Verified on file" },
+                              ],
+                            })
+                          }
+                          className="flex w-full items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs text-left hover:bg-[var(--lodale-border)]/40 transition-colors cursor-pointer"
+                        >
                           <span className="font-medium text-[var(--lodale-ink)] truncate">{doc.name || `Document ${idx + 1}`}</span>
-                          {typeof doc.url === "string" && doc.url.startsWith("http") ? (
-                            <a href={doc.url} target="_blank" rel="noreferrer" className="font-semibold text-[var(--lodale-primary)] hover:underline shrink-0">
-                              View file
-                            </a>
-                          ) : (
-                            <Badge variant="verified">Verified on file</Badge>
-                          )}
-                        </div>
+                          <span className="font-semibold text-[var(--lodale-primary)] shrink-0">View</span>
+                        </button>
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewMedia({
+                          title: "Title / Ownership Verification",
+                          subtitle: `Property: ${selectedListing.title}`,
+                          meta: [
+                            { label: "Landlord", value: selectedListing.landlord_name || "—" },
+                            { label: "ID Status", value: selectedListing.landlord_verified === false ? "Pending" : "ID Verified" },
+                            { label: "Document Status", value: selectedListing.landlord_verified === false ? "Pending upload" : "On file" },
+                          ],
+                        })
+                      }
+                      className="flex w-full items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs text-left hover:bg-[var(--lodale-border)]/40 transition-colors cursor-pointer"
+                    >
                       <span className="text-[var(--lodale-ink)]">Title / Ownership Verification</span>
                       <Badge variant={selectedListing.landlord_verified === false ? "warning" : "verified"}>
-                        {selectedListing.landlord_verified === false ? "Pending upload" : "On file"}
+                        {selectedListing.landlord_verified === false ? "Pending upload" : "View on file"}
                       </Badge>
-                    </div>
+                    </button>
                   )}
                 </div>
 
@@ -515,6 +554,8 @@ export default function AdminListings() {
               </div>
             )}
           </Drawer>
+
+          <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
         </>
       )}
     </div>

@@ -4,6 +4,7 @@ export { default as StatCard } from "./StatCard";
 export { default as Badge, StatusChip } from "./Badge";
 export { default as PreviewTag } from "./PreviewTag";
 export { default as Modal } from "./Modal";
+export { default as MediaPreviewModal } from "./MediaPreviewModal";
 export { default as Drawer } from "./Drawer";
 export { default as ConfirmDialog } from "./ConfirmDialog";
 export { default as Table } from "./Table";

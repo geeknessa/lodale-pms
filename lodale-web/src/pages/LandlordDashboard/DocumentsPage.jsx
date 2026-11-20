@@ -25,6 +25,7 @@ import {
   formatDate,
   formatNaira,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   PreviewTag,
@@ -80,6 +81,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
   const [customLeasePropId, setCustomLeasePropId] = useState("");
   const [customLeaseTenant, setCustomLeaseTenant] = useState("");
   const [uploadingCustomLease, setUploadingCustomLease] = useState(false);
+  const [previewMedia, setPreviewMedia] = useState(null);
   const [addendums, setAddendums] = useState({});
   const [addendumOpen, setAddendumOpen] = useState(false);
   const [addendumText, setAddendumText] = useState("");
@@ -411,6 +413,18 @@ export default function DocumentsPage({ managerMode = false } = {}) {
           ) : (
             <Table
               data={visibleDocs}
+              onRowClick={(d) =>
+                setPreviewMedia({
+                  title: d.name,
+                  subtitle: `${d.category || "Document"} · Uploaded ${formatDate(d.uploadedAt)}`,
+                  url: d.dataUrl || d.url,
+                  meta: [
+                    { label: "Category", value: d.category || "General" },
+                    { label: "Uploaded", value: formatDate(d.uploadedAt) },
+                    { label: "Shared with tenant", value: d.sharedWithTenant ? "Yes" : "No" },
+                  ],
+                })
+              }
               columns={[
                 { key: "name", label: "Document", sortable: true },
                 { key: "category", label: "Category" },
@@ -729,6 +743,8 @@ export default function DocumentsPage({ managerMode = false } = {}) {
           <Input id="term-reason" label="Reason" value={terminateReason} onChange={(e) => setTerminateReason(e.target.value)} placeholder="Mutual agreement or breach" />
         </div>
       </ConfirmDialog>
+
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 }

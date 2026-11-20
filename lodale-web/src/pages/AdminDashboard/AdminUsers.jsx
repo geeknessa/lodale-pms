@@ -20,6 +20,7 @@ import {
   FilterBar,
   formatDate,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   Select,
@@ -64,6 +65,7 @@ export default function AdminUsers() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteReason, setDeleteReason] = useState("");
+  const [previewMedia, setPreviewMedia] = useState(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -543,7 +545,22 @@ export default function AdminUsers() {
       >
         {reviewDocTarget && (
           <div className="space-y-4 text-sm">
-            <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3">
+            <button
+              type="button"
+              onClick={() =>
+                setPreviewMedia({
+                  title: reviewDocTarget.doc.docType || "Government ID",
+                  subtitle: `Submitted by ${reviewDocTarget.user?.displayName || "User"}`,
+                  url: reviewDocTarget.doc.documentUrl,
+                  meta: [
+                    { label: "Document Type", value: reviewDocTarget.doc.docType || "Government ID" },
+                    { label: "Ref #", value: String(reviewDocTarget.doc.id) },
+                    { label: "Submitted", value: reviewDocTarget.doc.submittedAt ? formatDate(reviewDocTarget.doc.submittedAt) : "—" },
+                  ],
+                })
+              }
+              className="w-full rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3 cursor-pointer hover:border-[var(--lodale-primary)] transition-colors text-left"
+            >
               {reviewDocTarget.doc.documentUrl ? (
                 <img
                   src={reviewDocTarget.doc.documentUrl}
@@ -552,10 +569,10 @@ export default function AdminUsers() {
                 />
               ) : (
                 <div className="py-10 text-center text-xs text-[var(--lodale-ink-muted)]">
-                  {reviewDocTarget.doc.docType || "Government ID"} · Ref #{reviewDocTarget.doc.id}
+                  {reviewDocTarget.doc.docType || "Government ID"} · Ref #{reviewDocTarget.doc.id} · Click to preview
                 </div>
               )}
-            </div>
+            </button>
             <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-4">
               <div className="flex justify-between py-2.5">
                 <span className="text-[var(--lodale-ink-muted)]">Document type</span>
@@ -594,6 +611,8 @@ export default function AdminUsers() {
           <Input id="del-reason" label="Reason" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="Account cleanup or duplicate" />
         </div>
       </ConfirmDialog>
+
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 }

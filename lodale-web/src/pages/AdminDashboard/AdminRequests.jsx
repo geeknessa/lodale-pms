@@ -20,6 +20,7 @@ import {
   formatDate,
   formatNaira,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   PreviewTag,
@@ -54,6 +55,7 @@ export default function AdminRequests({ embedded = false }) {
   const [noteModal, setNoteModal] = useState(null); // { item, mode: "changes" | "reject" }
   const [spotSample, setSpotSample] = useState([]);
   const [spotOpen, setSpotOpen] = useState(false);
+  const [previewMedia, setPreviewMedia] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -271,12 +273,25 @@ export default function AdminRequests({ embedded = false }) {
                 )
                   .slice(0, 4)
                   .map((src, idx) => (
-                    <img
+                    <button
                       key={idx}
-                      src={src}
-                      alt={`${selected.title || "Property"} ${idx + 1}`}
-                      className="h-24 w-full rounded-[10px] object-cover border border-[var(--lodale-border)]"
-                    />
+                      type="button"
+                      onClick={() =>
+                        setPreviewMedia({
+                          title: `${selected.title || "Property"} · Photo ${idx + 1}`,
+                          subtitle: selected.city || "Property Photo",
+                          url: src,
+                          kind: "image",
+                        })
+                      }
+                      className="overflow-hidden rounded-[10px] border border-[var(--lodale-border)] cursor-pointer"
+                    >
+                      <img
+                        src={src}
+                        alt={`${selected.title || "Property"} ${idx + 1}`}
+                        className="h-24 w-full object-cover"
+                      />
+                    </button>
                   ))}
               </div>
             )}
@@ -306,10 +321,27 @@ export default function AdminRequests({ embedded = false }) {
                   {selected.landlord_verified === false ? "Unverified" : "ID Verified"}
                 </Badge>
               </div>
-              <div className="flex justify-between py-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setPreviewMedia({
+                    title: "Ownership Proof / Title Deed",
+                    subtitle: `Property: ${selected.title || "—"}`,
+                    url: selected.ownership_proof_url || selected.ownership_doc_url,
+                    meta: [
+                      { label: "Landlord", value: selected.landlord_name || "—" },
+                      { label: "ID Status", value: selected.landlord_verified === false ? "Unverified" : "ID Verified" },
+                      { label: "Status", value: selected.ownership_proof_url || selected.ownership_doc_url ? "Attached" : "On file" },
+                    ],
+                  })
+                }
+                className="flex w-full justify-between py-2.5 text-left hover:bg-[var(--lodale-surface-muted)]/60 cursor-pointer"
+              >
                 <span className="text-[var(--lodale-ink-muted)]">Ownership Proof</span>
-                <span>{selected.ownership_proof_url || selected.ownership_doc_url ? "Attached" : "On file"}</span>
-              </div>
+                <span className="font-semibold text-[var(--lodale-primary)]">
+                  {selected.ownership_proof_url || selected.ownership_doc_url ? "View attached" : "View on file"}
+                </span>
+              </button>
               <div className="flex justify-between py-2.5">
                 <span className="text-[var(--lodale-ink-muted)]">Rent</span>
                 <span className="font-bold tabular-nums">{formatNaira(selected.rent_amount || 0)}</span>
@@ -357,6 +389,8 @@ export default function AdminRequests({ embedded = false }) {
           </div>
         )}
       </Modal>
+
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 }

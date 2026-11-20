@@ -67,8 +67,12 @@ export async function lookupNin(nin) {
   const found = MOCK_NINS[clean];
   if (found) return found;
 
-  // Deterministic fallback for other 11-digit test NINs
-  return { fullName: "Chukwuma Nwosu", age: 28 };
+  // Deterministic realistic Nigerian name fallback for any other 11-digit test NIN
+  const firsts = ["Chukwuma", "Amina", "Oluwaseun", "Chioma", "Ibrahim", "Yetunde", "Kelechi", "Zainab", "Emeka", "Funke"];
+  const lasts = ["Nwosu", "Bello", "Adebayo", "Okonkwo", "Musa", "Bakare", "Iheanacho", "Mohammed", "Okafor", "Ojo"];
+  let h = 0;
+  for (let i = 0; i < clean.length; i++) h = (h * 31 + clean.charCodeAt(i)) >>> 0;
+  return { fullName: `${firsts[h % firsts.length]} ${lasts[(h >> 5) % lasts.length]}`, age: 28 };
 }
 
 export async function checkAndLogNinLookup({ ip, deviceId, ninHash, outcome }) {
