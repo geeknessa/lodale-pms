@@ -1,4 +1,6 @@
 import { saveDemoStore } from "../../demoStore";
+import { broadcastDemoSync, nowIso } from "../../demoStore/clock";
+import { notifyInStore } from "../../notifications";
 import { MockHttpError, nextId, parseRequestBody, requireAuth } from "../helpers";
 
 const MOCK_NIN_MAP = {
@@ -65,10 +67,17 @@ export function handleAuthRoute(method, path, options, store) {
       verification_status: body.nin_verified ? "verified" : "pending",
       status: "active",
       avatar_url: "",
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.users.unshift(newUser);
-    saveDemoStore(store);
+    const res = notifyInStore(
+      store,
+      "welcome",
+      { userName: newUser.full_name },
+      { recipientIds: [newUser.id], includeManagers: false }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     const safeUser = { ...newUser, primary_role: newUser.primary_role || newUser.role };
     delete safeUser.password;
     return {

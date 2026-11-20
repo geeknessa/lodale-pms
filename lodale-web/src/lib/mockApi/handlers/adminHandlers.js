@@ -1,4 +1,6 @@
 import { saveDemoStore } from "../../demoStore";
+import { broadcastDemoSync } from "../../demoStore/clock";
+import { notifyInStore } from "../../notifications";
 import { MockHttpError, nextId, parseRequestBody, requireAuth, requireRole } from "../helpers";
 
 function appendAudit(store, user, action, target, reason = "") {
@@ -36,7 +38,15 @@ export function handleAdminRoute(method, path, options, store) {
     prop.status = action.includes("approve") ? "approved" : "rejected";
     prop.flagged = false;
     appendAudit(store, user, `LISTING_${prop.status.toUpperCase()}`, prop.title || prop.name, body.reason || body.notes);
-    saveDemoStore(store);
+    const evKey = prop.status === "approved" ? "listing_approved" : "listing_rejected";
+    const res = notifyInStore(
+      store,
+      evKey,
+      { propertyId: prop.id, propertyName: prop.title || prop.name, reason: body.reason || body.notes || "" },
+      { recipientIds: [prop.landlord_id], propertyId: prop.id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return {
       property: prop,
       action,
@@ -89,7 +99,10 @@ export function handleAdminRoute(method, path, options, store) {
     if (!target) throw new MockHttpError(404, "User not found.");
     target.status = body.status || target.status;
     appendAudit(store, user, "USER_STATUS_UPDATED", `${target.full_name} -> ${target.status}`);
-    saveDemoStore(store);
+    const evKey = String(target.status).toLowerCase() === "suspended" ? "account_suspended" : "account_reactivated";
+    const res = notifyInStore(store, evKey, {}, { recipientIds: [target.id], includeManagers: false, actingUserId: user.id });
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return { message: "User status updated.", user: target };
   }
 
@@ -177,7 +190,15 @@ export function handleAdminRoute(method, path, options, store) {
       }
     }
     appendAudit(store, user, "VERIFICATION_REVIEWED", `${ver.userName} (${ver.status})`, body.note);
-    saveDemoStore(store);
+    const evKey = ver.status === "approved" ? "id_document_approved" : "id_document_rejected";
+    const res = notifyInStore(
+      store,
+      evKey,
+      { reason: body.note || "Document mismatch" },
+      { recipientIds: [ver.userId], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return ver;
   }
 

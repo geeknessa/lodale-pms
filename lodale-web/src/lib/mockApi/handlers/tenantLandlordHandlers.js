@@ -2,6 +2,7 @@ import { saveDemoStore } from "../../demoStore";
 import { broadcastDemoSync, now, nowIso } from "../../demoStore/clock";
 import { getUnreadNotificationCountsByCategory } from "../../demoStore/selectors";
 import { notifyInStore } from "../../notifications";
+import { cancelJobsForEntityInStore } from "../../notifications/scheduler";
 import { canTransitionApplication, normalizeAppStatus } from "../../applications/stateMachine";
 import {
   MockHttpError,
@@ -1000,21 +1001,26 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       issue_date: body.issueDate || new Date().toISOString().slice(0, 10),
       description: body.description || body.notes || "Rent / Service Charge Invoice",
       notes: body.notes || "",
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.invoices.unshift(newInv);
+    let nextStore = store;
     if (newInv.tenant_id) {
-      store.notifications.unshift({
-        id: nextId("notif"),
-        user_id: newInv.tenant_id,
-        title: "New Invoice Issued",
-        message: `${newInv.invoiceNumber} for ${newInv.property_name} is ready.`,
-        type: "invoice",
-        is_read: false,
-        created_at: new Date().toISOString(),
-      });
+      nextStore = notifyInStore(
+        nextStore,
+        "invoice_issued",
+        {
+          invoiceId: newInv.id,
+          invoiceNumber: newInv.invoiceNumber,
+          propertyId: newInv.property_id,
+          propertyName: newInv.property_name,
+          amountLabel: `₦${Number(newInv.amount || 0).toLocaleString("en-NG")}`,
+        },
+        { recipientIds: [newInv.tenant_id], includeManagers: false, actingUserId: user.id }
+      ).store;
     }
-    saveDemoStore(store);
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
     return newInv;
   }
 
@@ -1066,7 +1072,7 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       createdAt: inv.paid_at,
     });
 
-    let nextStore = store;
+    let nextStore = cancelJobsForEntityInStore(store, inv.id);
     nextStore = notifyInStore(
       nextStore,
       "move_in_payment_received",
@@ -1079,6 +1085,18 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
         amountLabel: `₦${Number(amountPaid).toLocaleString("en-NG")}`,
       },
       { recipientIds: [inv.landlord_id, inv.tenant_id], propertyId: inv.property_id }
+    ).store;
+    nextStore = notifyInStore(
+      nextStore,
+      "receipt_issued",
+      {
+        receiptId: receipt.id,
+        receiptNumber: receipt.receiptNumber,
+        propertyId: inv.property_id,
+        propertyName: inv.property_name,
+        amountLabel: `₦${Number(amountPaid).toLocaleString("en-NG")}`,
+      },
+      { recipientIds: [inv.tenant_id], includeManagers: false }
     ).store;
 
     if (inv.balance === 0 && (inv.lease_id || inv.application_id)) {
@@ -1135,30 +1153,48 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       priority: body.priority || "medium",
       status: "open",
       estimated_cost: Number(body.estimated_cost || 0),
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      created_at: nowIso(),
+      updated_at: nowIso(),
     };
     store.maintenance.unshift(ticket);
-    store.notifications.unshift({
-      id: nextId("notif"),
-      user_id: ticket.landlord_id,
-      title: `Maintenance: ${ticket.title}`,
-      message: `${ticket.tenant_name} logged a ${ticket.priority} request at ${ticket.property_name}.`,
-      type: "maintenance",
-      is_read: false,
-      created_at: new Date().toISOString(),
-    });
-    saveDemoStore(store);
+    const res = notifyInStore(
+      store,
+      "request_created",
+      {
+        ticketId: ticket.id,
+        propertyId: ticket.property_id,
+        propertyName: ticket.property_name,
+        tenantName: ticket.tenant_name,
+        title: ticket.title,
+      },
+      { recipientIds: [ticket.landlord_id], propertyId: ticket.property_id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return ticket;
   }
 
   const maintMatch = path.match(/^\/maintenance\/([^/]+)$/);
   if (method === "PATCH" && maintMatch) {
-    requireAuth(options, store);
+    const user = requireAuth(options, store);
     const ticket = store.maintenance.find((m) => m.id === decodeURIComponent(maintMatch[1]));
     if (!ticket) throw new MockHttpError(404, "Maintenance ticket not found.");
-    Object.assign(ticket, body, { updated_at: new Date().toISOString() });
-    saveDemoStore(store);
+    Object.assign(ticket, body, { updated_at: nowIso() });
+    const evKey = String(ticket.status).toLowerCase() === "resolved" ? "request_resolved" : "request_status_changed";
+    const res = notifyInStore(
+      store,
+      evKey,
+      {
+        ticketId: ticket.id,
+        propertyId: ticket.property_id,
+        propertyName: ticket.property_name,
+        title: ticket.title,
+        status: ticket.status,
+      },
+      { recipientIds: [ticket.tenant_id, ticket.landlord_id], propertyId: ticket.property_id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return ticket;
   }
 
@@ -1244,7 +1280,18 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       created_at: new Date().toISOString(),
     };
     store.messages.push(newMsg);
-    saveDemoStore(store);
+    const res = notifyInStore(
+      store,
+      "message_received",
+      {
+        threadId: newMsg.receiver_id,
+        senderName: user.full_name || `${user.first_name || ""} ${user.last_name || ""}`.trim() || "User",
+        preview: String(newMsg.message || "").slice(0, 100),
+      },
+      { recipientIds: [newMsg.receiver_id], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return { success: true, message: newMsg };
   }
 
@@ -1359,10 +1406,17 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       rating: Number(body.rating || 5),
       comment: body.comment || "",
       would_recommend: Boolean(body.would_recommend),
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.ratings.unshift(newRating);
-    saveDemoStore(store);
+    const res = notifyInStore(
+      store,
+      "review_received",
+      { propertyId: newRating.property_id, propertyName: body.propertyName || "Property" },
+      { recipientIds: [newRating.ratee_id], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return { success: true, message: "Rating submitted.", rating: newRating };
   }
 
@@ -1382,7 +1436,7 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       sender_role: "user",
       message: body.message || "",
       is_read: false,
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     if (!thread) {
       thread = {
@@ -1403,7 +1457,15 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       thread.last_message = msg.message;
       thread.last_message_time = msg.created_at;
     }
-    saveDemoStore(store);
+    const evKey = String(body.priority || thread.priority).toLowerCase() === "urgent" ? "support_ticket_urgent" : "support_ticket_new";
+    const res = notifyInStore(
+      store,
+      evKey,
+      { threadId: user.id, userName: user.full_name || "User", preview: String(msg.message || "").slice(0, 100) },
+      { actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return msg;
   }
 
@@ -1424,12 +1486,19 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       sender_role: "admin",
       message: body.message || "",
       is_read: true,
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     thread.messages.push(reply);
     thread.last_message = reply.message;
     thread.last_message_time = reply.created_at;
-    saveDemoStore(store);
+    const res = notifyInStore(
+      store,
+      "support_reply",
+      { threadId: body.userId, preview: String(reply.message || "").slice(0, 100) },
+      { recipientIds: [body.userId], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
     return reply;
   }
 

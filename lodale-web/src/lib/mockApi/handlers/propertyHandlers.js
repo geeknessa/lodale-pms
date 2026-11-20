@@ -1,4 +1,6 @@
 import { saveDemoStore } from "../../demoStore";
+import { broadcastDemoSync, now, nowIso } from "../../demoStore/clock";
+import { notifyInStore } from "../../notifications";
 import {
   MockHttpError,
   getAuthUser,
@@ -141,15 +143,36 @@ export function handlePropertyRoute(method, path, query, options, store) {
       return prop;
     }
     if (method === "PUT") {
-      requireAuth(options, store);
+      const user = requireAuth(options, store);
       const idx = store.properties.findIndex((p) => p.id === propId);
       if (idx === -1) throw new MockHttpError(404, "Property not found.");
+      const prevRent = Number(store.properties[idx].rent || store.properties[idx].price || 0);
       store.properties[idx] = { ...store.properties[idx], ...body, id: propId };
-      saveDemoStore(store);
-      return store.properties[idx];
+      const nextRent = Number(store.properties[idx].rent || store.properties[idx].price || 0);
+      let nextStore = store;
+      if (nextRent && prevRent && nextRent !== prevRent) {
+        const savedUsers = Object.entries(store.savedPropertiesByUser || {})
+          .filter(([, ids]) => Array.isArray(ids) && ids.includes(propId))
+          .map(([uid]) => uid);
+        if (savedUsers.length > 0) {
+          nextStore = notifyInStore(
+            nextStore,
+            "saved_home_price_changed",
+            {
+              propertyId: propId,
+              propertyName: store.properties[idx].name || store.properties[idx].title,
+              amountLabel: `₦${nextRent.toLocaleString("en-NG")}`,
+            },
+            { recipientIds: savedUsers, includeManagers: false, actingUserId: user.id }
+          ).store;
+        }
+      }
+      saveDemoStore(nextStore);
+      broadcastDemoSync("notification");
+      return nextStore.properties[idx];
     }
     if (method === "DELETE") {
-      requireAuth(options, store);
+      const user = requireAuth(options, store);
       const idx = store.properties.findIndex((p) => p.id === propId);
       if (idx === -1) throw new MockHttpError(404, "Property not found.");
       const [removed] = store.properties.splice(idx, 1);
@@ -158,10 +181,17 @@ export function handlePropertyRoute(method, path, query, options, store) {
         title: removed.title || removed.name,
         city: removed.city,
         landlord_name: removed.landlordName,
-        deleted_at: new Date().toISOString(),
+        deleted_at: nowIso(),
         restoration_fee: 15000,
       });
-      saveDemoStore(store);
+      const res = notifyInStore(
+        store,
+        "property_archived",
+        { propertyId: removed.id, propertyName: removed.title || removed.name },
+        { recipientIds: [removed.landlord_id], propertyId: removed.id, actingUserId: user.id }
+      );
+      saveDemoStore(res.store);
+      broadcastDemoSync("notification");
       return { message: "Property moved to recycle bin." };
     }
   }
@@ -179,7 +209,7 @@ export function handlePropertyRoute(method, path, query, options, store) {
       price: Number(body.price || body.rent || 0),
       status: "pending",
       approval_type: "auto_queue",
-      auto_approve_at: new Date(Date.now() + 24 * 3600000).toISOString(),
+      auto_approve_at: new Date(now() + 24 * 3600000).toISOString(),
       verification_score: 85,
       risk_level: "low",
       blocks: body.blocks || [],
@@ -187,10 +217,23 @@ export function handlePropertyRoute(method, path, query, options, store) {
       amenities: body.amenities || [],
       images: body.images || [],
       cover_image: body.cover_image || body.images?.[0] || "",
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.properties.unshift(newProp);
-    saveDemoStore(store);
+    let nextStore = notifyInStore(
+      store,
+      "listing_submitted",
+      { propertyId: newProp.id, propertyName: newProp.name },
+      { recipientIds: [newProp.landlord_id], propertyId: newProp.id }
+    ).store;
+    nextStore = notifyInStore(
+      nextStore,
+      "listing_flagged_queue",
+      { propertyId: newProp.id, propertyName: newProp.name, reason: "Pending auto/manual review" },
+      { actingUserId: user.id }
+    ).store;
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
     return { ...newProp, message: "Property submitted for review." };
   }
 
