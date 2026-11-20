@@ -18,7 +18,7 @@ function stripPsqlMetaCommands(sql) {
 }
 
 function sha256(text) {
-  return crypto.createHash("sha256").update(text, "utf8").digest("hex");
+  return crypto.createHash("sha256").update(String(text).replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
 export function listMigrationFiles() {

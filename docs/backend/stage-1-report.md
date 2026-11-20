@@ -22,3 +22,4 @@
 - `lodale_migrate_check`: All 9 migrations (`000`–`008`) applied, idempotent on re-run, `db:verify` passed (`191` FKs, 0 orphans).
 - `lodale` (dev DB): All 9 migrations (`000`–`008`) applied, `db:verify` passed (`191` FKs, 0 orphans).
 - `backend/tests/stage1Auth.test.js`: `7/7` tests passed against `lodale_test`.
+

@@ -21,6 +21,9 @@ import maintenanceRoutes from './routes/maintenance.js';
 import notificationRoutes from './routes/notifications.js';
 import inspectionRoutes from './routes/inspections.js';
 import ratingRoutes from './routes/ratingRoutes.js';
+import searchRoutes from './routes/searches.js';
+import documentRoutes from './routes/documents.js';
+import { runAllJobs } from './worker.js';
 import path from 'path';
 import fs from 'fs';
 import { autoApprovalService } from './services/autoApprovalService.js';
@@ -126,6 +129,19 @@ app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/inspections', inspectionRoutes);
 app.use('/api/ratings', ratingRoutes);
+app.use('/api/searches', searchRoutes);
+app.use('/api/documents', documentRoutes);
+
+if (process.env.NODE_ENV !== 'production') {
+  app.post('/api/dev/worker/tick', async (_req, res, next) => {
+    try {
+      const result = await runAllJobs();
+      res.json({ ok: true, result });
+    } catch (err) {
+      next(err);
+    }
+  });
+}
 
 app.get('/api/files/signed/:token', (req, res) => {
   const key = verifySignedFileToken(req.params.token);

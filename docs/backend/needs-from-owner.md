@@ -21,3 +21,4 @@ Add real values for these variables in production `backend/.env` (never commit s
    - `WHATSAPP_PROVIDER` + `WHATSAPP_API_KEY`
 5. **Object Storage (`STORAGE_PROVIDER=s3`)**:
    - `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
+

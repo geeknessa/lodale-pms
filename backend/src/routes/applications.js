@@ -1,27 +1,280 @@
-import express from 'express';
-import { applyForProperty, getMyApplications, getLandlordApplications, updateApplicationStatus, withdrawApplication, deleteLandlordApplication } from '../controllers/applicationController.js';
-import { validate } from '../middlewares/validateMiddleware.js';
-import { applyPropertySchema, idParamSchema, updateApplicationStatusSchema } from '../utils/validationSchemas.js';
-import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
+import crypto from "node:crypto";
+import express from "express";
+import { z } from "zod";
+import {
+  applyForProperty,
+  getMyApplications,
+  getLandlordApplications,
+  updateApplicationStatus,
+  withdrawApplication,
+  deleteLandlordApplication,
+} from "../controllers/applicationController.js";
+import { validate } from "../middlewares/validateMiddleware.js";
+import { applyPropertySchema, idParamSchema, updateApplicationStatusSchema } from "../utils/validationSchemas.js";
+import { requireAuth, requirePermission, requireRole, requireVerified, resolveScope } from "../middlewares/authMiddleware.js";
+import { pool, withTransaction } from "../db/db.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { dispatchNotification } from "../services/notificationDispatcher.js";
 
 const router = express.Router();
 
-// Apply for a property (tenant only)
-router.post('/', requireAuth, requireRole('tenant'), validate({ body: applyPropertySchema }), applyForProperty);
+// Application drafts
+router.get(
+  "/drafts",
+  requireAuth,
+  requireRole("tenant"),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT * FROM application_drafts WHERE tenant_id = $1 ORDER BY updated_at DESC`,
+      [req.user.id]
+    );
+    res.json(rows);
+  })
+);
 
-// Get my applications (tenant only)
-router.get('/me', requireAuth, requireRole('tenant'), getMyApplications);
+router.post(
+  "/drafts",
+  requireAuth,
+  requireRole("tenant"),
+  validate({ body: z.object({ propertyId: z.string().uuid(), unitId: z.string().uuid().optional().nullable(), payload: z.record(z.any()) }) }),
+  asyncHandler(async (req, res) => {
+    const { propertyId, unitId, payload } = req.body;
+    const { rows } = await pool.query(
+      `INSERT INTO application_drafts (tenant_id, property_id, unit_id, payload)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (tenant_id, property_id)
+       DO UPDATE SET unit_id = EXCLUDED.unit_id, payload = EXCLUDED.payload, updated_at = NOW()
+       RETURNING *`,
+      [req.user.id, propertyId, unitId || null, JSON.stringify(payload)]
+    );
+    res.status(201).json(rows[0]);
+  })
+);
 
-// Get landlord's applications
-router.get('/landlord', requireAuth, requireRole('landlord'), getLandlordApplications);
+router.delete(
+  "/drafts/:propertyId",
+  requireAuth,
+  requireRole("tenant"),
+  asyncHandler(async (req, res) => {
+    await pool.query(`DELETE FROM application_drafts WHERE tenant_id = $1 AND property_id = $2`, [req.user.id, req.params.propertyId]);
+    res.json({ ok: true });
+  })
+);
 
-// Update application status
-router.patch('/:id/status', requireAuth, requireRole('landlord'), validate({ params: idParamSchema, body: updateApplicationStatusSchema }), updateApplicationStatus);
+// Compare up to 3 applicants
+router.post(
+  "/compare",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  validate({ body: z.object({ applicationIds: z.array(z.string().uuid()).min(1).max(3) }) }),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT pa.*, u.first_name, u.last_name, u.id_verification_status, p.title AS property_title
+       FROM property_applications pa
+       JOIN properties p ON p.id = pa.property_id
+       JOIN users u ON u.id = pa.tenant_id
+       WHERE pa.id = ANY($1::uuid[]) AND p.landlord_id = $2`,
+      [req.body.applicationIds, req.scope.landlordId]
+    );
+    res.json(rows);
+  })
+);
 
-// Delete application (landlord only - for declined/withdrawn applications)
-router.delete('/landlord/:id', requireAuth, requireRole('landlord'), validate({ params: idParamSchema }), deleteLandlordApplication);
+// Apply for a property (requires verified tenant; max 1 active per unit)
+router.post(
+  "/",
+  requireAuth,
+  requireRole("tenant"),
+  requireVerified,
+  validate({ body: applyPropertySchema }),
+  asyncHandler(async (req, res, next) => {
+    const unitId = req.body.unitId || null;
+    if (unitId) {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM property_applications
+         WHERE tenant_id = $1 AND unit_id = $2 AND status IN ('pending', 'new', 'under_review', 'shortlisted', 'approved')
+         LIMIT 1`,
+        [req.user.id, unitId]
+      );
+      if (rows.length > 0) {
+        return res.status(409).json({ error: "You already have an active application for this unit." });
+      }
+    }
+    return applyForProperty(req, res, next);
+  })
+);
 
-// Withdraw application (tenant only)
-router.delete('/:id', requireAuth, requireRole('tenant'), validate({ params: idParamSchema }), withdrawApplication);
+router.get("/me", requireAuth, requireRole("tenant"), getMyApplications);
+
+router.get(
+  "/landlord",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  requirePermission("review_applications"),
+  asyncHandler(async (req, res, next) => {
+    req.user.effectiveLandlordId = req.scope.landlordId;
+    return getLandlordApplications(req, res, next);
+  })
+);
+
+// Applicant trust summary (free to landlord/manager who received this application)
+router.get(
+  "/:id/trust-summary",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  requirePermission("review_applications"),
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT pa.tenant_id, p.landlord_id, u.id_verification_status
+       FROM property_applications pa
+       JOIN properties p ON p.id = pa.property_id
+       JOIN users u ON u.id = pa.tenant_id
+       WHERE pa.id = $1`,
+      [req.params.id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "Application not found." });
+    if (String(rows[0].landlord_id) !== String(req.scope.landlordId)) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    const { rows: revRows } = await pool.query(
+      `SELECT rating, comment, created_at FROM ratings
+       WHERE ratee_id = $1 AND is_hidden = FALSE
+       ORDER BY created_at DESC`,
+      [rows[0].tenant_id]
+    );
+    const avg = revRows.length ? Number((revRows.reduce((s, r) => s + Number(r.rating || 0), 0) / revRows.length).toFixed(1)) : null;
+    res.json({
+      badge: revRows.length === 0 ? "New · ID Verified" : `${avg}★ (${revRows.length} reviews)`,
+      averageRating: avg,
+      reviewCount: revRows.length,
+      reviews: revRows,
+    });
+  })
+);
+
+// Guarantor confirmation request & public tokenized consent
+router.post(
+  "/:id/guarantor-confirmation",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const rawToken = crypto.randomBytes(24).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const { rows } = await pool.query(
+      `UPDATE property_applications pa
+       SET guarantor_confirmation_status = 'sent', guarantor_token_hash = $1
+       FROM properties p
+       WHERE pa.id = $2 AND pa.property_id = p.id AND p.landlord_id = $3
+       RETURNING pa.id, pa.guarantor_email, pa.guarantor_name`,
+      [tokenHash, req.params.id, req.scope.landlordId]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "Application not found." });
+    await dispatchNotification({
+      email: rows[0].guarantor_email || "guarantor@lodale.demo",
+      channels: ["email"],
+      type: "guarantor_confirmation",
+      title: "Guarantor Confirmation Request",
+      body: `Confirm guarantor consent using /guarantor/confirm/${rawToken}`,
+      metadata: { token: rawToken },
+    });
+    res.json({ ok: true, status: "sent" });
+  })
+);
+
+router.post(
+  "/guarantor-confirm/:token",
+  asyncHandler(async (req, res) => {
+    const tokenHash = crypto.createHash("sha256").update(String(req.params.token)).digest("hex");
+    const { rowCount } = await pool.query(
+      `UPDATE property_applications
+       SET guarantor_confirmation_status = 'confirmed', guarantor_confirmed_at = NOW()
+       WHERE guarantor_token_hash = $1`,
+      [tokenHash]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: "Invalid guarantor confirmation link." });
+    res.json({ ok: true, status: "confirmed" });
+  })
+);
+
+// Update application status -> approval sets 72h offer_expires_at & auto-creates draft lease
+router.patch(
+  "/:id/status",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  requirePermission("decide_applications"),
+  validate({ params: idParamSchema, body: updateApplicationStatusSchema }),
+  asyncHandler(async (req, res, next) => {
+    const nextStatus = String(req.body.status || "").toLowerCase();
+    if (nextStatus !== "approved") {
+      return updateApplicationStatus(req, res, next);
+    }
+
+    const result = await withTransaction(async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT pa.*, p.landlord_id, p.rent_amount_kobo, p.rent_amount
+         FROM property_applications pa
+         JOIN properties p ON p.id = pa.property_id
+         WHERE pa.id = $1 FOR UPDATE`,
+        [req.params.id]
+      );
+      if (rows.length === 0) {
+        const err = new Error("Application not found");
+        err.statusCode = 404;
+        throw err;
+      }
+      const app = rows[0];
+      if (String(app.landlord_id) !== String(req.scope.landlordId)) {
+        const err = new Error("Forbidden");
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const { rows: updated } = await tx.query(
+        `UPDATE property_applications
+         SET status = 'approved', approved_at = NOW(), offer_expires_at = NOW() + INTERVAL '72 hours', updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [app.id]
+      );
+
+      const annualKobo = Number(app.rent_amount_kobo || Math.round(Number(app.rent_amount || 0) * 100));
+      const { rows: existingLease } = await tx.query(
+        `SELECT id FROM leases WHERE application_id = $1 AND deleted_at IS NULL LIMIT 1`,
+        [app.id]
+      );
+      let draftLeaseId = existingLease[0]?.id || null;
+      if (!draftLeaseId) {
+        const { rows: leaseRows } = await tx.query(
+          `INSERT INTO leases (
+             id, tenancy_id, version, property_id, unit_id, tenant_id, landlord_id, application_id,
+             start_date, end_date, rent_kobo, annual_rent_kobo, rent_amount, period, payment_plan,
+             periods_upfront, caution_deposit_kobo, service_charge_kobo, late_fee_type, terms_hash, letting_fee_bps, status, updated_at
+           )
+           VALUES (
+             gen_random_uuid(), NULL, 1, $1, $2, $3, $4, $5::uuid,
+             CURRENT_DATE, CURRENT_DATE + INTERVAL '1 year', $6, $6, $7, 'ANNUAL'::"RentPeriod", 'annual',
+             1, 0, 0, 'NONE'::"LateFeeType", md5($5::text), 150, 'draft', NOW()
+           )
+           RETURNING id`,
+          [app.property_id, app.unit_id || null, app.tenant_id, app.landlord_id, app.id, annualKobo, annualKobo / 100]
+        );
+        draftLeaseId = leaseRows[0]?.id || null;
+      }
+
+      return { application: updated[0], draftLeaseId };
+    });
+
+    res.json(result);
+  })
+);
+
+router.delete("/landlord/:id", requireAuth, requireRole("landlord"), validate({ params: idParamSchema }), deleteLandlordApplication);
+router.delete("/:id", requireAuth, requireRole("tenant"), validate({ params: idParamSchema }), withdrawApplication);
 
 export default router;

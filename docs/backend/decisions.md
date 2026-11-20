@@ -5,3 +5,4 @@
 3. **Database-first `migrate.js` + self-contained `backend/src/db/migrations/`**: Removed runtime `database/schema.sql` synchronization from `backend/src/db/db.js`. Startup checks `schema_migrations` and exits in production if migrations are pending. Migrations live inside `backend/src/db/migrations/` (mirrored to `database/migrations/`) so `backend/` runs standalone.
 4. **Notification & Storage Adapters**: Dev mode writes email/SMS/WhatsApp payloads to `backend/.data/outbox/` and private uploads to `backend/.data/uploads/` with magic-byte validation and HMAC-signed short-lived URLs (`/api/files/signed/:token`).
 5. **Test Runner**: Used Node's built-in `node --test` against `lodale_test` (since `jest` and `supertest` were not installed in `backend/package.json`).
+
