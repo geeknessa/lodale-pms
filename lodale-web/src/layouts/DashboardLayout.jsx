@@ -201,14 +201,24 @@ export default function DashboardLayout({ role = "landlord" }) {
       navigate(notif.link);
       return;
     }
-    const openQ = notif.entity_id ? `?open=${encodeURIComponent(notif.entity_id)}` : "";
     const type = String(notif.category || notif.type || "").toLowerCase();
+    const isReceiptType = type.includes("receipt") || type.includes("payment_succeeded");
+    const isInvoiceType = type.includes("invoice") || type.includes("rent");
+    const openQ = notif.entity_id
+      ? `?open=${encodeURIComponent(
+          isReceiptType
+            ? `receipt:${notif.entity_id}`
+            : isInvoiceType
+              ? `invoice:${notif.entity_id}`
+              : notif.entity_id
+        )}`
+      : "";
     if (role === "landlord" || role === "manager") {
       if (type.includes("application")) navigate(`/dashboard/${role}/applications${openQ}`);
       else if (type.includes("maintenance")) navigate(`/dashboard/${role}/maintenance${openQ}`);
       else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/${role}/chat${openQ}`);
       else if (type.includes("lease") || type.includes("tenant")) navigate(`/dashboard/${role}/documents${openQ}`);
-      else if (type.includes("receipt") || type.includes("invoice") || type.includes("payment")) navigate(`/dashboard/${role}/accounting${openQ}`);
+      else if (type.includes("receipt") || type.includes("invoice") || type.includes("payment")) navigate(`/dashboard/${role}/finance/receipts${openQ}`);
       else if (type.includes("property") || type.includes("listing")) navigate(`/dashboard/${role}/properties${openQ}`);
     } else if (role === "tenant") {
       if (type.includes("application")) navigate(`/dashboard/tenant/applications${openQ}`);

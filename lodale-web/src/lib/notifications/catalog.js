@@ -24,9 +24,21 @@ function leaseLink(role, p) {
 
 function moneyLink(role, p) {
   const r = String(role).toLowerCase();
-  if (r === "tenant") return linkObj("/dashboard/tenant/receipts", p.receiptId || p.invoiceId);
-  if (r === "admin") return linkObj("/admin/payments", p.transactionId || p.invoiceId);
-  return linkObj(`${roleBase(role)}/finance/receipts`, p.receiptId || p.invoiceId);
+  const evKey = String(p?.eventKey || "").toLowerCase();
+  const isReceiptEvent =
+    Boolean(p?.receiptId) ||
+    evKey.includes("receipt") ||
+    evKey.includes("payment_succeeded") ||
+    evKey.includes("payment_received") ||
+    evKey.includes("offline_payment_confirmed");
+
+  const typedOpenId = isReceiptEvent
+    ? (p.receiptId || p.invoiceId ? `receipt:${p.receiptId || p.invoiceId}` : null)
+    : (p.invoiceId ? `invoice:${p.invoiceId}` : p.transactionId ? `receipt:${p.transactionId}` : null);
+
+  if (r === "tenant") return linkObj("/dashboard/tenant/receipts", typedOpenId);
+  if (r === "admin") return linkObj("/admin/payments", p.transactionId || p.invoiceId || p.receiptId);
+  return linkObj(`${roleBase(role)}/finance/receipts`, typedOpenId);
 }
 
 function maintLink(role, p) {

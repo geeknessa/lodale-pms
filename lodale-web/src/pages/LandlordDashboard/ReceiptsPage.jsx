@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Ban,
   CheckCircle2,
@@ -8,7 +7,6 @@ import {
   Download,
   FileSpreadsheet,
   Plus,
-  Printer,
   Receipt,
   Send,
   Trash2,
@@ -19,7 +17,6 @@ import {
   Card,
   ConfirmDialog,
   DateRangeFilter,
-  Drawer,
   EmptyState,
   errorMessage,
   FilterBar,
@@ -28,13 +25,13 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonTable,
   StatusChip,
   Table,
   Tabs,
 } from "../../components/ui";
+import ReceiptDetailDrawer from "../../components/ReceiptDetailDrawer";
 import { rentService } from "../../services/rentService";
 import { invoiceService } from "../../services/invoiceService";
 import { propertyService } from "../../services/propertyService";
@@ -81,11 +78,14 @@ function downloadCsv(filename, rows) {
 }
 
 export default function ReceiptsPage({ managerMode = false } = {}) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [deepLinkNotice, setDeepLinkNotice] = useState("");
   const [tab, setTab] = useState("invoices");
+  const handledOpenRef = useRef("");
   const [invoices, setInvoices] = useState([]);
   const [properties, setProperties] = useState([]);
   const [leases, setLeases] = useState([]);
@@ -94,7 +94,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [search, setSearch] = useState("");
   const [tenantFilter, setTenantFilter] = useState("all");
   const [propertyFilter, setPropertyFilter] = useState("all");
-  const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -231,6 +230,100 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
 
   const filteredInvoices = useMemo(() => applyFilters(enrichedInvoices), [applyFilters, enrichedInvoices]);
   const filteredReceipts = useMemo(() => applyFilters(receipts), [applyFilters, receipts]);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "new") {
+      setGenOpen(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (loading) return;
+    const rawOpen = searchParams.get("open");
+    if (!rawOpen || handledOpenRef.current === rawOpen) return;
+    handledOpenRef.current = rawOpen;
+
+    let kind = "";
+    let targetId = rawOpen;
+    if (rawOpen.includes(":")) {
+      const [prefix, ...rest] = rawOpen.split(":");
+      kind = prefix.toLowerCase();
+      targetId = rest.join(":");
+    }
+
+    const matchReceipt = (id) =>
+      receipts.find(
+        (r) =>
+          String(r.id) === String(id) ||
+          String(r.receipt_id || "") === String(id) ||
+          String(r.receiptNumber || "") === String(id) ||
+          String(r.verificationCode || "") === String(id) ||
+          String(r.invoice_id || "") === String(id)
+      );
+
+    const matchInvoice = (id) =>
+      enrichedInvoices.find(
+        (i) =>
+          String(i.id) === String(id) ||
+          String(i.displayNumber || "") === String(id)
+      );
+
+    if (kind === "receipt") {
+      const rec = matchReceipt(targetId);
+      if (rec) {
+        setDeepLinkNotice("");
+        setTab("receipts");
+        setSelectedReceipt(rec);
+        return;
+      }
+      setDeepLinkNotice("This item is no longer available");
+      triggerToast("This item is no longer available", "info");
+      return;
+    }
+
+    if (kind === "invoice") {
+      const inv = matchInvoice(targetId);
+      if (inv) {
+        setDeepLinkNotice("");
+        if (inv.statusMeta.label === "Paid" || inv.statusMeta.label === "Part-paid") {
+          const rec = matchReceipt(inv.id);
+          if (rec) {
+            setTab("receipts");
+            setSelectedReceipt(rec);
+            return;
+          }
+        }
+        setTab("invoices");
+        setPayTarget(inv);
+        setPayMode("full");
+        setPayAmount(String(inv.amountNum));
+        return;
+      }
+      setDeepLinkNotice("This item is no longer available");
+      triggerToast("This item is no longer available", "info");
+      return;
+    }
+
+    // Legacy untyped ?open=<id>
+    const rec = matchReceipt(targetId);
+    if (rec) {
+      setDeepLinkNotice("");
+      setTab("receipts");
+      setSelectedReceipt(rec);
+      return;
+    }
+    const inv = matchInvoice(targetId);
+    if (inv) {
+      setDeepLinkNotice("");
+      setTab("invoices");
+      setPayTarget(inv);
+      setPayMode("full");
+      setPayAmount(String(inv.amountNum));
+      return;
+    }
+    setDeepLinkNotice("This item is no longer available");
+    triggerToast("This item is no longer available", "info");
+  }, [loading, searchParams, receipts, enrichedInvoices]);
 
   const genTotal = useMemo(
     () => genItems.reduce((s, it) => s + (Number(it.amount) || 0), 0),
@@ -741,91 +834,33 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         </div>
       </ConfirmDialog>
 
-      {/* Receipt Detail Drawer with QR */}
-      <Drawer
-        isOpen={Boolean(selectedReceipt)}
-        onClose={() => setSelectedReceipt(null)}
-        title={selectedReceipt?.receiptNumber || "Receipt"}
-        description="Sequential read-only receipt with public QR verification."
-        footer={
-          <div className="flex flex-wrap gap-2">
+      {deepLinkNotice && (
+        <Card className="border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)]" padding="p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-[var(--lodale-warning)]">{deepLinkNotice}</p>
             <Button
-              variant="primary"
+              size="sm"
+              variant="secondary"
               onClick={() => {
-                triggerToast(`Receipt ${selectedReceipt?.receiptNumber || ""} sent to ${selectedReceipt?.tenantDisplay || "tenant"}.`, "success");
+                setDeepLinkNotice("");
+                setSearchParams({});
               }}
             >
-              <Send className="h-4 w-4" />
-              Send Receipt
-            </Button>
-            <Button variant="secondary" onClick={() => selectedReceipt && navigate(`/documents/receipt/${selectedReceipt.id}/print`)}>
-              <Printer className="h-4 w-4" />
-              Download / Print PDF
+              Dismiss
             </Button>
           </div>
-        }
-      >
-        {selectedReceipt && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <Badge variant="verified">Official Receipt</Badge>
-              <PreviewTag />
-            </div>
+        </Card>
+      )}
 
-            <div className="divide-y divide-[var(--lodale-border)] rounded-[16px] border border-[var(--lodale-border)] px-4">
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Receipt #</span>
-                <span className="font-mono font-bold text-[var(--lodale-ink)]">{selectedReceipt.receiptNumber}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Tenant</span>
-                <span className="font-medium text-[var(--lodale-ink)]">{selectedReceipt.tenantDisplay}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Property</span>
-                <span className="font-medium text-[var(--lodale-ink)]">{selectedReceipt.propertyDisplay}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Amount</span>
-                <span className="font-bold text-[var(--lodale-primary)] tabular-nums">{formatNaira(selectedReceipt.amountNum)}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Method</span>
-                <span className="text-[var(--lodale-ink)]">{selectedReceipt.methodDisplay}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Date</span>
-                <span className="text-[var(--lodale-ink)]">{selectedReceipt.paidDate ? formatDate(selectedReceipt.paidDate) : "—"}</span>
-              </div>
-              <div className="flex justify-between py-3 text-sm">
-                <span className="text-[var(--lodale-ink-muted)]">Recorded By</span>
-                <Badge variant="neutral">{selectedReceipt.recordedBy}</Badge>
-              </div>
-            </div>
-
-            <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 flex flex-col items-center gap-3 text-center">
-              <div className="rounded-[12px] bg-white p-3">
-                <QRCodeSVG
-                  value={`${window.location.origin}/verify/${selectedReceipt.verificationCode}`}
-                  size={132}
-                />
-              </div>
-              <div>
-                <p className="text-xs text-[var(--lodale-ink-muted)]">Verification Code</p>
-                <p className="font-mono text-sm font-bold text-[var(--lodale-ink)]">{selectedReceipt.verificationCode}</p>
-                <a
-                  href={`/verify/${selectedReceipt.verificationCode}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline"
-                >
-                  Open public verification page
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-      </Drawer>
+      {/* Receipt Detail Drawer with QR */}
+      <ReceiptDetailDrawer
+        receipt={selectedReceipt}
+        isOpen={Boolean(selectedReceipt)}
+        onClose={() => setSelectedReceipt(null)}
+        onSendReceipt={(rec) => {
+          triggerToast(`Receipt ${rec?.receiptNumber || ""} sent to ${rec?.tenantDisplay || "tenant"}.`, "success");
+        }}
+      />
     </div>
   );
 }

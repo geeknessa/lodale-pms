@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Calendar,
   CheckCircle2,
@@ -15,7 +14,6 @@ import {
   Button,
   Card,
   Checkbox,
-  Drawer,
   EmptyState,
   errorMessage,
   formatDate,
@@ -30,6 +28,7 @@ import {
   Table,
   Tabs,
 } from "../../components/ui";
+import ReceiptDetailDrawer from "../../components/ReceiptDetailDrawer";
 import { rentService } from "../../services/rentService";
 import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
 import { triggerToast } from "../../context/ToastContext";
@@ -43,11 +42,14 @@ function verificationCodeFor(inv, idx) {
 }
 
 export default function TenantReceipts() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  const [deepLinkNotice, setDeepLinkNotice] = useState("");
   const [tab, setTab] = useState("to_pay");
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
+  const handledOpenRef = useRef("");
 
   // Payment flow modal
   const [payOpen, setPayOpen] = useState(false);
@@ -137,12 +139,95 @@ export default function TenantReceipts() {
     [toPay, selectedIds]
   );
 
-  const openPayFlow = (invoiceId = null) => {
+  const openPayFlow = useCallback((invoiceId = null) => {
     setSelectedIds(invoiceId ? [String(invoiceId)] : toPay.map((i) => String(i.id)));
     setPayStep("select");
     setIssuedReceipt(null);
     setPayOpen(true);
-  };
+  }, [toPay]);
+
+  useEffect(() => {
+    if (loading) return;
+    const rawOpen = searchParams.get("open");
+    if (!rawOpen || handledOpenRef.current === rawOpen) return;
+    handledOpenRef.current = rawOpen;
+
+    let kind = "";
+    let targetId = rawOpen;
+    if (rawOpen.includes(":")) {
+      const [prefix, ...rest] = rawOpen.split(":");
+      kind = prefix.toLowerCase();
+      targetId = rest.join(":");
+    }
+
+    const matchReceipt = (id) =>
+      paid.find(
+        (r) =>
+          String(r.id) === String(id) ||
+          String(r.receipt_id || "") === String(id) ||
+          String(r.receiptNumber || "") === String(id) ||
+          String(r.verificationCode || "") === String(id) ||
+          String(r.invoice_id || "") === String(id)
+      );
+
+    const matchUnpaid = (id) =>
+      toPay.find(
+        (i) =>
+          String(i.id) === String(id) ||
+          String(i.invoice_number || i.invoiceNumber || "") === String(id)
+      );
+
+    if (kind === "receipt") {
+      const rec = matchReceipt(targetId);
+      if (rec) {
+        setDeepLinkNotice("");
+        setTab("paid");
+        setSelectedReceipt(rec);
+        return;
+      }
+      setDeepLinkNotice("This item is no longer available");
+      triggerToast("This item is no longer available", "info");
+      return;
+    }
+
+    if (kind === "invoice") {
+      const unpaid = matchUnpaid(targetId);
+      if (unpaid) {
+        setDeepLinkNotice("");
+        setTab("to_pay");
+        openPayFlow(unpaid.id);
+        return;
+      }
+      const paidRec = matchReceipt(targetId);
+      if (paidRec) {
+        setDeepLinkNotice("");
+        setTab("paid");
+        setSelectedReceipt(paidRec);
+        return;
+      }
+      setDeepLinkNotice("This item is no longer available");
+      triggerToast("This item is no longer available", "info");
+      return;
+    }
+
+    // Legacy untyped ?open=<id>
+    const unpaid = matchUnpaid(targetId);
+    if (unpaid) {
+      setDeepLinkNotice("");
+      setTab("to_pay");
+      openPayFlow(unpaid.id);
+      return;
+    }
+    const rec = matchReceipt(targetId);
+    if (rec) {
+      setDeepLinkNotice("");
+      setTab("paid");
+      setSelectedReceipt(rec);
+      return;
+    }
+    setDeepLinkNotice("This item is no longer available");
+    triggerToast("This item is no longer available", "info");
+  }, [loading, searchParams, toPay, paid, openPayFlow]);
 
   const handleConfirmPayment = async () => {
     if (selectedIds.length === 0) {
@@ -235,6 +320,24 @@ export default function TenantReceipts() {
         ]}
       />
 
+      {deepLinkNotice && (
+        <Card className="border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)]" padding="p-4">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-[var(--lodale-warning)]">{deepLinkNotice}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setDeepLinkNotice("");
+                setSearchParams({});
+              }}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </Card>
+      )}
+
       {err && (
         <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
           <div className="flex items-center justify-between">
@@ -286,8 +389,29 @@ export default function TenantReceipts() {
             { key: "receiptNumber", label: "Receipt #", sortable: true },
             { key: "property_title", label: "Property", render: (r) => r.property_title || "Rental" },
             { key: "amountNum", label: "Amount", numeric: true, render: (r) => formatNaira(r.amountNum) },
-            { key: "payment_method", label: "Method", render: (r) => r.payment_method || "Transfer" },
+            {
+              key: "payment_method",
+              label: "Method",
+              render: (r) => {
+                const raw = String(r.payment_method || "Transfer");
+                const isDev = raw.toLowerCase().includes("(dev)");
+                return (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{raw.replace(/\s*\(dev\)/i, "").trim() || "Transfer"}</span>
+                    {isDev && <Badge variant="warning">DEV</Badge>}
+                  </span>
+                );
+              },
+            },
             { key: "paidDate", label: "Date", render: (r) => (r.paidDate ? formatDate(r.paidDate) : "—") },
+            {
+              key: "status",
+              label: "Status",
+              render: (r) => {
+                const part = String(r.status || "").toLowerCase().includes("part");
+                return <StatusChip status={part ? "pending" : "paid"} label={part ? "Part paid" : "Paid"} />;
+              },
+            },
           ]}
           rowActions={(r) => (
             <div className="inline-flex gap-1">
@@ -348,7 +472,12 @@ export default function TenantReceipts() {
               value={payMethod}
               onChange={(e) => setPayMethod(e.target.value)}
               options={[
-                { value: "card", label: "Card (Paystack Dev Checkout)" },
+                {
+                  value: "card",
+                  label: IS_LIVE_MODE && PAYMENTS_PROVIDER === "paystack"
+                    ? "Card (Paystack)"
+                    : "Card (Paystack Dev Checkout)",
+                },
                 { value: "bank_transfer", label: "Bank Transfer (Dedicated Virtual Account)" },
                 { value: "ussd", label: "USSD (*737# / *901#)" },
               ]}
@@ -403,39 +532,12 @@ export default function TenantReceipts() {
         <Input id="disp-reason" label="Reason" value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} placeholder="Incorrect amount, already paid, etc." />
       </Modal>
 
-      {/* Receipt QR Drawer */}
-      <Drawer
+      {/* Receipt Detail Drawer */}
+      <ReceiptDetailDrawer
+        receipt={selectedReceipt}
         isOpen={Boolean(selectedReceipt)}
         onClose={() => setSelectedReceipt(null)}
-        title={selectedReceipt?.receiptNumber || "Receipt"}
-        footer={
-          <Button variant="secondary" onClick={() => selectedReceipt && navigate(`/documents/receipt/${selectedReceipt.id}/print`)}>
-            <Download className="h-4 w-4" /> Download PDF
-          </Button>
-        }
-      >
-        {selectedReceipt && (
-          <div className="space-y-4">
-            <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 flex flex-col items-center gap-3 text-center">
-              <div className="rounded-[12px] bg-white p-3">
-                <QRCodeSVG
-                  value={`${window.location.origin}/verify/${selectedReceipt.verificationCode}`}
-                  size={132}
-                />
-              </div>
-              <p className="font-mono text-sm font-bold">{selectedReceipt.verificationCode}</p>
-              <a
-                href={`/verify/${selectedReceipt.verificationCode}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline"
-              >
-                Verify receipt publicly
-              </a>
-            </div>
-          </div>
-        )}
-      </Drawer>
+      />
     </div>
   );
 }
