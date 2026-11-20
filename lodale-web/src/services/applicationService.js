@@ -48,14 +48,71 @@ export const applicationService = {
   },
 
   /**
-   * Update the status of an application (Landlord only).
+   * Update the status of an application (Landlord/Tenant/Manager).
    */
-  async updateStatus(applicationId, status, rejectionReason = '') {
+  async updateStatus(applicationId, status, rejectionReason = '', extra = {}) {
     const data = await apiClient(`/applications/${applicationId}/status`, {
       method: 'PATCH',
-      body: { status, rejectionReason },
+      body: { status, rejectionReason, ...extra },
     });
     return data.application;
+  },
+
+  async getApplicationById(applicationId) {
+    const data = await apiClient(`/applications/${applicationId}`);
+    return data.application;
+  },
+
+  async addInternalNote(applicationId, text) {
+    return await apiClient(`/applications/${applicationId}/notes`, {
+      method: 'POST',
+      body: { text },
+    });
+  },
+
+  async recommend(applicationId, note = '') {
+    return await apiClient(`/applications/${applicationId}/recommend`, {
+      method: 'POST',
+      body: { note },
+    });
+  },
+
+  async respondToInfo(applicationId, payload) {
+    return await apiClient(`/applications/${applicationId}/respond-info`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  async getViewings() {
+    const data = await apiClient('/viewings');
+    return data.viewings || [];
+  },
+
+  async requestViewing(payload) {
+    return await apiClient('/viewings', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  async updateViewing(viewingId, payload) {
+    return await apiClient(`/viewings/${viewingId}`, {
+      method: 'PATCH',
+      body: payload,
+    });
+  },
+
+  async getGuarantorByToken(token) {
+    const data = await apiClient(`/guarantors/${encodeURIComponent(token)}`);
+    return data.guarantor;
+  },
+
+  async submitGuarantor(token, payload) {
+    return await apiClient(`/guarantors/${encodeURIComponent(token)}/submit`, {
+      method: 'POST',
+      body: payload,
+    });
   },
 
   /**

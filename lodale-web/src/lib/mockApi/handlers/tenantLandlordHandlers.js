@@ -1,7 +1,8 @@
 import { saveDemoStore } from "../../demoStore";
-import { broadcastDemoSync, nowIso } from "../../demoStore/clock";
+import { broadcastDemoSync, now, nowIso } from "../../demoStore/clock";
 import { getUnreadNotificationCountsByCategory } from "../../demoStore/selectors";
 import { notifyInStore } from "../../notifications";
+import { canTransitionApplication, normalizeAppStatus } from "../../applications/stateMachine";
 import {
   MockHttpError,
   nextId,
@@ -136,34 +137,76 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     const user = requireAuth(options, store);
     const prop = store.properties.find((p) => p.id === body.propertyId);
     if (!prop) throw new MockHttpError(404, "Property not found.");
+    const unit = (prop.units || []).find(
+      (u) =>
+        (body.unitId && String(u.id) === String(body.unitId)) ||
+        (body.unitName && String(u.name || u.label) === String(body.unitName))
+    ) || (prop.units || [])[0] || null;
+    const ts = nowIso();
+    const gToken = body.guarantorName ? `gtok-${Math.random().toString(36).slice(2, 10)}` : null;
     const newApp = {
       id: nextId("app"),
       property_id: prop.id,
       propertyId: prop.id,
       property_name: prop.name || prop.title,
       property_location: prop.location || `${prop.city}, ${prop.state}`,
+      unit_id: unit?.id || null,
+      unit_name: unit?.name || unit?.label || body.unitName || "",
       landlord_id: prop.landlord_id,
       tenant_id: user.id,
       tenant_name: user.full_name || `${user.first_name} ${user.last_name}`.trim(),
       tenant_email: user.email,
       tenant_phone: user.phone || "",
       nin_verified: Boolean(user.nin_verified),
-      status: "pending",
-      rent_amount: prop.rent || prop.price,
+      status: "submitted",
+      rent_amount: Number(unit?.annualRent || prop.rent || prop.price || 1200000),
+      payment_plan: unit?.paymentPlan || "annual",
+      service_charge: Number(unit?.serviceCharge || 0),
+      caution_deposit: Number(unit?.cautionDeposit || 0),
       notes: body.notes || "",
       move_in_date: body.moveInDate || body.move_in_date || "",
       occupation: body.occupation || user.occupation || "",
       monthly_income: body.monthlyIncome || user.monthly_income || 0,
-      created_at: nowIso(),
+      guarantor_name: body.guarantorName || "",
+      guarantor_phone: body.guarantorPhone || "",
+      guarantor_email: body.guarantorEmail || "",
+      guarantor_relationship: body.guarantorRelationship || "",
+      guarantor_token: gToken,
+      guarantor_status: gToken ? "pending" : "not_required",
+      internal_notes: [],
+      timeline: [{ status: "submitted", at: ts, by: user.id, label: "Application submitted" }],
+      created_at: ts,
+      updated_at: ts,
     };
     store.applications.unshift(newApp);
+    if (gToken) {
+      store.guarantors = Array.isArray(store.guarantors) ? store.guarantors : [];
+      store.guarantors.unshift({
+        id: nextId("guar"),
+        token: gToken,
+        application_id: newApp.id,
+        property_id: prop.id,
+        property_name: newApp.property_name,
+        landlord_id: prop.landlord_id,
+        tenant_id: user.id,
+        tenant_name: newApp.tenant_name,
+        name: body.guarantorName,
+        phone: body.guarantorPhone || "",
+        email: body.guarantorEmail || "",
+        relationship: body.guarantorRelationship || "Sponsor",
+        status: "pending",
+        created_at: ts,
+      });
+    }
+    let nextStore = store;
     const notifRes = notifyInStore(
-      store,
+      nextStore,
       "application_submitted",
       {
         applicationId: newApp.id,
         propertyId: prop.id,
         propertyName: newApp.property_name,
+        unitName: newApp.unit_name,
         tenantName: newApp.tenant_name,
       },
       {
@@ -172,14 +215,34 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
         actingUserId: user.id,
       }
     );
-    saveDemoStore(notifRes.store);
+    nextStore = notifRes.store;
+    if (gToken) {
+      nextStore = notifyInStore(
+        nextStore,
+        "guarantor_requested",
+        {
+          applicationId: newApp.id,
+          propertyId: prop.id,
+          propertyName: newApp.property_name,
+          tenantName: newApp.tenant_name,
+          guarantorName: body.guarantorName,
+        },
+        {
+          recipientIds: [user.id],
+          includeManagers: false,
+        }
+      ).store;
+    }
+    saveDemoStore(nextStore);
     broadcastDemoSync("notification");
     return { success: true, application: newApp };
   }
 
   if (method === "GET" && path === "/applications/me") {
     const user = requireAuth(options, store);
-    const apps = store.applications.filter((a) => a.tenant_id === user.id);
+    const apps = store.applications
+      .filter((a) => a.tenant_id === user.id)
+      .map(({ internal_notes: _in, ...rest }) => rest);
     return { success: true, applications: apps };
   }
 
@@ -189,30 +252,184 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     return { success: true, applications: apps };
   }
 
+  const appDetailMatch = path.match(/^\/applications\/([^/]+)$/);
+  if (method === "GET" && appDetailMatch) {
+    const user = requireAuth(options, store);
+    const appId = decodeURIComponent(appDetailMatch[1]);
+    const app = store.applications.find((a) => a.id === appId);
+    if (!app) throw new MockHttpError(404, "Application not found.");
+    if (user.role === "tenant") {
+      if (String(app.tenant_id) !== String(user.id)) throw new MockHttpError(403, "Forbidden.");
+      const { internal_notes: _in, ...safeApp } = app;
+      return { success: true, application: safeApp };
+    }
+    return { success: true, application: app };
+  }
+
+  const appNotesMatch = path.match(/^\/applications\/([^/]+)\/notes$/);
+  if (method === "POST" && appNotesMatch) {
+    const user = requireAuth(options, store);
+    requireRole(user, ["landlord", "manager", "admin"]);
+    const appId = decodeURIComponent(appNotesMatch[1]);
+    const app = store.applications.find((a) => a.id === appId);
+    if (!app) throw new MockHttpError(404, "Application not found.");
+    app.internal_notes = Array.isArray(app.internal_notes) ? app.internal_notes : [];
+    const entry = {
+      id: nextId("note"),
+      author_id: user.id,
+      author_name: user.full_name || `${user.first_name || ""} ${user.last_name || ""}`.trim() || "Team Member",
+      author_role: user.role,
+      text: body.text || body.note || "",
+      created_at: nowIso(),
+    };
+    app.internal_notes.unshift(entry);
+    saveDemoStore(store);
+    return { success: true, note: entry, application: app };
+  }
+
+  const appRecommendMatch = path.match(/^\/applications\/([^/]+)\/recommend$/);
+  if (method === "POST" && appRecommendMatch) {
+    const user = requireAuth(options, store);
+    requireRole(user, ["manager", "landlord", "admin"]);
+    const appId = decodeURIComponent(appRecommendMatch[1]);
+    const app = store.applications.find((a) => a.id === appId);
+    if (!app) throw new MockHttpError(404, "Application not found.");
+    const ts = nowIso();
+    app.recommended_by = user.id;
+    app.recommended_at = ts;
+    app.recommendation_note = body.note || "Recommended for approval";
+    app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+    app.timeline.push({ status: app.status, at: ts, by: user.id, label: `Recommended by ${user.full_name || "Manager"}` });
+    const res = notifyInStore(
+      store,
+      "application_recommended",
+      {
+        applicationId: app.id,
+        propertyId: app.property_id,
+        propertyName: app.property_name,
+        tenantName: app.tenant_name,
+        actorName: user.full_name || "Manager",
+      },
+      { recipientIds: [app.landlord_id], propertyId: app.property_id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, application: app };
+  }
+
+  const appRespondInfoMatch = path.match(/^\/applications\/([^/]+)\/respond-info$/);
+  if (method === "POST" && appRespondInfoMatch) {
+    const user = requireAuth(options, store);
+    const appId = decodeURIComponent(appRespondInfoMatch[1]);
+    const app = store.applications.find((a) => a.id === appId);
+    if (!app) throw new MockHttpError(404, "Application not found.");
+    const ts = nowIso();
+    app.info_response = { note: body.note || "", items: body.items || [], submitted_at: ts };
+    app.status = "under_review";
+    app.updated_at = ts;
+    app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+    app.timeline.push({ status: "under_review", at: ts, by: user.id, label: "Applicant provided requested info" });
+    const res = notifyInStore(
+      store,
+      "application_info_updated",
+      {
+        applicationId: app.id,
+        propertyId: app.property_id,
+        propertyName: app.property_name,
+        tenantName: app.tenant_name,
+      },
+      { recipientIds: [app.landlord_id], propertyId: app.property_id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, application: app };
+  }
+
   const appStatusMatch = path.match(/^\/applications\/([^/]+)\/status$/);
   if (method === "PATCH" && appStatusMatch) {
     const user = requireAuth(options, store);
     const appId = decodeURIComponent(appStatusMatch[1]);
     const app = store.applications.find((a) => a.id === appId);
     if (!app) throw new MockHttpError(404, "Application not found.");
-    app.status = body.status || app.status;
+
+    const requestedStatus = normalizeAppStatus(body.status || app.status);
+    if (!canTransitionApplication(app.status, requestedStatus)) {
+      throw new MockHttpError(400, `Cannot move application from ${app.status} to ${requestedStatus}.`);
+    }
+
+    if (user.role === "manager" && ["approved", "offer_sent", "declined"].includes(requestedStatus)) {
+      const scope = resolveManagerOrLandlordScope(user, options, store);
+      const perms = scope.permissions || [];
+      if (!perms.includes("approve_applications")) {
+        throw new MockHttpError(403, "Manager lacks approve_applications permission. Use Recommend instead.");
+      }
+    }
+
+    const ts = nowIso();
+    app.status = requestedStatus;
+    app.updated_at = ts;
+    app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+    app.timeline.push({
+      status: requestedStatus,
+      at: ts,
+      by: user.id,
+      label: body.timelineLabel || `Status updated to ${requestedStatus.replace(/_/g, " ")}`,
+    });
+
     if (body.rejectionReason) app.rejection_reason = body.rejectionReason;
-    if (app.status === "approved") {
-      app.approved_at = new Date().toISOString();
-      app.offer_expires_at = new Date(Date.now() + 72 * 3600000).toISOString();
-      const existingLease = store.leases.find((l) => l.application_id === app.id);
-      if (!existingLease) {
-        const start = new Date();
-        const end = new Date(start.getTime() + 365 * 86400000);
-        store.leases.unshift({
+    if (requestedStatus === "info_requested") {
+      app.info_request = {
+        items: Array.isArray(body.items) ? body.items : ["Updated bank statement / ID"],
+        note: body.note || "Please provide additional verification details.",
+        requested_at: ts,
+        requested_by: user.id,
+      };
+    }
+
+    let nextStore = store;
+    if (requestedStatus === "approved" || requestedStatus === "offer_sent") {
+      app.status = "offer_sent";
+      app.approved_at = ts;
+      app.offer_sent_at = ts;
+      app.offer_expires_at = new Date(now() + 72 * 3600000).toISOString();
+      nextStore = notifyInStore(
+        nextStore,
+        "application_approved_offer",
+        {
+          applicationId: app.id,
+          propertyId: app.property_id,
+          propertyName: app.property_name,
+        },
+        { recipientIds: [app.tenant_id], includeManagers: false, actingUserId: user.id }
+      ).store;
+    } else if (requestedStatus === "offer_accepted") {
+      app.offer_accepted_at = ts;
+      app.status = "lease_in_progress";
+      app.timeline.push({ status: "lease_in_progress", at: ts, by: user.id, label: "Lease drafted & sent" });
+      const existingLease = nextStore.leases.find((l) => l.application_id === app.id);
+      const landlordUser = (nextStore.users || []).find((u) => String(u.id) === String(app.landlord_id));
+      let leaseRecord = existingLease;
+      if (!leaseRecord) {
+        const startMs = now() + 7 * 86400000;
+        const start = new Date(startMs);
+        const end = new Date(startMs + 365 * 86400000);
+        const rentAmt = Number(app.rent_amount || 1200000);
+        const clauses = [
+          { id: "cl-1", title: "Rent & Payment Schedule", text: `Annual rent of ₦${rentAmt.toLocaleString("en-NG")} payable on ${app.payment_plan || "annual"} schedule.` },
+          { id: "cl-2", title: "Service Charge & Caution Deposit", text: `Service charge ₦${Number(app.service_charge || 0).toLocaleString("en-NG")}; refundable caution deposit ₦${Number(app.caution_deposit || 0).toLocaleString("en-NG")}.` },
+          { id: "cl-3", title: "Use of Premises & House Rules", text: "Premises shall be used strictly for residential purposes with quiet hours after 10:00 PM." },
+        ];
+        leaseRecord = {
           id: nextId("lease"),
           property_id: app.property_id,
           propertyId: app.property_id,
           property_name: app.property_name,
           propertyName: app.property_name,
+          unit_id: app.unit_id || null,
+          unit_name: app.unit_name || "",
           landlord_id: app.landlord_id,
           landlordId: app.landlord_id,
-          landlord_name: user.full_name || "Deji Adeyemi",
+          landlord_name: landlordUser?.full_name || "Deji Adeyemi",
           tenant_id: app.tenant_id,
           tenantId: app.tenant_id,
           tenant_name: app.tenant_name,
@@ -220,17 +437,211 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
           application_id: app.id,
           start_date: start.toISOString().slice(0, 10),
           end_date: end.toISOString().slice(0, 10),
-          rent_amount: app.rent_amount || 1200000,
-          rent_period: "annual",
-          status: "draft",
+          rent_amount: rentAmt,
+          rent_period: app.payment_plan || "annual",
+          service_charge: Number(app.service_charge || 0),
+          caution_deposit: Number(app.caution_deposit || 0),
+          status: "sent",
+          version: 1,
+          versions: [{ version: 1, created_at: ts, note: "Initial draft", clauses }],
+          clauses,
+          change_requests: [],
           tenant_signed: false,
           landlord_signed: false,
-          created_at: new Date().toISOString(),
-        });
+          created_at: ts,
+        };
+        nextStore.leases.unshift(leaseRecord);
+      }
+      nextStore = notifyInStore(
+        nextStore,
+        "offer_accepted",
+        {
+          applicationId: app.id,
+          propertyId: app.property_id,
+          propertyName: app.property_name,
+          tenantName: app.tenant_name,
+        },
+        { recipientIds: [app.landlord_id], propertyId: app.property_id, actingUserId: user.id }
+      ).store;
+      nextStore = notifyInStore(
+        nextStore,
+        "lease_sent",
+        {
+          leaseId: leaseRecord.id,
+          applicationId: app.id,
+          propertyId: app.property_id,
+          propertyName: app.property_name,
+          versionLabel: "v1",
+        },
+        { recipientIds: [app.tenant_id], includeManagers: false, actingUserId: user.id }
+      ).store;
+    } else {
+      const eventMap = {
+        info_requested: "application_info_requested",
+        shortlisted: "application_shortlisted",
+        declined: "application_declined",
+        withdrawn: "application_withdrawn",
+      };
+      const ev = eventMap[requestedStatus];
+      if (ev) {
+        const isTenantActor = user.role === "tenant";
+        nextStore = notifyInStore(
+          nextStore,
+          ev,
+          {
+            applicationId: app.id,
+            propertyId: app.property_id,
+            propertyName: app.property_name,
+            unitName: app.unit_name,
+            tenantName: app.tenant_name,
+            note: body.note,
+            reason: body.rejectionReason,
+          },
+          {
+            recipientIds: isTenantActor ? [app.landlord_id] : [app.tenant_id],
+            propertyId: app.property_id,
+            includeManagers: isTenantActor,
+            actingUserId: user.id,
+          }
+        ).store;
       }
     }
-    saveDemoStore(store);
+
+    saveDemoStore(nextStore);
+    broadcastDemoSync("notification");
     return { success: true, application: app };
+  }
+
+  // ---------------- VIEWINGS ----------------
+  if (method === "GET" && path === "/viewings") {
+    const user = requireAuth(options, store);
+    const list = Array.isArray(store.viewings) ? store.viewings : [];
+    const filtered =
+      user.role === "tenant"
+        ? list.filter((v) => String(v.tenant_id) === String(user.id))
+        : filterByScope(list, user, options, store, "property_id", "landlord_id");
+    return { success: true, viewings: filtered };
+  }
+
+  if (method === "POST" && path === "/viewings") {
+    const user = requireAuth(options, store);
+    const prop = store.properties.find((p) => p.id === body.propertyId);
+    if (!prop) throw new MockHttpError(404, "Property not found.");
+    const slots = Array.isArray(body.slots) ? body.slots.slice(0, 3) : [];
+    if (slots.length === 0) throw new MockHttpError(400, "Please propose at least one viewing slot.");
+    const ts = nowIso();
+    const viewing = {
+      id: nextId("view"),
+      application_id: body.applicationId || null,
+      property_id: prop.id,
+      property_name: prop.name || prop.title,
+      unit_name: body.unitName || "",
+      landlord_id: prop.landlord_id,
+      tenant_id: user.id,
+      tenant_name: user.full_name || "Tenant",
+      slots,
+      confirmed_slot: null,
+      status: "requested",
+      notes: body.notes || "",
+      created_at: ts,
+    };
+    store.viewings = Array.isArray(store.viewings) ? store.viewings : [];
+    store.viewings.unshift(viewing);
+    const res = notifyInStore(
+      store,
+      "viewing_requested",
+      {
+        viewingId: viewing.id,
+        applicationId: viewing.application_id,
+        propertyId: prop.id,
+        propertyName: viewing.property_name,
+        unitName: viewing.unit_name,
+        tenantName: viewing.tenant_name,
+      },
+      { recipientIds: [prop.landlord_id], propertyId: prop.id, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, viewing };
+  }
+
+  const viewingMatch = path.match(/^\/viewings\/([^/]+)$/);
+  if (method === "PATCH" && viewingMatch) {
+    const user = requireAuth(options, store);
+    const id = decodeURIComponent(viewingMatch[1]);
+    store.viewings = Array.isArray(store.viewings) ? store.viewings : [];
+    const viewing = store.viewings.find((v) => v.id === id);
+    if (!viewing) throw new MockHttpError(404, "Viewing request not found.");
+    if (body.status === "confirmed") {
+      viewing.status = "confirmed";
+      viewing.confirmed_slot = body.confirmedSlot || viewing.slots[0];
+    } else if (body.status === "declined") {
+      viewing.status = "declined";
+      viewing.decline_reason = body.reason || "Proposed times unavailable.";
+    }
+    const ev = viewing.status === "confirmed" ? "viewing_confirmed" : "viewing_declined";
+    const res = notifyInStore(
+      store,
+      ev,
+      {
+        viewingId: viewing.id,
+        applicationId: viewing.application_id,
+        propertyId: viewing.property_id,
+        propertyName: viewing.property_name,
+        slotLabel: viewing.confirmed_slot || "",
+        reason: viewing.decline_reason,
+      },
+      { recipientIds: [viewing.tenant_id], includeManagers: false, actingUserId: user.id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, viewing };
+  }
+
+  // ---------------- GUARANTORS ----------------
+  const guarantorGetMatch = path.match(/^\/guarantors\/([^/]+)$/);
+  if (method === "GET" && guarantorGetMatch) {
+    const token = decodeURIComponent(guarantorGetMatch[1]);
+    const g = (store.guarantors || []).find((item) => item.token === token);
+    if (!g) throw new MockHttpError(404, "Guarantor request not found.");
+    return { success: true, guarantor: g };
+  }
+
+  const guarantorSubmitMatch = path.match(/^\/guarantors\/([^/]+)\/submit$/);
+  if (method === "POST" && guarantorSubmitMatch) {
+    const token = decodeURIComponent(guarantorSubmitMatch[1]);
+    store.guarantors = Array.isArray(store.guarantors) ? store.guarantors : [];
+    const g = store.guarantors.find((item) => item.token === token);
+    if (!g) throw new MockHttpError(404, "Guarantor request not found.");
+    if (g.status === "expired") throw new MockHttpError(400, "This guarantor link has expired.");
+    const ts = nowIso();
+    g.status = "verified";
+    g.nin = body.nin || "";
+    g.nin_verified_name = body.verifiedName || g.name;
+    g.signature = body.signature || g.name;
+    g.signed_at = ts;
+    const app = store.applications.find((a) => a.id === g.application_id);
+    if (app) {
+      app.guarantor_status = "verified";
+      app.guarantor_signed_at = ts;
+      app.timeline = Array.isArray(app.timeline) ? app.timeline : [];
+      app.timeline.push({ status: app.status, at: ts, by: "guarantor", label: `Guarantor (${g.name}) verified & signed` });
+    }
+    const res = notifyInStore(
+      store,
+      "guarantor_signed",
+      {
+        applicationId: g.application_id,
+        propertyId: g.property_id,
+        propertyName: g.property_name,
+        tenantName: g.tenant_name,
+        guarantorName: g.name,
+      },
+      { recipientIds: [g.landlord_id, g.tenant_id], propertyId: g.property_id }
+    );
+    saveDemoStore(res.store);
+    broadcastDemoSync("notification");
+    return { success: true, guarantor: g };
   }
 
   const appLandlordDel = path.match(/^\/applications\/landlord\/([^/]+)$/);

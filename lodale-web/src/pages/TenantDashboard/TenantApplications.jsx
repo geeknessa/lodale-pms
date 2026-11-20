@@ -43,19 +43,25 @@ import {
 } from "../../services/mock/applicationOfferMock";
 import { triggerToast } from "../../context/ToastContext";
 
+import { getStatusLabel, normalizeAppStatus } from "../../lib/applications/stateMachine";
+
 function appBucket(status = "") {
-  const s = String(status).toLowerCase();
-  if (s === "approved" || s === "accepted" || s === "leased") return "approved";
-  if (s === "rejected" || s === "declined") return "rejected";
+  const s = normalizeAppStatus(status);
+  if (["approved", "offer_sent", "offer_accepted", "lease_in_progress", "awaiting_move_in_payment", "ready_for_move_in", "active", "accepted"].includes(s)) {
+    return "approved";
+  }
+  if (["rejected", "declined", "withdrawn", "offer_expired", "closed_unit_let"].includes(s)) return "rejected";
   return "submitted";
 }
 
 function appChip(status = "") {
-  const b = appBucket(status);
-  if (b === "approved") return { status: "verified", label: "Approved" };
-  if (b === "rejected") return { status: "overdue", label: "Rejected" };
-  if (String(status).toLowerCase() === "under_review") return { status: "pending", label: "Under Review" };
-  return { status: "info", label: "Submitted" };
+  const s = normalizeAppStatus(status);
+  const b = appBucket(s);
+  if (b === "approved") return { status: "verified", label: getStatusLabel(s) };
+  if (b === "rejected") return { status: "overdue", label: getStatusLabel(s) };
+  if (s === "info_requested") return { status: "warning", label: "Info Requested" };
+  if (s === "under_review" || s === "shortlisted") return { status: "pending", label: getStatusLabel(s) };
+  return { status: "info", label: getStatusLabel(s) };
 }
 
 function buildTimeline(app) {
@@ -85,6 +91,11 @@ export default function TenantApplications() {
   const [withdrawTarget, setWithdrawTarget] = useState(null);
   const [leaseSignApp, setLeaseSignApp] = useState(null);
   const [signingLease, setSigningLease] = useState(false);
+  const [infoRespondApp, setInfoRespondApp] = useState(null);
+  const [infoResponseNote, setInfoResponseNote] = useState("");
+  const [viewingApp, setViewingApp] = useState(null);
+  const [viewingSlot1, setViewingSlot1] = useState("");
+  const [viewingSlot2, setViewingSlot2] = useState("");
 
   // 5-step Application Modal
   const [applyOpen, setApplyOpen] = useState(false);
@@ -353,13 +364,42 @@ export default function TenantApplications() {
                             </Badge>
                             <PreviewTag />
                           </div>
-                          <Button size="sm" onClick={() => setLeaseSignApp(app)}>
-                            <FileSignature className="h-3.5 w-3.5" /> Accept & sign lease
-                          </Button>
+                          {["approved", "offer_sent"].includes(normalizeAppStatus(app.status)) ? (
+                            <Button size="sm" onClick={() => navigate(`/dashboard/tenant/applications/${app.id}`)}>
+                              <FileSignature className="h-3.5 w-3.5" /> Review & Accept Offer
+                            </Button>
+                          ) : (
+                            <Button size="sm" onClick={() => setLeaseSignApp(app)}>
+                              <FileSignature className="h-3.5 w-3.5" /> Review & sign lease
+                            </Button>
+                          )}
                           <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/receipts")}>
-                            <CreditCard className="h-3.5 w-3.5" /> Pay deposit
+                            <CreditCard className="h-3.5 w-3.5" /> Pay move-in invoice
                           </Button>
                         </>
+                      )}
+                      {normalizeAppStatus(app.status) === "info_requested" && (
+                        <Button size="sm" onClick={() => setInfoRespondApp(app)}>
+                          Respond to Info Request
+                        </Button>
+                      )}
+                      {app.guarantor_token && app.guarantor_status !== "verified" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const url = `${window.location.origin}/guarantor/${app.guarantor_token}`;
+                            navigator.clipboard?.writeText(url).catch(() => {});
+                            triggerToast(`Guarantor link copied: /guarantor/${app.guarantor_token}`, "success");
+                          }}
+                        >
+                          Copy Guarantor Link
+                        </Button>
+                      )}
+                      {bucket === "submitted" && (
+                        <Button size="sm" variant="outline" onClick={() => setViewingApp(app)}>
+                          Propose Viewing
+                        </Button>
                       )}
                       <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/chat")}>
                         <MessageSquare className="h-3.5 w-3.5" /> Message landlord
@@ -475,6 +515,93 @@ export default function TenantApplications() {
         <p className="text-sm text-[var(--lodale-ink)] leading-relaxed">
           By signing, you agree to the lease terms for <strong>{leaseSignApp?.property_title}</strong> and can proceed to pay your security deposit and first rent invoice.
         </p>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(infoRespondApp)}
+        onClose={() => setInfoRespondApp(null)}
+        title="Respond to Information Request"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setInfoRespondApp(null)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!infoRespondApp) return;
+                await applicationService.respondToInfo(infoRespondApp.id, { note: infoResponseNote });
+                triggerToast("Information submitted. Application is back under review.", "success");
+                setInfoRespondApp(null);
+                setInfoResponseNote("");
+                loadData();
+              }}
+            >
+              Submit Response
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          {infoRespondApp?.info_request?.note && (
+            <p className="text-xs text-[var(--lodale-ink-muted)]">{infoRespondApp.info_request.note}</p>
+          )}
+          <Input
+            label="Your response / clarification"
+            multiline
+            rows={3}
+            value={infoResponseNote}
+            onChange={(e) => setInfoResponseNote(e.target.value)}
+            placeholder="Confirm uploaded details or provide clarification..."
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(viewingApp)}
+        onClose={() => setViewingApp(null)}
+        title="Propose Viewing Slots"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setViewingApp(null)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!viewingApp) return;
+                const slots = [viewingSlot1, viewingSlot2].filter(Boolean);
+                if (slots.length === 0) {
+                  triggerToast("Please pick at least one slot.", "warning");
+                  return;
+                }
+                await applicationService.requestViewing({
+                  applicationId: viewingApp.id,
+                  propertyId: viewingApp.property_id,
+                  unitName: viewingApp.unit_name,
+                  slots,
+                });
+                triggerToast("Viewing request sent to landlord.", "success");
+                setViewingApp(null);
+                setViewingSlot1("");
+                setViewingSlot2("");
+              }}
+            >
+              Send Viewing Request
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <Input
+            label="Preferred Slot 1"
+            type="datetime-local"
+            value={viewingSlot1}
+            onChange={(e) => setViewingSlot1(e.target.value)}
+          />
+          <Input
+            label="Alternative Slot 2 (Optional)"
+            type="datetime-local"
+            value={viewingSlot2}
+            onChange={(e) => setViewingSlot2(e.target.value)}
+          />
+        </div>
       </Modal>
 
       <ConfirmDialog

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Calendar, CheckCircle2, ClipboardList, MessageSquare, ShieldCheck, Star } from "lucide-react";
 import {
   Badge,
@@ -28,22 +28,26 @@ import { inspectionService } from "../../../services/inspectionService";
 import { requestGuarantorConfirmation } from "../../../services/mock/guarantorMock";
 import { usePermissions } from "../../../hooks/usePermissions";
 import LeaseBuilderModal from "../../../components/LeaseBuilderModal";
+import ApplicationTimeline from "../../../components/applications/ApplicationTimeline";
+import NextStepCard from "../../../components/applications/NextStepCard";
 import { triggerToast } from "../../../context/ToastContext";
 
 const COLUMNS = [
   { id: "pending", label: "New" },
   { id: "under_review", label: "Under Review" },
   { id: "shortlisted", label: "Shortlisted" },
-  { id: "approved", label: "Approved" },
-  { id: "rejected", label: "Rejected" },
+  { id: "approved", label: "Offer / Lease" },
+  { id: "rejected", label: "Closed" },
 ];
 
 function normalizeStage(status = "") {
   const s = String(status).toLowerCase();
   if (s === "under_review" || s === "info_requested") return "under_review";
   if (s === "shortlisted") return "shortlisted";
-  if (s === "approved" || s === "accepted") return "approved";
-  if (s === "rejected" || s === "declined") return "rejected";
+  if (["approved", "offer_sent", "offer_accepted", "lease_in_progress", "awaiting_move_in_payment", "ready_for_move_in", "active", "accepted", "leased"].includes(s)) {
+    return "approved";
+  }
+  if (["rejected", "declined", "withdrawn", "offer_expired", "closed_unit_let"].includes(s)) return "rejected";
   return "pending";
 }
 
@@ -56,11 +60,13 @@ function stageChip(stage) {
 
 export default function LandlordApplications({ managerMode = false } = {}) {
   const { hasPerm } = usePermissions();
-  const canDecide = !managerMode || hasPerm("decide_applications");
+  const canDecide = !managerMode || hasPerm("approve_applications") || hasPerm("decide_applications");
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [apps, setApps] = useState([]);
+  const [viewings, setViewings] = useState([]);
   const [stageFilter, setStageFilter] = useState("all");
   const [propertyFilter, setPropertyFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -72,6 +78,10 @@ export default function LandlordApplications({ managerMode = false } = {}) {
   const [reviews, setReviews] = useState([]);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
+  const [infoNote, setInfoNote] = useState("");
+  const [infoItems, setInfoItems] = useState(["Recent bank statement"]);
+  const [noteInput, setNoteInput] = useState("");
   const [viewingDate, setViewingDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -79,8 +89,12 @@ export default function LandlordApplications({ managerMode = false } = {}) {
     setLoading(true);
     setErr("");
     try {
-      const res = await applicationService.getLandlordApplications();
+      const [res, vList] = await Promise.all([
+        applicationService.getLandlordApplications(),
+        applicationService.getViewings().catch(() => []),
+      ]);
       setApps(Array.isArray(res) ? res : res?.applications || []);
+      setViewings(Array.isArray(vList) ? vList : []);
     } catch (e) {
       setErr(errorMessage(e, "Failed to load applications."));
     } finally {
@@ -107,6 +121,15 @@ export default function LandlordApplications({ managerMode = false } = {}) {
       })),
     [apps]
   );
+
+  const openId = searchParams.get("open");
+  useEffect(() => {
+    if (!openId || normalizedApps.length === 0) return;
+    const match = normalizedApps.find((a) => String(a.id) === String(openId));
+    if (match && activeApp?.id !== match.id) {
+      setActiveApp(match);
+    }
+  }, [openId, normalizedApps, activeApp?.id]);
 
   const propertyOptions = useMemo(() => {
     const names = [...new Set(normalizedApps.map((a) => a.propertyTitle).filter(Boolean))];
@@ -143,15 +166,18 @@ export default function LandlordApplications({ managerMode = false } = {}) {
     }
   };
 
-  const updateStage = async (app, nextStatus, reason) => {
+  const updateStage = async (app, nextStatus, reason, extra = {}) => {
     setSubmitting(true);
     try {
-      await applicationService.updateStatus(app.id, nextStatus, reason);
-      setApps((prev) => prev.map((a) => (a.id === app.id ? { ...a, status: nextStatus } : a)));
-      if (activeApp?.id === app.id) setActiveApp((prev) => ({ ...prev, status: nextStatus, stage: normalizeStage(nextStatus) }));
-      triggerToast(`Application updated to ${nextStatus}.`, "success");
+      const updated = await applicationService.updateStatus(app.id, nextStatus, reason, extra);
+      const finalStatus = updated?.status || nextStatus;
+      setApps((prev) => prev.map((a) => (a.id === app.id ? { ...a, ...updated, status: finalStatus } : a)));
+      if (activeApp?.id === app.id) {
+        setActiveApp((prev) => ({ ...prev, ...updated, status: finalStatus, stage: normalizeStage(finalStatus) }));
+      }
+      triggerToast(`Application updated to ${finalStatus.replace(/_/g, " ")}.`, "success");
       if (nextStatus === "approved") {
-        setLeaseApp(app);
+        setLeaseApp(updated || app);
       }
     } catch (e) {
       triggerToast(errorMessage(e, "Could not update application status."), "error");
@@ -312,9 +338,20 @@ export default function LandlordApplications({ managerMode = false } = {}) {
               ) : canDecide ? (
                 <Button size="sm" variant="secondary" onClick={() => updateStage(a, "approved")}>Approve</Button>
               ) : (
-                <Button size="sm" variant="secondary" onClick={() => { triggerToast("Recommended to landlord for approval.", "success"); }}>Recommend</Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    await applicationService.recommend(a.id, "Recommended for approval").catch(() => {});
+                    triggerToast("Recommended to landlord for approval.", "success");
+                  }}
+                >
+                  Recommend
+                </Button>
               )}
-              <Button size="sm" variant="danger" onClick={() => { setActiveApp(a); setRejectOpen(true); }}>Reject</Button>
+              {canDecide && (
+                <Button size="sm" variant="danger" onClick={() => { setActiveApp(a); setRejectOpen(true); }}>Reject</Button>
+              )}
             </div>
           )}
         />
@@ -383,12 +420,82 @@ export default function LandlordApplications({ managerMode = false } = {}) {
               )}
             </Card>
 
+            <NextStepCard application={activeApp} role={managerMode ? "manager" : "landlord"} />
+            <ApplicationTimeline application={activeApp} />
+
             <div className="space-y-2">
               <Input id="view-date" label="Schedule Viewing Date" type="date" value={viewingDate} onChange={(e) => setViewingDate(e.target.value)} />
               <Button size="sm" variant="secondary" onClick={() => handleScheduleViewing(activeApp)}>
                 <Calendar className="h-4 w-4" /><span>Schedule viewing</span>
               </Button>
             </div>
+
+            {viewings.filter((v) => String(v.application_id) === String(activeApp.id) || (String(v.property_id) === String(activeApp.property_id) && String(v.tenant_id) === String(activeApp.tenant_id))).map((v) => (
+              <Card key={v.id} padding="p-4" className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Viewing Request</p>
+                  <Badge variant={v.status === "confirmed" ? "verified" : "neutral"}>{v.status}</Badge>
+                </div>
+                {v.confirmed_slot ? (
+                  <p className="text-xs">Confirmed slot: <strong>{v.confirmed_slot}</strong></p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(v.slots || []).map((slot) => (
+                      <div key={slot} className="flex items-center justify-between gap-2 text-xs">
+                        <span>{slot}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            await applicationService.updateViewing(v.id, { status: "confirmed", confirmedSlot: slot });
+                            triggerToast("Viewing slot confirmed.", "success");
+                            load();
+                          }}
+                        >
+                          Confirm
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+
+            <Card padding="p-4" className="space-y-2">
+              <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Internal Team Notes (Private)</p>
+              {(activeApp.internal_notes || []).length === 0 ? (
+                <p className="text-xs text-[var(--lodale-ink-muted)]">No internal notes yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {activeApp.internal_notes.map((n) => (
+                    <div key={n.id} className="rounded-[8px] bg-[var(--lodale-surface-muted)]/60 p-2 text-xs">
+                      <p className="font-semibold">{n.author_name}</p>
+                      <p className="text-[var(--lodale-ink-muted)]">{n.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2 pt-1">
+                <Input
+                  placeholder="Add private note for landlord/manager..."
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    if (!noteInput.trim()) return;
+                    const res = await applicationService.addInternalNote(activeApp.id, noteInput.trim());
+                    setNoteInput("");
+                    setActiveApp(res.application);
+                    load();
+                  }}
+                >
+                  Save
+                </Button>
+              </div>
+            </Card>
 
             <div className="flex flex-wrap gap-2 pt-3 border-t border-[var(--lodale-border)]">
               {activeApp.stage === "approved" ? (
@@ -397,23 +504,85 @@ export default function LandlordApplications({ managerMode = false } = {}) {
                 </Button>
               ) : canDecide ? (
                 <Button size="sm" onClick={() => updateStage(activeApp, "approved")} loading={submitting}>
-                  <CheckCircle2 className="h-4 w-4" /><span>Approve</span>
+                  <CheckCircle2 className="h-4 w-4" /><span>Approve & Send Offer</span>
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => triggerToast("Recommended to landlord for approval.", "success")}>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    await applicationService.recommend(activeApp.id, "Recommended for approval").catch(() => {});
+                    triggerToast("Recommended to landlord for approval.", "success");
+                  }}
+                >
                   <CheckCircle2 className="h-4 w-4" /><span>Recommend</span>
                 </Button>
               )}
               <Button size="sm" variant="secondary" onClick={() => updateStage(activeApp, "shortlisted")} loading={submitting}>Shortlist</Button>
-              <Button size="sm" variant="secondary" onClick={() => updateStage(activeApp, "under_review")} loading={submitting}>Request more info</Button>
+              <Button size="sm" variant="secondary" onClick={() => setInfoModalOpen(true)} loading={submitting}>Request more info</Button>
               <Button size="sm" variant="ghost" onClick={() => handleMessageApplicant(activeApp)}>
                 <MessageSquare className="h-4 w-4" /><span>Message</span>
               </Button>
-              <Button size="sm" variant="danger" onClick={() => setRejectOpen(true)}>Reject</Button>
+              {canDecide && (
+                <Button size="sm" variant="danger" onClick={() => setRejectOpen(true)}>Reject</Button>
+              )}
             </div>
           </div>
         )}
       </Drawer>
+
+      {/* Request More Info Modal */}
+      <Modal
+        isOpen={infoModalOpen}
+        onClose={() => setInfoModalOpen(false)}
+        title="Request Additional Information"
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setInfoModalOpen(false)}>Cancel</Button>
+            <Button
+              loading={submitting}
+              onClick={async () => {
+                if (activeApp) {
+                  await updateStage(activeApp, "info_requested", "", {
+                    items: infoItems,
+                    note: infoNote || "Please upload the requested verification items.",
+                  });
+                }
+                setInfoModalOpen(false);
+                setInfoNote("");
+              }}
+            >
+              Send Request
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm">
+          <p className="text-xs text-[var(--lodale-ink-muted)]">Select items needed from the applicant:</p>
+          {["Recent bank statement", "Employment / offer letter", "Valid government ID", "Previous landlord reference"].map((item) => (
+            <label key={item} className="flex items-center gap-2 cursor-pointer text-xs">
+              <input
+                type="checkbox"
+                checked={infoItems.includes(item)}
+                onChange={(e) => {
+                  setInfoItems((prev) =>
+                    e.target.checked ? [...prev, item] : prev.filter((x) => x !== item)
+                  );
+                }}
+              />
+              <span>{item}</span>
+            </label>
+          ))}
+          <Input
+            label="Note to applicant"
+            multiline
+            rows={2}
+            value={infoNote}
+            onChange={(e) => setInfoNote(e.target.value)}
+            placeholder="Clarify what you need..."
+          />
+        </div>
+      </Modal>
 
       {/* Reject Reason Modal */}
       <Modal

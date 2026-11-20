@@ -49,6 +49,8 @@ const InvitePage = lazy(() => import("./pages/InvitePage"));
 const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
 const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
 const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
+const TenantOfferPage = lazy(() => import("./pages/TenantDashboard/TenantOfferPage"));
+const GuarantorPage = lazy(() => import("./pages/GuarantorPage"));
 const TenantDocuments = lazy(() => import("./pages/TenantDashboard/TenantDocuments"));
 const TenantMaintenance = lazy(() => import("./pages/TenantDashboard/TenantMaintenance"));
 const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
@@ -230,6 +232,7 @@ export default function App() {
                   <Route path="/verify" element={<Navigate to="/signup" replace />} />
                   <Route path="/verify/:code" element={<VerifyReceiptPage />} />
                   <Route path="/invite/:token" element={<InvitePage />} />
+                  <Route path="/guarantor/:token" element={<GuarantorPage />} />
                   <Route path="/login/admin" element={<Login />} />
                   <Route path="/admin/login" element={<Navigate to="/login/admin" replace />} />
                   <Route path="/access-denied" element={<AccessDenied />} />
@@ -348,6 +351,7 @@ export default function App() {
                     <Route path="home" element={<TenantHome />} />
                     <Route path="search" element={<TenantSearch />} />
                     <Route path="applications" element={<TenantApplications />} />
+                    <Route path="applications/:id" element={<TenantOfferPage />} />
                     <Route path="documents" element={<TenantDocuments />} />
                     <Route path="maintenance" element={<TenantMaintenance />} />
                     <Route path="chat" element={<TenantChat />} />
