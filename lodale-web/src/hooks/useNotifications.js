@@ -1,70 +1,175 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { notificationService } from "../services/notificationService";
-import { triggerToast } from "../context/ToastContext";
+import { safeGetItem } from "../utils/safeStorage";
+import { DEMO_STORE_KEY } from "../lib/demoStore";
 
-export function useNotifications({ pollMs = 15000, onNewNotification } = {}) {
+function readActiveUser() {
+  try {
+    const token = safeGetItem("session", "lodale_token") || safeGetItem("local", "lodale_token");
+    const raw = safeGetItem("session", "lodale_user") || safeGetItem("local", "lodale_user");
+    const user = raw ? JSON.parse(raw) : null;
+    return { isAuthenticated: Boolean(token && user?.id), user };
+  } catch {
+    return { isAuthenticated: false, user: null };
+  }
+}
+
+function computeCategoryCounts(list) {
+  const counts = {
+    total: 0,
+    applications: 0,
+    maintenance: 0,
+    chat: 0,
+    receipts: 0,
+    leases: 0,
+    system: 0,
+  };
+  for (const n of list || []) {
+    if (n.is_read) continue;
+    counts.total += 1;
+    const cat = String(n.category || n.type || "system").toLowerCase();
+    if (cat.includes("application") || cat.includes("viewing") || cat.includes("guarantor") || cat.includes("offer")) {
+      counts.applications += 1;
+    } else if (cat.includes("maintenance")) {
+      counts.maintenance += 1;
+    } else if (cat.includes("chat") || cat.includes("message")) {
+      counts.chat += 1;
+    } else if (cat.includes("receipt") || cat.includes("invoice") || cat.includes("payment") || cat.includes("rent")) {
+      counts.receipts += 1;
+    } else if (cat.includes("lease") || cat.includes("tenancy")) {
+      counts.leases += 1;
+    } else {
+      counts.system += 1;
+    }
+  }
+  return counts;
+}
+
+export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
+  const { isAuthenticated, user } = readActiveUser();
   const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState(null);
+  const prevIdsRef = useRef(new Set());
+  const toastTimerRef = useRef(null);
+  const onNewRef = useRef(onNewNotification);
+  onNewRef.current = onNewNotification;
+
+  const triggerToast = useCallback((item) => {
+    if (!item) return;
+    setToast(item);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 5000);
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
+    if (!isAuthenticated || !user?.id) {
+      setNotifications([]);
+      return;
+    }
     try {
       const res = await notificationService.getMyNotifications();
-      const list = Array.isArray(res) ? res : res?.notifications || [];
-      setNotifications((prev) => {
-        if (prev.length > 0) {
-          const prevIds = new Set(prev.map((n) => n.id));
-          const fresh = list.filter((n) => !prevIds.has(n.id) && !n.is_read && !n.read);
-          if (fresh.length > 0) {
-            fresh.forEach((n) => {
-              triggerToast(n.message || "New notification received", "info", n.title || "Notification");
-            });
-            onNewNotification?.(fresh);
-          }
+      const list = Array.isArray(res?.notifications)
+        ? res.notifications
+        : Array.isArray(res)
+        ? res
+        : [];
+      setNotifications(list);
+
+      const prevIds = prevIdsRef.current;
+      if (prevIds.size > 0) {
+        const fresh = list.find((n) => !prevIds.has(n.id) && !n.is_read);
+        if (fresh) {
+          triggerToast(fresh);
+          if (onNewRef.current) onNewRef.current(fresh);
         }
-        return list;
-      });
+      }
+      prevIdsRef.current = new Set(list.map((n) => n.id));
     } catch {
-      // Keep existing notifications on transient poll failure
-    } finally {
-      setLoading(false);
+      // silent poll failure
     }
-  }, [onNewNotification]);
+  }, [isAuthenticated, user?.id, triggerToast]);
 
   useEffect(() => {
-    fetchNotifications();
-    const id = setInterval(fetchNotifications, pollMs);
-    return () => clearInterval(id);
-  }, [fetchNotifications, pollMs]);
+    if (!isAuthenticated || !user?.id) {
+      setNotifications([]);
+      prevIdsRef.current = new Set();
+      return;
+    }
+    setLoading(true);
+    fetchNotifications().finally(() => setLoading(false));
 
-  const markAsRead = useCallback(async (notificationId) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notificationId ? { ...n, is_read: true, read: true } : n)),
-    );
+    const timer = setInterval(fetchNotifications, pollMs);
+
+    let channel = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel("lodale_demo_sync");
+        channel.onmessage = () => {
+          fetchNotifications();
+        };
+      } catch {
+        // ignore
+      }
+    }
+
+    const onStorage = (e) => {
+      if (!e.key || e.key === DEMO_STORE_KEY) {
+        fetchNotifications();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("storage", onStorage);
+      if (channel) channel.close();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [isAuthenticated, user?.id, pollMs, fetchNotifications]);
+
+  const markAsRead = useCallback(async (id) => {
     try {
-      await notificationService.markAsRead(notificationId);
+      await notificationService.markAsRead(id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
+      );
     } catch {
-      // Ignore transient error
+      // ignore
     }
   }, []);
 
   const markAllAsRead = useCallback(async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true, read: true })));
     try {
       await notificationService.markAsRead("all");
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     } catch {
-      // Ignore transient error
+      // ignore
     }
   }, []);
 
-  const unreadCount = notifications.filter((n) => !n.is_read && !n.read).length;
+  const deleteNotification = useCallback(async (id) => {
+    try {
+      await notificationService.deleteNotification(id);
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const categoryCounts = useMemo(() => computeCategoryCounts(notifications), [notifications]);
+  const unreadCount = categoryCounts.total;
 
   return {
     notifications,
     unreadCount,
+    categoryCounts,
     loading,
-    refreshNotifications: fetchNotifications,
+    toast,
+    dismissToast: () => setToast(null),
     markAsRead,
     markAllAsRead,
+    deleteNotification,
+    refresh: fetchNotifications,
   };
 }
-

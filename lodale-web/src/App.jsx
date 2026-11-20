@@ -59,6 +59,8 @@ const ManagerHome = lazy(() => import("./pages/ManagerDashboard/ManagerHome"));
 const ManagerFinanceOverview = lazy(() => import("./pages/ManagerDashboard/ManagerFinanceOverview"));
 const ManagerSettings = lazy(() => import("./pages/ManagerDashboard/ManagerSettings"));
 const ManagerProfile = lazy(() => import("./pages/ManagerDashboard/ManagerProfile"));
+const NotificationsPage = lazy(() => import("./pages/shared/NotificationsPage"));
+const OutboxPage = lazy(() => import("./pages/dev/OutboxPage"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -234,6 +236,7 @@ export default function App() {
                   {import.meta.env.DEV && DevUiGallery && (
                     <Route path="/dev/ui" element={<DevUiGallery />} />
                   )}
+                  <Route path="/dev/outbox" element={<OutboxPage />} />
 
                   {/* Protected Routes */}
                   <Route
@@ -260,6 +263,7 @@ export default function App() {
                     <Route path="platform-settings" element={<AdminSettings />} />
                     <Route path="settings" element={<AdminSettings />} />
                     <Route path="profile" element={<AdminProfile />} />
+                    <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="*" element={<Navigate to="overview" replace />} />
                   </Route>
                   <Route path="/dashboard/admin" element={<Navigate to="/admin/overview" replace />} />
@@ -305,6 +309,7 @@ export default function App() {
                     <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
                     <Route path="properties/:id" element={<LandlordPropertyDetail />} />
                     <Route path="properties/:id/edit" element={<PropertyForm isStandalone={false} />} />
+                    <Route path="notifications" element={<NotificationsPage />} />
                   </Route>
                   <Route
                     path="/dashboard/manager"
@@ -328,6 +333,7 @@ export default function App() {
                     <Route path="chat" element={<LandlordChat managerMode />} />
                     <Route path="settings" element={<ManagerSettings />} />
                     <Route path="profile" element={<ManagerProfile />} />
+                    <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="*" element={<Navigate to="home" replace />} />
                   </Route>
                   <Route
@@ -348,6 +354,7 @@ export default function App() {
                     <Route path="receipts" element={<TenantReceipts />} />
                     <Route path="settings" element={<TenantSettings />} />
                     <Route path="profile" element={<TenantProfile />} />
+                    <Route path="notifications" element={<NotificationsPage />} />
                     <Route path="*" element={<Navigate to="home" replace />} />
                   </Route>
                   <Route path="*" element={<NotFoundPage />} />

@@ -1,3 +1,5 @@
+import { now as demoNow } from "./clock";
+
 export function getTenantInvoices(store, tenantId) {
   return (store?.invoices || []).filter((i) => String(i.tenant_id || i.tenantId) === String(tenantId));
 }
@@ -7,7 +9,7 @@ export function getTenantReceipts(store, tenantId) {
 }
 
 export function getTenantOverdueInvoices(store, tenantId) {
-  const now = Date.now();
+  const now = demoNow();
   return getTenantInvoices(store, tenantId).filter((inv) => {
     if (["paid", "void", "scheduled"].includes(String(inv.status || "").toLowerCase())) return false;
     if (String(inv.status || "").toLowerCase() === "overdue") return true;
@@ -23,7 +25,7 @@ export function getTenantBalance(store, tenantId) {
 }
 
 export function getTenantNextRentDue(store, tenantId) {
-  const now = Date.now();
+  const now = demoNow();
   const candidates = getTenantInvoices(store, tenantId)
     .filter((inv) => {
       const st = String(inv.status || "").toLowerCase();
@@ -47,7 +49,7 @@ export function getLeaseProgress(lease) {
   }
   const start = new Date(lease.start_date).getTime();
   const end = new Date(lease.end_date).getTime();
-  const now = Date.now();
+  const now = demoNow();
   const totalDays = Math.max(1, Math.round((end - start) / 86400000));
   const elapsedDays = Math.max(0, Math.min(totalDays, Math.round((now - start) / 86400000)));
   const daysLeft = Math.max(0, Math.ceil((end - now) / 86400000));
@@ -85,7 +87,7 @@ export function getLandlordKpis(store, landlordId, propertyIds = null) {
   );
   const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
 
-  const thirtyDaysAgo = Date.now() - 30 * 86400000;
+  const thirtyDaysAgo = demoNow() - 30 * 86400000;
   const monthRentReceived = receipts
     .filter((r) => r.date && new Date(r.date).getTime() >= thirtyDaysAgo)
     .reduce((sum, r) => sum + Number(r.amount || 0), 0);
@@ -106,7 +108,21 @@ export function getLandlordKpis(store, landlordId, propertyIds = null) {
     (a) =>
       String(a.landlord_id) === String(landlordId) &&
       (!propertyIds || propIdSet.has(a.property_id)) &&
-      ["pending", "screening", "inspection_scheduled"].includes(String(a.status).toLowerCase())
+      [
+        "submitted",
+        "under_review",
+        "info_requested",
+        "shortlisted",
+        "approved",
+        "offer_sent",
+        "offer_accepted",
+        "lease_in_progress",
+        "awaiting_move_in_payment",
+        "ready_for_move_in",
+        "pending",
+        "screening",
+        "inspection_scheduled",
+      ].includes(String(a.status).toLowerCase())
   ).length;
 
   return {
@@ -159,6 +175,37 @@ export function getUnreadNotificationCount(store, userId) {
   return (store?.notifications || []).filter(
     (n) => String(n.user_id) === String(userId) && !n.is_read
   ).length;
+}
+
+export function getUnreadNotificationCountsByCategory(store, userId) {
+  const counts = {
+    total: 0,
+    applications: 0,
+    maintenance: 0,
+    chat: 0,
+    receipts: 0,
+    leases: 0,
+    system: 0,
+  };
+  for (const n of store?.notifications || []) {
+    if (String(n.user_id) !== String(userId) || n.is_read) continue;
+    counts.total += 1;
+    const cat = String(n.category || n.type || "system").toLowerCase();
+    if (cat.includes("application") || cat.includes("viewing") || cat.includes("guarantor") || cat.includes("offer")) {
+      counts.applications += 1;
+    } else if (cat.includes("maintenance")) {
+      counts.maintenance += 1;
+    } else if (cat.includes("chat") || cat.includes("message")) {
+      counts.chat += 1;
+    } else if (cat.includes("receipt") || cat.includes("invoice") || cat.includes("payment") || cat.includes("rent")) {
+      counts.receipts += 1;
+    } else if (cat.includes("lease") || cat.includes("tenancy")) {
+      counts.leases += 1;
+    } else {
+      counts.system += 1;
+    }
+  }
+  return counts;
 }
 
 export function getUnreadChatCount(store, userId) {

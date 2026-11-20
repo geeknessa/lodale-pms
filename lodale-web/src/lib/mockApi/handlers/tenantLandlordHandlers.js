@@ -1,4 +1,7 @@
 import { saveDemoStore } from "../../demoStore";
+import { broadcastDemoSync, nowIso } from "../../demoStore/clock";
+import { getUnreadNotificationCountsByCategory } from "../../demoStore/selectors";
+import { notifyInStore } from "../../notifications";
 import {
   MockHttpError,
   nextId,
@@ -151,19 +154,26 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       move_in_date: body.moveInDate || body.move_in_date || "",
       occupation: body.occupation || user.occupation || "",
       monthly_income: body.monthlyIncome || user.monthly_income || 0,
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.applications.unshift(newApp);
-    store.notifications.unshift({
-      id: nextId("notif"),
-      user_id: prop.landlord_id,
-      title: "New Application Received",
-      message: `${newApp.tenant_name} applied for ${newApp.property_name}.`,
-      type: "application",
-      is_read: false,
-      created_at: new Date().toISOString(),
-    });
-    saveDemoStore(store);
+    const notifRes = notifyInStore(
+      store,
+      "application_submitted",
+      {
+        applicationId: newApp.id,
+        propertyId: prop.id,
+        propertyName: newApp.property_name,
+        tenantName: newApp.tenant_name,
+      },
+      {
+        recipientIds: [prop.landlord_id],
+        propertyId: prop.id,
+        actingUserId: user.id,
+      }
+    );
+    saveDemoStore(notifRes.store);
+    broadcastDemoSync("notification");
     return { success: true, application: newApp };
   }
 
@@ -604,7 +614,11 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
   if (method === "GET" && path === "/notifications") {
     const user = requireAuth(options, store);
     const list = store.notifications.filter((n) => n.user_id === user.id);
-    return { success: true, notifications: list };
+    return {
+      success: true,
+      notifications: list,
+      counts: getUnreadNotificationCountsByCategory(store, user.id),
+    };
   }
 
   if (method === "POST" && path === "/notifications") {
@@ -615,11 +629,14 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       title: body.title || "Notification",
       message: body.message || "",
       type: body.type || "info",
+      category: body.category || body.type || "system",
+      link: body.link || null,
       is_read: false,
-      created_at: new Date().toISOString(),
+      created_at: nowIso(),
     };
     store.notifications.unshift(notif);
     saveDemoStore(store);
+    broadcastDemoSync("notification");
     return { success: true, notification: notif };
   }
 
@@ -633,6 +650,7 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       }
     });
     saveDemoStore(store);
+    broadcastDemoSync("notification");
     return { success: true, message: "Marked as read." };
   }
 
@@ -644,6 +662,7 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       (n) => !(n.user_id === user.id && (id === "all" || n.id === id))
     );
     saveDemoStore(store);
+    broadcastDemoSync("notification");
     return { success: true, message: "Notification removed." };
   }
 

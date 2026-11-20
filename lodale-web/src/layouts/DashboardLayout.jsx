@@ -6,12 +6,15 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Clock,
   Compass,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
   MessageSquare,
   MoreHorizontal,
+  Play,
   Plus,
   RotateCcw,
   Search,
@@ -30,6 +33,8 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
 import { resetDemoData } from "../lib/demoStore";
+import { advanceDemoTime, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
+import { runScheduledJobs } from "../lib/notifications/scheduler";
 import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
 
@@ -40,7 +45,14 @@ function formatToday() {
     weekday: "short",
     day: "numeric",
     month: "short",
-  }).format(new Date());
+  }).format(nowDate());
+}
+
+function isSameDemoDay(iso) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  const n = new Date(now());
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
 }
 
 export default function DashboardLayout({ role = "landlord" }) {
@@ -48,7 +60,11 @@ export default function DashboardLayout({ role = "landlord" }) {
   const location = useLocation();
   const signOut = useSignOut();
   const { profile } = useProfileSync();
-  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { notifications, unreadCount, categoryCounts, markAsRead, markAllAsRead } = useNotifications({
+    onNewNotification: (n) => {
+      if (n?.title) triggerToast(n.title, "info");
+    },
+  });
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -82,17 +98,26 @@ export default function DashboardLayout({ role = "landlord" }) {
   const handleNotificationClick = (notif) => {
     markAsRead(notif.id);
     setNotifOpen(false);
-    const type = String(notif.type || "").toLowerCase();
+    if (notif.link) {
+      navigate(notif.link);
+      return;
+    }
+    const openQ = notif.entity_id ? `?open=${encodeURIComponent(notif.entity_id)}` : "";
+    const type = String(notif.category || notif.type || "").toLowerCase();
     if (role === "landlord" || role === "manager") {
-      if (type.includes("application")) navigate(`/dashboard/${role}/applications`);
-      else if (type.includes("maintenance")) navigate(`/dashboard/${role}/maintenance`);
-      else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/${role}/chat`);
-      else if (type.includes("lease") || type.includes("tenant")) navigate(`/dashboard/${role}/tenants`);
-      else if (type.includes("property") || type.includes("listing")) navigate(`/dashboard/${role}/properties`);
+      if (type.includes("application")) navigate(`/dashboard/${role}/applications${openQ}`);
+      else if (type.includes("maintenance")) navigate(`/dashboard/${role}/maintenance${openQ}`);
+      else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/${role}/chat${openQ}`);
+      else if (type.includes("lease") || type.includes("tenant")) navigate(`/dashboard/${role}/documents${openQ}`);
+      else if (type.includes("receipt") || type.includes("invoice") || type.includes("payment")) navigate(`/dashboard/${role}/accounting${openQ}`);
+      else if (type.includes("property") || type.includes("listing")) navigate(`/dashboard/${role}/properties${openQ}`);
     } else if (role === "tenant") {
-      if (type.includes("application")) navigate("/dashboard/tenant/applications");
-      else if (type.includes("message") || type.includes("chat")) navigate("/dashboard/tenant/chat");
-      else if (type.includes("rent") || type.includes("invoice")) navigate("/dashboard/tenant/receipts");
+      if (type.includes("application")) navigate(`/dashboard/tenant/applications${openQ}`);
+      else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/tenant/chat${openQ}`);
+      else if (type.includes("lease") || type.includes("tenancy")) navigate(`/dashboard/tenant/documents${openQ}`);
+      else if (type.includes("rent") || type.includes("invoice") || type.includes("receipt")) navigate(`/dashboard/tenant/receipts${openQ}`);
+    } else if (role === "admin") {
+      navigate(`/admin/notifications`);
     }
   };
 
@@ -235,11 +260,24 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {(!collapsed || isMobile) && <span>{item.label}</span>}
                   </span>
-                  {item.id === "chat" && unreadCount > 0 && (!collapsed || isMobile) && (
-                    <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
-                      {unreadCount}
-                    </span>
-                  )}
+                  {(() => {
+                    const badgeCount =
+                      item.id === "applications"
+                        ? categoryCounts.applications
+                        : item.id === "maintenance"
+                          ? categoryCounts.maintenance
+                          : item.id === "chat"
+                            ? categoryCounts.chat
+                            : item.id === "receipts" || item.id === "accounting"
+                              ? categoryCounts.receipts
+                              : 0;
+                    if (badgeCount <= 0 || (collapsed && !isMobile)) return null;
+                    return (
+                      <span className="rounded-full bg-[var(--lodale-accent)] px-1.5 py-0.5 text-[10px] font-bold text-[#07130D] tabular-nums">
+                        {badgeCount}
+                      </span>
+                    );
+                  })()}
                 </NavLink>
               );
             })}
@@ -396,24 +434,63 @@ export default function DashboardLayout({ role = "landlord" }) {
                       </button>
                     )}
                   </div>
-                  <div className="max-h-64 overflow-y-auto divide-y divide-[var(--lodale-border)]">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[var(--lodale-border)]">
                     {notifications.length === 0 ? (
                       <p className="py-6 text-center text-xs text-[var(--lodale-ink-muted)]">
                         No notifications yet.
                       </p>
                     ) : (
-                      notifications.slice(0, 8).map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => handleNotificationClick(n)}
-                          className="w-full text-left py-2.5 px-1 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer"
-                        >
-                          <p className="text-xs font-semibold text-[var(--lodale-ink)]">{n.title || "Update"}</p>
-                          <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">{n.message}</p>
-                        </button>
-                      ))
+                      (() => {
+                        const latest = notifications.slice(0, 8);
+                        const today = latest.filter((n) => isSameDemoDay(n.created_at));
+                        const earlier = latest.filter((n) => !isSameDemoDay(n.created_at));
+                        const renderSection = (label, items) =>
+                          items.length > 0 && (
+                            <div key={label} className="py-1">
+                              <p className="px-1 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)]">
+                                {label}
+                              </p>
+                              {items.map((n) => (
+                                <button
+                                  key={n.id}
+                                  type="button"
+                                  onClick={() => handleNotificationClick(n)}
+                                  className={`w-full text-left py-2 px-1.5 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer ${n.is_read ? "opacity-75" : "bg-[var(--lodale-primary-soft)]/20"
+                                    }`}
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    {!n.is_read && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--lodale-primary)] shrink-0" />
+                                    )}
+                                    <p className="text-xs font-semibold text-[var(--lodale-ink)] truncate">
+                                      {n.title || "Update"}
+                                    </p>
+                                  </div>
+                                  <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">{n.message}</p>
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        return (
+                          <>
+                            {renderSection("Today", today)}
+                            {renderSection("Earlier", earlier)}
+                          </>
+                        );
+                      })()
                     )}
+                  </div>
+                  <div className="pt-2 mt-1 border-t border-[var(--lodale-border)] flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate(role === "admin" ? "/admin/notifications" : `/dashboard/${role}/notifications`);
+                      }}
+                      className="text-xs font-semibold text-[var(--lodale-primary)] hover:underline cursor-pointer"
+                    >
+                      View all
+                    </button>
                   </div>
                 </div>
               )}
@@ -505,19 +582,75 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
                   </div>
                   {IS_MOCK_MODE && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAvatarMenuOpen(false);
-                        resetDemoData();
-                        triggerToast("Demo data has been reset to initial seed.", "success");
-                        window.location.reload();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Reset demo data</span>
-                    </button>
+                    <div className="pt-1 mt-1 border-t border-[var(--lodale-border)] space-y-1">
+                      <p className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)] flex items-center gap-1">
+                        <Clock className="h-3 w-3" />
+                        <span>Demo Tools ({formatToday()})</span>
+                      </p>
+                      <div className="grid grid-cols-4 gap-1 px-1.5">
+                        {[
+                          { label: "+1h", ms: 3600000 },
+                          { label: "+1d", ms: 86400000 },
+                          { label: "+48h", ms: 48 * 3600000 },
+                          { label: "+72h", ms: 72 * 3600000 },
+                        ].map((step) => (
+                          <button
+                            key={step.label}
+                            type="button"
+                            onClick={() => {
+                              advanceDemoTime(step.ms);
+                              const res = runScheduledJobs();
+                              triggerToast(
+                                `Clock advanced ${step.label}${res.jobsTriggered.length ? ` (${res.jobsTriggered.length} jobs)` : ""}.`,
+                                "info"
+                              );
+                            }}
+                            className="rounded-[8px] border border-[var(--lodale-border)] px-1.5 py-1 text-[11px] font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                          >
+                            {step.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = runScheduledJobs();
+                          triggerToast(
+                            `Scheduled jobs ran (${res.jobsTriggered.length} triggered).`,
+                            "info"
+                          );
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        <span>Run scheduled jobs now</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarMenuOpen(false);
+                          navigate("/dev/outbox");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        <span>Open outbox</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarMenuOpen(false);
+                          resetDemoTime();
+                          resetDemoData();
+                          triggerToast("Demo data has been reset to initial seed.", "success");
+                          window.location.reload();
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Reset demo data</span>
+                      </button>
+                    </div>
                   )}
                   <button
                     type="button"
