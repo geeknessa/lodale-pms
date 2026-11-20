@@ -2,16 +2,23 @@
 
 React 19 + Vite + Tailwind v4 frontend for the Lodale property management platform.
 
-## Data Mode (`VITE_DATA_MODE`)
+## Run the Demo
 
-Set `VITE_DATA_MODE` in `lodale-web/.env.development` (or `.env`):
+1. **Install dependencies:**
+   ```bash
+   cd lodale-web
+   npm install
+   ```
+2. **Start the dev server (`VITE_DATA_MODE=mock`):**
+   ```bash
+   npm run dev
+   ```
+   Open `http://localhost:5173`.
 
-- `VITE_DATA_MODE=mock` — Runs the entire app in-browser against a persistent `localStorage` demo store (`lodale_demo_v1`) via `src/lib/mockApi/`. No backend server is required.
-- `VITE_DATA_MODE=live` — Connects `apiClient` to the real Express backend (`VITE_API_BASE_URL`, default `http://localhost:5050/api`). None of the demo code runs, and the Demo Accounts panel is hidden.
+3. **Reset demo data:**
+   Click your avatar in the top-right corner and choose **Reset demo data**, or run `localStorage.removeItem("lodale_demo_v1")` in browser DevTools and reload.
 
-## Demo Accounts (Mock Mode Only)
-
-All demo accounts share the password **`Demo@1234`**:
+4. **Demo Accounts (Mock Mode — Password: `Demo@1234`):**
 
 | Role | Name | Email | Notes |
 |---|---|---|---|
@@ -23,14 +30,22 @@ All demo accounts share the password **`Demo@1234`**:
 | Tenant | Tunde Alabi | `demo-tenant-tunde@lodale.demo` | Searching, 5 saved homes, 1 draft + 1 submitted app |
 | Admin | System Admin | `demo-admin@lodale.demo` | Full operations console (`/login/admin`) |
 
-## Invite Tokens & Test NINs (Mock Mode)
+5. **Valid Test NINs & Invite Tokens (Mock Mode):**
+   - **Valid test NINs:** `12345678901`, `23456789012`, `34567890123`, `45678901234`, `56789012345`, `67890123456`, `11111111111`, `22222222222`, `33333333333`, `44444444444`, `55555555555`, `66666666666`
+   - **Invite tokens:** `/invite/mgr-demo` (Manager invite), `/invite/ten-demo` (Tenant invite)
 
-- **Invite tokens:** `/invite/mgr-demo` (Manager invite), `/invite/ten-demo` (Tenant invite)
-- **Valid test NINs:** `12345678901`, `23456789012`, `34567890123`, `45678901234`, `56789012345`, `67890123456`, `11111111111`, `22222222222`, `33333333333`, `44444444444`, `55555555555`, `66666666666`
+## Data Mode (`VITE_DATA_MODE`)
 
-## Automated Browser Audit (Playwright)
+Set `VITE_DATA_MODE` in `lodale-web/.env.development` (or `.env`):
+- `VITE_DATA_MODE=mock` — Runs the entire app in-browser against `localStorage` (`lodale_demo_v1`) via `src/lib/mockApi/`.
+- `VITE_DATA_MODE=live` — Connects `apiClient` to the Express backend (`VITE_API_BASE_URL`, default `http://localhost:5050/api`) and hides the Demo Accounts panel.
+
+## Automated QA Scripts
 
 ```bash
 npm run qa:audit:quick   # 390px and 1440px, light theme
 npm run qa:audit         # All viewports (360..1440) and light/dark themes
+npm run qa:buttons       # Parallel button/tab interactive audit
+npm run qa:fonts         # Computed font family audit across all routes
+npm run qa:data          # Demo store integrity & consistency
 ```

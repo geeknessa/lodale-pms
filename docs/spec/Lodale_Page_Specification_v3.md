@@ -684,7 +684,7 @@ Sidebar order: Dashboard, Search, Applications, Documents, Maintenance, Chat, Re
 
 - Balance card: changes colour and message by state (all caught up, due in 5 days, overdue by 3 days) and carries a Pay Now button. Tapping opens a breakdown (rent, service charge, other).
 
-- Next Rent Due card: amount, due date, a countdown (in 23 days), and an autopay or reminder toggle. Shows the instalment schedule when rent is paid in parts.
+- Next Rent Due card: amount, due date, and a countdown (in 23 days). Shows the instalment schedule when rent is paid in parts.
 
 - Recent Payments card: last amount, date, status chip (Confirmed, Pending, Failed), a Download Receipt link and a small trend line.
 
@@ -702,7 +702,7 @@ Sidebar order: Dashboard, Search, Applications, Documents, Maintenance, Chat, Re
 
 - Pay now or Make Payment (opens the payment flow in B7).
 
-- Turn autopay on or off and set a reminder.
+- View upcoming rent schedule and set payment reminders.
 
 - Open any card to jump to the relevant page.
 
@@ -902,7 +902,7 @@ Sidebar order: Dashboard, Search, Applications, Documents, Maintenance, Chat, Re
 
 **What the user can do**
 
-- Pay one or several invoices, set up autopay with a saved method, download or share a receipt, and dispute an invoice with a reason.
+- Pay one or several invoices, download or share a receipt, and dispute an invoice with a reason.
 
 **Rules, states and edge cases**
 
@@ -910,7 +910,7 @@ Sidebar order: Dashboard, Search, Applications, Documents, Maintenance, Chat, Re
 
 - Failed or pending payments show clearly, with the next step. Money is never shown as paid until confirmed.
 
-- Autopay can be paused, and the tenant is warned a day before each charge.
+- Invoices are marked paid only after verified payment confirmation.
 
 **Competitor check**
 
@@ -924,7 +924,7 @@ Sidebar order: Dashboard, Search, Applications, Documents, Maintenance, Chat, Re
 
 **What is on the page**
 
-- Tabs: Account, Verification, Notifications, Payment Methods and Autopay, Appearance, Privacy and Data.
+- Tabs: Account, Verification, Notifications, Payment methods, Appearance, Privacy and Data.
 
 - Verification: shows Verified through NIN with the date. The name is locked, and Request Name Correction opens a support request.
 
