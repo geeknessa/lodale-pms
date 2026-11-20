@@ -52,7 +52,7 @@ export default function LandlordProfileModal({
                 try {
                   const p = JSON.parse(sessionStorage.getItem("currentUserProfile") || "{}");
                   return p.phone || "+234 803 123 4567";
-                } catch (e) {
+                } catch {
                   return "+234 803 123 4567";
                 }
               })()}
@@ -73,7 +73,7 @@ export default function LandlordProfileModal({
                       count = rList.length;
                     }
                   }
-                } catch (e) {}
+                } catch { /* ignore invalid reviews JSON */ }
 
                 if (count === 0) {
                   return (

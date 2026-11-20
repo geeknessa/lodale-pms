@@ -7,7 +7,7 @@ import { inspectionService } from "../services/inspectionService";
 import { chatService } from "../services/chatService";
 import { triggerToast } from "../context/ToastContext";
 
-export default function InspectionCalendarModal({ isOpen, onClose, userRole = "landlord", onSelectApp, setActiveTab }) {
+export default function InspectionCalendarModal({ isOpen, onClose, userRole = "landlord", onSelectApp: _onSelectApp, setActiveTab }) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDateStr, setSelectedDateStr] = useState(new Date().toISOString().split("T")[0]);
   const [inspections, setInspections] = useState([]);

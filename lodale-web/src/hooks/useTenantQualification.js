@@ -17,7 +17,7 @@ export function useTenantQualification(property, overrideProfile = null) {
                               (userEmail ? localStorage.getItem("tenantProfile_" + userEmail) : null);
         let mergedProf = {};
         if (rawTenantProf) {
-          try { mergedProf = JSON.parse(rawTenantProf); } catch (e) {}
+          try { mergedProf = JSON.parse(rawTenantProf); } catch { mergedProf = {}; }
         }
 
         const auth = sessionStorage.getItem("isAuthenticated") === "true";

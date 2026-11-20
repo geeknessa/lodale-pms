@@ -28,7 +28,7 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
 
       const page = await context.newPage();
       await page.goto(route, { waitUntil: "domcontentloaded", timeout: 30_000 });
-      await page.waitForSelector("main, form, h1", { timeout: 15_000 }).catch(() => {});
+      await page.waitForSelector("main, form, h1", { timeout: 15_000 }).catch(() => { });
       await page.waitForTimeout(350);
 
       let fontItems = [];
@@ -69,18 +69,13 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
         const limit = Math.min(count, 10);
         for (let i = 0; i < limit; i++) {
           const btn = page.locator(selector).nth(i);
-          if (!(await btn.isVisible().catch(() => false))) continue;
-          const label = (
-            (await btn.innerText({ timeout: 1500 }).catch(() => "")) ||
-            (await btn.getAttribute("aria-label", { timeout: 1500 }).catch(() => "")) ||
-            "(icon button)"
-          )
+          const label = ((await btn.innerText().catch(() => "")) || (await btn.getAttribute("aria-label").catch(() => "")) || "(icon button)")
             .trim()
             .replace(/\s+/g, " ")
             .slice(0, 50);
           if (/sign out|reset demo|delete account|delete property/i.test(label)) continue;
 
-          const isDisabled = await btn.isDisabled({ timeout: 1500 }).catch(() => false);
+          const isDisabled = await btn.isDisabled().catch(() => false);
           if (isDisabled) {
             buttonResults.push({
               role,
@@ -93,8 +88,8 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
           }
 
           const beforeUrl = page.url();
-          const beforeHtmlLen = await page.evaluate(() => (document.querySelector("main") || document.body).innerHTML.length);
-          const beforeDialogs = await page.evaluate(() => document.querySelectorAll("[role='dialog']").length);
+          const beforeHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
+          const beforeDialogs = await page.locator("[role='dialog']").count();
           let errMsg = "";
           try {
             await btn.click({ timeout: 2500 });
@@ -103,8 +98,8 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
             errMsg = String(e.message || e).split("\n")[0].slice(0, 80);
           }
           const afterUrl = page.url();
-          const afterHtmlLen = await page.evaluate(() => (document.querySelector("main") || document.body).innerHTML.length);
-          const afterDialogs = await page.evaluate(() => document.querySelectorAll("[role='dialog']").length);
+          const afterHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
+          const afterDialogs = await page.locator("[role='dialog']").count();
           const changed = beforeUrl !== afterUrl || beforeHtmlLen !== afterHtmlLen || afterDialogs !== beforeDialogs;
 
           buttonResults.push({
@@ -118,19 +113,19 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
           if (afterDialogs > beforeDialogs) {
             const closeBtn = page.locator("[role='dialog'] [aria-label*='Close' i], [role='dialog'] button:has-text('Cancel')").first();
             if (await closeBtn.isVisible().catch(() => false)) {
-              await closeBtn.click({ timeout: 1500 }).catch(() => {});
+              await closeBtn.click({ timeout: 1500 }).catch(() => { });
             } else {
-              await page.keyboard.press("Escape").catch(() => {});
+              await page.keyboard.press("Escape").catch(() => { });
             }
             await page.waitForTimeout(150);
             if ((await page.locator("[role='dialog']").count()) > beforeDialogs) {
               await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20_000 });
-              await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => {});
+              await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => { });
             }
           }
           if (afterUrl !== beforeUrl) {
             await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20_000 });
-            await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => {});
+            await page.waitForSelector("main, form, h1", { timeout: 10_000 }).catch(() => { });
           }
         }
       }

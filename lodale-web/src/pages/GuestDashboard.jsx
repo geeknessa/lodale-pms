@@ -23,7 +23,7 @@ import heroBg from "../assets/lodale_hero.png";
 import heroBuildingImg from "../assets/lodale_hero_building.png";
 import { useTheme } from "../context/ThemeContext";
 
-function HeroSection({ C, isDark }) {
+function HeroSection({ C: _C, isDark }) {
   const scrollToSection = (id) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
@@ -259,7 +259,7 @@ function HeroSection({ C, isDark }) {
 }
 
 
-function HowItWorksSection({ C, isDark }) {
+function HowItWorksSection({ C: _C, isDark }) {
   const [activeStep, setActiveStep] = useState(0);
 
   const renderPhoneScreen = () => {
@@ -722,7 +722,7 @@ function HowItWorksSection({ C, isDark }) {
 
 
 
-function AboutLodaleSection({ C, isDark }) {
+function AboutLodaleSection({ C: _C, isDark: _isDark }) {
   return (
     <section id="about" style={{
       position: "relative",
@@ -810,7 +810,7 @@ function AboutLodaleSection({ C, isDark }) {
 }
 
 
-function FinalCtaSection({ C, isDark }) {
+function FinalCtaSection({ C: _C, isDark: _isDark }) {
   const navigate = useNavigate();
   return (
     <section className="min-h-[50vh] lg:min-h-[60vh] flex flex-col justify-end" style={{ position: "relative", padding: "clamp(60px, 10vw, 100px) clamp(20px, 6vw, 92px)", overflow: "hidden" }}>
@@ -870,7 +870,6 @@ function FinalCtaSection({ C, isDark }) {
 
 
 export default function GuestDashboard() {
-  const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [displayLimit, setDisplayLimit] = useState(8);

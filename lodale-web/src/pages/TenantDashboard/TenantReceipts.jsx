@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  AlertTriangle,
   Calendar,
   CheckCircle2,
   CreditCard,
@@ -14,7 +13,6 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
   Checkbox,
   Drawer,
   EmptyState,
@@ -24,12 +22,10 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonTable,
   StatCard,
   StatusChip,
-  Switch,
   Table,
   Tabs,
 } from "../../components/ui";

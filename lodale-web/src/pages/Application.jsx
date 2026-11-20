@@ -79,7 +79,7 @@ export default function Application() {
           guarantorRelationship: prof.guarantorRelationship || prof.guarantor_relationship || prev.guarantorRelationship,
           guarantorEmail: prof.guarantorEmail || prof.guarantor_email || prev.guarantorEmail
         }));
-      } catch (e) { }
+      } catch { /* ignore profile parse error */ }
     }
 
     async function loadData() {

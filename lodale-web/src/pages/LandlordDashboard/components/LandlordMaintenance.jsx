@@ -46,12 +46,6 @@ function normalizeCol(status = "") {
   return "pending";
 }
 
-function ageLabel(iso) {
-  if (!iso) return "New";
-  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000));
-  return days === 0 ? "Today" : `${days}d ago`;
-}
-
 const PRIORITY_ORDER = { emergency: 0, urgent: 1, high: 2, medium: 3, low: 4 };
 
 export default function LandlordMaintenance({ managerMode = false } = {}) {

@@ -24,6 +24,7 @@ export default function UserInfo({ tenant, onClose, onApprove, onDecline }) {
 
   useEffect(() => {
     refreshReviews();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, emailId]);
 
   if (!tenant) return null;

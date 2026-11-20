@@ -86,12 +86,7 @@ export default function DashboardTour({ isOpen, onClose, role = "landlord" }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Workspace Tour"
-    >
+    <div className="fixed inset-0 z-50">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px]" onClick={handleClose} />
 
       {!isMobile && targetRect && (
@@ -108,6 +103,9 @@ export default function DashboardTour({ isOpen, onClose, role = "landlord" }) {
       )}
 
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace Tour"
         style={cardStyle}
         className={
           isMobile

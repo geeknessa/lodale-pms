@@ -44,7 +44,7 @@ const OCCUPATIONS_LIST = [
   "Other"
 ];
 
-export default function SearchableOccupationSelect({ value, onChange, placeholder = "Search or select occupation...", required = false, className = "" }) {
+export default function SearchableOccupationSelect({ value, onChange, placeholder = "Search or select occupation...", required: _required = false, className = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const containerRef = useRef(null);

@@ -25,7 +25,7 @@ export default function InvoiceBuilderModal({ isOpen, onClose, application, prop
   const currentProfile = (() => {
     try {
       return JSON.parse(sessionStorage.getItem('currentUserProfile') || localStorage.getItem('currentUserProfile') || '{}');
-    } catch (e) {
+    } catch {
       return {};
     }
   })();
@@ -49,7 +49,7 @@ export default function InvoiceBuilderModal({ isOpen, onClose, application, prop
         const raw = localStorage.getItem(`landlordProfile_${emailKey.toLowerCase()}`);
         if (raw) return JSON.parse(raw);
       }
-    } catch (e) {}
+    } catch { /* ignore invalid profile JSON */ }
     return {};
   })();
 

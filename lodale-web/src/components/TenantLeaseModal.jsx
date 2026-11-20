@@ -20,6 +20,7 @@ export default function TenantLeaseModal({ isOpen, onClose, application, onSucce
       setAgreeTerms(false);
       setIsSubmitting(false);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, application]);
 
   const loadLease = async () => {

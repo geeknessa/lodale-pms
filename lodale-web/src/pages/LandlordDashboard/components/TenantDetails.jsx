@@ -91,6 +91,7 @@ export default function TenantDetails({ tenant, onClose, onChatClick }) {
     fetchExtraData();
 
     return () => { isMounted = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId, emailId, tenantName]);
 
   if (!tenant) return null;

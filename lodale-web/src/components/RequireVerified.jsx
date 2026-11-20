@@ -2,7 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import { Card, CardContent } from "./ui";
 import { safeGetItem } from "../utils/safeStorage";
 
-export function isUserVerificationPending() {
+function isUserVerificationPending() {
   try {
     const raw = safeGetItem("session", "lodale_user") || safeGetItem("local", "lodale_user");
     const user = raw ? JSON.parse(raw) : {};

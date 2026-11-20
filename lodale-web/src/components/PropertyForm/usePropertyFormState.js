@@ -50,7 +50,7 @@ export const ADD_PROPERTY_TOUR_STEPS = [
   }
 ];
 
-export default function usePropertyFormState({ isStandalone = false, initialEditId = null } = {}) {
+export default function usePropertyFormState({ isStandalone: _isStandalone = false, initialEditId = null } = {}) {
   const params = useParams();
   const navigate = useNavigate();
   const [id] = useState(initialEditId || params.id);
@@ -224,7 +224,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
         const parsed = JSON.parse(raw);
         if (parsed.name || parsed.displayName) return parsed.name || parsed.displayName;
       }
-    } catch (e) { }
+    } catch { /* ignore */ }
     return "Landlord Account";
   });
 
@@ -242,7 +242,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
         const parsed = JSON.parse(raw);
         if (parsed.avatar && !parsed.avatar.includes("unsplash.com")) return parsed.avatar;
       }
-    } catch (e) { }
+    } catch { /* ignore */ }
     return "";
   });
 
@@ -544,7 +544,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
           if (item.ownership_doc) setDocName(item.ownership_doc);
           if (item.ownership_doc_url) setDocDataUrl(item.ownership_doc_url);
         }
-      } catch (err) {
+      } catch {
         showToast("Failed to load property data for editing.", "error");
       } finally {
         setIsFetchingEdit(false);
@@ -557,7 +557,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
   const markAllNotifsRead = async () => {
     try {
       await notificationService.markAsRead('all');
-    } catch (_e) { }
+    } catch { /* ignore */ }
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true, is_read: true })));
   };
 
@@ -916,7 +916,7 @@ export default function usePropertyFormState({ isStandalone = false, initialEdit
 
         setUnitsList((prev) => [...prev, ...imported]);
         showToast(`Successfully imported ${imported.length} units from ${file.name}`, "info");
-      } catch (err) {
+      } catch {
         setCsvError("Failed to parse CSV file format.");
       }
     };

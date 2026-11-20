@@ -8,17 +8,10 @@ import { authService } from "../services/authService";
 import { userService } from "../services/userService";
 import { DEMO_ACCOUNTS } from "../lib/demoStore";
 import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
+import { redirectPathForRole } from "../utils/roleRedirect";
 import { triggerToast } from "../context/ToastContext";
 
 const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
-
-export function redirectPathForRole(primaryRole) {
-  const r = String(primaryRole || "").toLowerCase();
-  if (r === "admin") return "/admin/overview";
-  if (r === "manager") return "/dashboard/manager";
-  if (r === "landlord") return "/dashboard/landlord/home";
-  return "/dashboard/tenant/home";
-}
 
 export default function Login() {
   const navigate = useNavigate();

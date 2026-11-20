@@ -14,7 +14,7 @@ export const reminderService = {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_SETTINGS);
       if (stored) return JSON.parse(stored);
-    } catch (e) {
+    } catch {
       console.error("Error reading reminder settings:", e);
     }
     // Default fallback configuration
@@ -49,7 +49,7 @@ export const reminderService = {
     try {
       localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
       return true;
-    } catch (e) {
+    } catch {
       console.error("Error saving reminder settings:", e);
       return false;
     }
@@ -59,7 +59,7 @@ export const reminderService = {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_LOGS);
       return stored ? JSON.parse(stored) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   },
@@ -71,7 +71,7 @@ export const reminderService = {
         log.push(dispatchId);
         localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(log));
       }
-    } catch (e) {
+    } catch {
       console.error("Error recording dispatch log:", e);
     }
   },
@@ -92,7 +92,7 @@ export const reminderService = {
         }));
       }
       return [];
-    } catch (e) {
+    } catch {
       console.warn("Failed to fetch notification logs:", e);
       return [];
     }
@@ -132,14 +132,14 @@ export const reminderService = {
             type: "rent_reminder"
           }
         });
-      } catch (e) {
+      } catch {
         console.warn("Failed to dispatch tenant notification via API");
       }
 
       // 2. Deliver to Tenant Chat via Backend
       try {
         await chatService.sendMessage(tenantId, `[REMINDER]: ${message}`);
-      } catch (e) {
+      } catch {
         console.warn("Failed to dispatch chat reminder via API");
       }
     }
@@ -156,7 +156,7 @@ export const reminderService = {
             type: "reminder_dispatched"
           }
         });
-      } catch (e) {
+      } catch {
         console.warn("Failed to log landlord notification via API");
       }
     }
@@ -197,14 +197,14 @@ export const reminderService = {
             type: "inspection_reminder"
           }
         });
-      } catch (e) {
+      } catch {
         console.warn("Failed to dispatch tenant inspection notification via API");
       }
 
       // 2. Deliver to Tenant Chat via Backend
       try {
         await chatService.sendMessage(tenantId, `[INSPECTION REMINDER]: ${message}`);
-      } catch (e) {
+      } catch {
         console.warn("Failed to dispatch chat inspection reminder via API");
       }
     }
@@ -221,7 +221,7 @@ export const reminderService = {
             type: "inspection_reminder_dispatched"
           }
         });
-      } catch (e) {
+      } catch {
         console.warn("Failed to log landlord inspection notification via API");
       }
     }
@@ -372,7 +372,7 @@ export const reminderService = {
             await chatService.sendMessage(tenantId, `[LEASE RENEWAL]: ${message}`);
             this.recordDispatch(dispatchId);
             dispatchedCount++;
-          } catch (e) {
+          } catch {
             console.warn("Failed to dispatch renewal nudge", e);
           }
         }
@@ -427,7 +427,7 @@ export const reminderService = {
 
             this.recordDispatch(feeDispatchId);
             feesAssessed++;
-          } catch (e) {
+          } catch {
             console.warn("Failed to generate late fee invoice", e);
           }
         }

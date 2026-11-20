@@ -29,7 +29,6 @@ import { LockedAction } from "../../components/Permitted";
 import { leaseService } from "../../services/leaseService";
 import { rentService } from "../../services/rentService";
 import { maintenanceService } from "../../services/maintenanceService";
-import { chatService } from "../../services/chatService";
 import { ratingService } from "../../services/ratingService";
 import { reminderService } from "../../services/reminderService";
 import { requestTenantPaymentConfirmation } from "../../services/mock/tenantConfirmationMock";

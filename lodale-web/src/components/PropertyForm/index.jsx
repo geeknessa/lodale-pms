@@ -33,7 +33,7 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
     let userProf = null;
     try {
       if (rawProf) userProf = JSON.parse(rawProf);
-    } catch (e) {}
+    } catch { /* ignore */ }
 
     const completeness = profileService.checkProfileCompleteness(userProf);
     if (!completeness.isComplete) {
@@ -50,6 +50,7 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
       });
       setIsProfileIncomplete(true);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const {

@@ -58,6 +58,7 @@ export function ActingForProvider({ children }) {
   return <ActingForContext.Provider value={value}>{children}</ActingForContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useActingFor() {
   return useContext(ActingForContext);
 }

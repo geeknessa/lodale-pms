@@ -3,10 +3,10 @@ import { Logo } from "../../Logo";
 
 export default function PropertyFormHeader({
   isStandalone,
-  isEditing,
-  currentStep,
+  isEditing: _isEditing,
+  currentStep: _currentStep,
   setCurrentStep,
-  setFormError,
+  setFormError: _setFormError,
   navigate,
   showNotifDropdown,
   setShowNotifDropdown,
@@ -19,7 +19,7 @@ export default function PropertyFormHeader({
   setShowLandlordProfileModal,
   landlordAvatar,
   username,
-  isStepValid
+  isStepValid: _isStepValid
 }) {
   return (
     <>

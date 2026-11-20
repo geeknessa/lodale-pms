@@ -626,7 +626,7 @@ export default function LandlordHome() {
                   <Link
                     key={prop.id}
                     to={`/dashboard/landlord/properties/${prop.id}`}
-                    className="group rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] overflow-hidden hover:border-[var(--lodale-primary)] transition-colors"
+                    className="block group rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] overflow-hidden hover:border-[var(--lodale-primary)] transition-colors"
                   >
                     <div className="h-32 bg-[var(--lodale-surface-muted)] overflow-hidden">
                       {prop.cover_image ? (

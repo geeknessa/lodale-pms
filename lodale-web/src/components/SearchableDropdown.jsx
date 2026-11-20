@@ -7,8 +7,8 @@ export default function SearchableDropdown({
   onChange,
   options = [],
   placeholder = "Select or search...",
-  id,
-  required = false
+  id: _id,
+  required: _required = false
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");

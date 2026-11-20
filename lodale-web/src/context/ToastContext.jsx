@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useState, useEffect, useCallback } from "react";
 import { CheckCircle2, AlertCircle, AlertTriangle, Info, X } from "lucide-react";
 
 const ToastContext = createContext(null);
@@ -14,7 +14,7 @@ export function ToastProvider({ children }) {
         const parsed = JSON.parse(raw);
         if (parsed.firstName) return parsed.firstName;
       }
-    } catch (e) {}
+    } catch { /* ignore invalid profile JSON */ }
     const full = sessionStorage.getItem("username");
     if (full) return full.split(" ")[0];
     return "User";
@@ -107,26 +107,26 @@ function ToastItem({ toast, onClose }) {
   const IconComponent = isSuccess
     ? CheckCircle2
     : isError
-    ? AlertCircle
-    : isWarning
-    ? AlertTriangle
-    : Info;
+      ? AlertCircle
+      : isWarning
+        ? AlertTriangle
+        : Info;
 
   const bgClasses = isSuccess
     ? "bg-[#0E2018] border-emerald-500/50 text-emerald-100 shadow-[0_10px_30px_rgba(16,185,129,0.25)]"
     : isError
-    ? "bg-[#200E12] border-rose-500/50 text-rose-100 shadow-[0_10px_30px_rgba(244,63,94,0.25)]"
-    : isWarning
-    ? "bg-[#20180E] border-amber-500/50 text-amber-100 shadow-[0_10px_30px_rgba(245,158,11,0.25)]"
-    : "bg-[#07130D] border-[#E5C583]/50 text-[#E5C583] shadow-[0_10px_30px_rgba(229,197,131,0.2)]";
+      ? "bg-[#200E12] border-rose-500/50 text-rose-100 shadow-[0_10px_30px_rgba(244,63,94,0.25)]"
+      : isWarning
+        ? "bg-[#20180E] border-amber-500/50 text-amber-100 shadow-[0_10px_30px_rgba(245,158,11,0.25)]"
+        : "bg-[#07130D] border-[#E5C583]/50 text-[#E5C583] shadow-[0_10px_30px_rgba(229,197,131,0.2)]";
 
   const iconColorClasses = isSuccess
     ? "text-emerald-400 bg-emerald-500/20"
     : isError
-    ? "text-rose-400 bg-rose-500/20"
-    : isWarning
-    ? "text-amber-400 bg-amber-500/20"
-    : "text-[#E5C583] bg-[#E5C583]/20";
+      ? "text-rose-400 bg-rose-500/20"
+      : isWarning
+        ? "text-amber-400 bg-amber-500/20"
+        : "text-[#E5C583] bg-[#E5C583]/20";
 
   return (
     <div
@@ -145,12 +145,11 @@ function ToastItem({ toast, onClose }) {
               toast.action.onClick();
               onClose();
             }}
-            className={`mt-2 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors shadow-sm ${
-              isSuccess ? "bg-emerald-600 hover:bg-emerald-500 text-white" :
+            className={`mt-2 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors shadow-sm ${isSuccess ? "bg-emerald-600 hover:bg-emerald-500 text-white" :
               isError ? "bg-rose-600 hover:bg-rose-500 text-white" :
-              isWarning ? "bg-amber-600 hover:bg-amber-500 text-white" :
-              "bg-[#E5C583] hover:bg-[#d4b574] text-[#09090b]"
-            }`}
+                isWarning ? "bg-amber-600 hover:bg-amber-500 text-white" :
+                  "bg-[#E5C583] hover:bg-[#d4b574] text-[#09090b]"
+              }`}
           >
             {toast.action.label}
           </button>
@@ -167,20 +166,7 @@ function ToastItem({ toast, onClose }) {
   );
 }
 
-function useToast() {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    return {
-      showToast: (message, type = "success", title = "", action = null) => {
-        window.dispatchEvent(
-          new CustomEvent("lodale-toast", { detail: { message, type, title, action } })
-        );
-      }
-    };
-  }
-  return ctx;
-}
-
+// eslint-disable-next-line react-refresh/only-export-components
 export function triggerToast(message, type = "success", title = "", action = null) {
   window.dispatchEvent(
     new CustomEvent("lodale-toast", { detail: { message, type, title, action } })

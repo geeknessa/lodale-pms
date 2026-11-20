@@ -30,7 +30,6 @@ import {
   FilterBar,
   formatDate,
   formatNaira,
-  Input,
   PageHeader,
   PreviewTag,
   Select,

@@ -40,7 +40,7 @@ export function PropertyDetailView() {
         try {
           const res = await ratingService.getLandlordReviews(targetLandlordId);
           if (isMounted && res) setLandlordRatingData(res);
-        } catch (e) {}
+        } catch { /* ignore rating fetch failure */ }
       }
     };
     fetchLandlordRating();
@@ -165,7 +165,6 @@ export function PropertyDetailView() {
 
   const currentImage = allImages[activeImageIndex] || allImages[0];
 
-  const landlordId = property.landlord_id || property.landlord?.id || property.landlordId || "landlord_default";
   const landlordName = property.landlord_name || property.landlord?.name || property.landlordName || (property.landlord?.first_name ? `${property.landlord.first_name} ${property.landlord.last_name || ''}`.trim() : "Landlord");
 
   const currentUserId = sessionStorage.getItem("db_user_id") || sessionStorage.getItem("userId");
@@ -200,7 +199,7 @@ export function PropertyDetailView() {
       try {
         const raw = sessionStorage.getItem("tenantCurrentProfile") || sessionStorage.getItem("currentUserProfile") || (emailKey ? localStorage.getItem("tenantProfile_" + emailKey) : null);
         if (raw) userProf = JSON.parse(raw);
-      } catch (e) { }
+      } catch { /* ignore profile JSON parse error */ }
 
       const completeness = profileService.checkProfileCompleteness(userProf);
       if (!completeness.isComplete) {

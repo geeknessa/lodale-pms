@@ -59,9 +59,9 @@ export async function loginRoleAndSaveState(browser, role) {
   return { statePath, storageState, sessionData };
 }
 
-export async function createAuthenticatedContext(browser, role) {
+export async function createAuthenticatedContext(browser, role, viewport = { width: 1440, height: 900 }) {
   if (role === "public") {
-    return browser.newContext({ viewport: { width: 1440, height: 900 } });
+    return browser.newContext({ viewport });
   }
   const statePath = path.join(STATE_DIR, `${role}.json`);
   const saved = fs.existsSync(statePath)
@@ -70,7 +70,7 @@ export async function createAuthenticatedContext(browser, role) {
 
   const context = await browser.newContext({
     storageState: saved.storageState,
-    viewport: { width: 1440, height: 900 },
+    viewport,
   });
 
   await context.addInitScript((sessionMap) => {

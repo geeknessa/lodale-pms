@@ -150,7 +150,7 @@ export default function Settings() {
         accountName: prof.bank_account_name || extras?.payouts?.accountName || fullName,
       });
       if (extras?.notifications) {
-        setNotifMatrix(extras.notifications.matrix || notifMatrix);
+        if (extras.notifications.matrix) setNotifMatrix(extras.notifications.matrix);
         setReminderDaysBefore(extras.notifications.reminderDaysBefore || "7");
         setOverdueCadence(extras.notifications.overdueCadence || "every_3_days");
       }

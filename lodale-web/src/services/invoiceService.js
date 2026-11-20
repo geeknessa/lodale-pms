@@ -58,7 +58,7 @@ export const invoiceService = {
       if (inv && (inv.id || inv.invoiceNumber)) {
         return inv;
       }
-    } catch (err) {
+    } catch {
       // If 404 or route error, fallback to searching list
     }
 

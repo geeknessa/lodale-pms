@@ -72,7 +72,7 @@ export default function UploadProofModal({ isOpen, onClose, property, onSuccess 
           const updated = arr.map(p => String(p.id) === String(property.id) ? { ...p, ...updatePayload } : p);
           safeSetJSON("session", userKey, updated);
         }
-      } catch (_e) {}
+      } catch { /* ignore */ }
 
       // Add notification to landlord feed
       try {

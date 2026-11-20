@@ -88,6 +88,7 @@ export default function PropertyDetailMap({
         isMounted = false;
       };
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latitude, longitude, address, city, state]);
 
   useEffect(() => {

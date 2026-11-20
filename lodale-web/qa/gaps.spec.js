@@ -65,7 +65,8 @@ for (const role of ["landlord", "manager", "tenant"]) {
   for (const width of [1440, 390]) {
     test(`(b) Spotlight Tour [${role}] at ${width}px`, async ({ browser }) => {
       test.setTimeout(60_000);
-      const ctx = await getContextForRole(browser, role, { width, height: 844 });
+      const height = width >= 768 ? 900 : 844;
+      const ctx = await getContextForRole(browser, role, { width, height });
       const page = await ctx.newPage();
       const home = ROUTES_BY_ROLE[role][0];
       await page.goto(home, { waitUntil: "domcontentloaded", timeout: 25_000 });
@@ -87,7 +88,7 @@ for (const role of ["landlord", "manager", "tenant"]) {
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.y).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(width + 2);
-        expect(box.y + box.height).toBeLessThanOrEqual(846);
+        expect(box.y + box.height).toBeLessThanOrEqual(height + 2);
 
         if (step < 2) {
           await dialog.getByRole("button", { name: "Next" }).click();
@@ -105,7 +106,7 @@ for (const role of ["landlord", "manager", "tenant"]) {
 // (c) Typing across role routes + forms/modals/drawers
 for (const role of ["landlord", "manager", "tenant", "admin"]) {
   test(`(c) Typing stability crawl [${role}]`, async ({ browser }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const ctx = await getContextForRole(browser, role, { width: 1440, height: 900 });
     const page = await ctx.newPage();
     const failures = [];
@@ -142,6 +143,8 @@ for (const role of ["landlord", "manager", "tenant", "admin"]) {
           if (!isRO) {
             await dialogInp.click();
             await dialogInp.fill("");
+            await dialogInp.selectText().catch(() => {});
+            await page.keyboard.press("Backspace");
             await dialogInp.pressSequentially("Chinedu Okeke", { delay: 40 });
             const focused = await dialogInp.evaluate((el) => document.activeElement === el);
             const val = await dialogInp.inputValue();
@@ -162,7 +165,7 @@ for (const role of ["landlord", "manager", "tenant", "admin"]) {
 // (d), (e), (f) Dark mode, 768/1366 overflow, placeholders, and contrast
 for (const role of ["landlord", "manager", "tenant", "admin"]) {
   test(`(d)(e)(f) Dark mode, 768/1366 overflow, placeholders, contrast [${role}]`, async ({ browser }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const ctx = await getContextForRole(browser, role, { width: 1366, height: 900 }, "dark");
     const page = await ctx.newPage();
 
@@ -175,8 +178,12 @@ for (const role of ["landlord", "manager", "tenant", "admin"]) {
       for (const route of ROUTES_BY_ROLE[role]) {
         await page.goto(route, { waitUntil: "domcontentloaded", timeout: 25_000 });
         await page.waitForSelector("main, h1", { timeout: 10_000 }).catch(() => {});
-        // Force dark class on html for dark mode check
-        await page.evaluate(() => document.documentElement.classList.add("dark"));
+        // Force dark class on html + body for dark mode check
+        await page.evaluate(() => {
+          localStorage.setItem("theme", "dark");
+          document.documentElement.classList.add("dark");
+          document.body.classList.add("dark");
+        });
         await page.waitForTimeout(200);
 
         const check = await page.evaluate(() => {

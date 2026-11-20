@@ -3,7 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { Button, Card, CardContent } from "../components/ui";
 import { safeGetItem } from "../utils/safeStorage";
-import { redirectPathForRole } from "./Login";
+import { redirectPathForRole } from "../utils/roleRedirect";
 
 export default function AccessDenied() {
   const navigate = useNavigate();

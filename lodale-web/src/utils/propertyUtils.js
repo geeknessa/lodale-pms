@@ -163,7 +163,7 @@ export async function handlePropertySubmit({
   try {
     const parsed = JSON.parse(sessionStorage.getItem("lodale_user") || localStorage.getItem("lodale_user") || "{}");
     storedUserId = parsed.id || parsed.userId || "";
-  } catch (e) {}
+  } catch { /* ignore parse error */ }
 
   const dbUserId = sessionStorage.getItem("db_user_id") || localStorage.getItem("db_user_id") || sessionStorage.getItem("userId") || storedUserId || "";
 
@@ -231,7 +231,7 @@ export async function handlePropertySubmit({
       const parsedUser = JSON.parse(rawUser);
       if (parsedUser.name || parsedUser.displayName) activeLandlordName = parsedUser.name || parsedUser.displayName;
     }
-  } catch (e) {}
+  } catch { /* ignore parse error */ }
 
   const newPropertyObj = {
     id: "prop-" + Date.now(),
@@ -339,8 +339,8 @@ export async function handlePropertySubmit({
     safeSetJSON("session", userKey, existingSession);
 
     // Clear legacy global localStorage cache to prevent cross-account leakage
-    try { localStorage.removeItem("properties"); } catch (e) {}
-    try { localStorage.removeItem("landlordProperties"); } catch (e) {}
+    try { localStorage.removeItem("properties"); } catch { /* ignore */ }
+    try { localStorage.removeItem("landlordProperties"); } catch { /* ignore */ }
 
     // Persist pending tenant invitation if occupied or tenant details provided
     if (occupied || tenantName || tenantContact) {

@@ -6,7 +6,7 @@ export default function PropertyFormCapsuleNav({
   handleNextStep,
   handleSubmit,
   isFormFullyValid = true,
-  canAccessStep,
+  canAccessStep: _canAccessStep,
   isSubmitting = false
 }) {
   const isSubmitStep = currentStep === 5;

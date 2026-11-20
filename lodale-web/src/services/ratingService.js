@@ -12,13 +12,13 @@ export const ratingService = {
    */
   async submitLandlordReview({
     landlordId,
-    landlordName,
-    tenantId,
-    tenantName,
+    landlordName: _landlordName,
+    tenantId: _tenantId,
+    tenantName: _tenantName,
     rating,
     comment,
     wouldRecommend = true,
-    propertyTitle = "",
+    propertyTitle: _propertyTitle = "",
     propertyId = null,
     leaseId = null
   }) {
@@ -82,14 +82,14 @@ export const ratingService = {
    */
   async submitTenantReview({
     tenantId,
-    tenantName,
+    tenantName: _tenantName,
     tenantEmail,
-    landlordId,
-    landlordName,
+    landlordId: _landlordId,
+    landlordName: _landlordName,
     rating,
     comment,
     wouldRentAgain = true,
-    propertyTitle = "",
+    propertyTitle: _propertyTitle = "",
     propertyId = null,
     leaseId = null
   }) {
