@@ -25,6 +25,8 @@ lodale-web/dist/
 *.sw?
 .DS_Store
 
-# Uploads
+# Uploads & Backups
 uploads/
 **/uploads/
+backups/
+backend/backups/

@@ -14,9 +14,11 @@ import RequireRole from "./components/RequireRole";
 import DashboardLayout from "./layouts/DashboardLayout";
 import LiveServerGate from "./components/LiveServerGate";
 import { IS_MOCK_MODE } from "./lib/mode";
+import { checkStorageVersion } from "./lib/resetApp";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
 const Login = lazy(() => import("./pages/Login"));
+const ResetPage = lazy(() => import("./pages/ResetPage"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const SignUp = lazy(() => import("./pages/SignUp"));
@@ -154,6 +156,8 @@ function ScrollToTop() {
 
 export default function App() {
   useEffect(() => {
+    checkStorageVersion();
+
     // Thoroughly purge unauthorized mock, demo, and test data keys from browser storage
     const unauthorizedStorageKeys = [
       "properties",
@@ -231,6 +235,7 @@ export default function App() {
                   <Route path="/how-it-works" element={<Navigate to="/explore#how-it-works" replace />} />
                   <Route path="/about" element={<Navigate to="/explore" replace />} />
                   <Route path="/login" element={<Login />} />
+                  <Route path="/reset" element={<ResetPage />} />
                   <Route path="/forgot-password" element={<ForgotPassword />} />
                   <Route path="/reset-password" element={<ResetPassword />} />
                   <Route path="/signup" element={<SignUp />} />

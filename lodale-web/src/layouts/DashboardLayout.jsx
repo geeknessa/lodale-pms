@@ -33,6 +33,7 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
 import { resetDemoData } from "../lib/demoStore";
+import { resetApp } from "../lib/resetApp";
 import { advanceDemoTime, jumpToDate, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
 import { runDueJobs } from "../lib/notifications/scheduler";
 import { formatRelativeTime } from "../lib/notifications/renderer";
@@ -711,6 +712,17 @@ export default function DashboardLayout({ role = "landlord" }) {
                       </button>
                     </div>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      resetApp({ redirectTo: "/login" });
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Sign out and clear this device</span>
+                  </button>
                   <button
                     type="button"
                     onClick={signOut}
