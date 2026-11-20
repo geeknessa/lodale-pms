@@ -1,0 +1,13 @@
+{
+  "channel": "email",
+  "ts": "2026-11-20T08:30:56.898Z",
+  "to": "babajide.test@lodale.demo",
+  "userId": "889d0f5a-7240-4635-b206-68d06e3347f6",
+  "type": "password_reset",
+  "title": "Reset your Lodale password",
+  "body": "Use this link to reset your password (valid for 1 hour): /reset-password?token=9e707e05415433ba5276fdbf4da02f896b44ad86ddeb0413402730ef8f280554",
+  "link": "/reset-password?token=9e707e05415433ba5276fdbf4da02f896b44ad86ddeb0413402730ef8f280554",
+  "metadata": {
+    "resetToken": "9e707e05415433ba5276fdbf4da02f896b44ad86ddeb0413402730ef8f280554"
+  }
+}

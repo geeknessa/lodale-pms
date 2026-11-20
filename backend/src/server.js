@@ -3,8 +3,11 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
-import { initDb } from './db/db.js';
+import { initDb, pool } from './db/db.js';
 import authRoutes from './routes/auth.js';
+import identityRoutes from './routes/identity.js';
+import verificationRoutes from './routes/verifications.js';
+import inviteRoutes from './routes/invites.js';
 import propertyRoutes from './routes/properties.js';
 import adminRoutes from './routes/admin.js';
 import userRoutes from './routes/users.js';
@@ -22,6 +25,8 @@ import path from 'path';
 import fs from 'fs';
 import { autoApprovalService } from './services/autoApprovalService.js';
 import { errorHandler } from './middlewares/errorMiddleware.js';
+import { requestIdMiddleware } from './utils/logger.js';
+import { readStoredFile, verifySignedFileToken } from './services/storageService.js';
 
 dotenv.config();
 
@@ -41,6 +46,7 @@ app.use('/uploads', express.static(uploadsDir, {
 
 // Security Middlewares
 app.disable('x-powered-by');
+app.use(requestIdMiddleware);
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
@@ -56,7 +62,7 @@ const apiLimiter = rateLimit({
 app.use('/api/', apiLimiter);
 
 // Allowed origins for CORS (supports localhost/127.0.0.1 on any port in dev, plus explicit origins)
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000')
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000')
   .split(',')
   .map(o => o.trim().replace(/\/$/, ''));
 
@@ -78,7 +84,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Acting-For', 'X-Device-Id']
 };
 
 app.use(cors(corsOptions));
@@ -104,6 +110,9 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/identity', identityRoutes);
+app.use('/api/verifications', verificationRoutes);
+app.use('/api/invites', inviteRoutes);
 app.use('/api/properties', propertyRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/users', userRoutes);
@@ -118,10 +127,28 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/inspections', inspectionRoutes);
 app.use('/api/ratings', ratingRoutes);
 
+app.get('/api/files/signed/:token', (req, res) => {
+  const key = verifySignedFileToken(req.params.token);
+  if (!key) return res.status(403).json({ error: 'Invalid or expired signed file URL.' });
+  const buf = readStoredFile(key);
+  if (!buf) return res.status(404).json({ error: 'File not found.' });
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(buf);
+});
+
 // Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'online',
+app.get('/api/health', async (_req, res) => {
+  let dbOk = false;
+  try {
+    await pool.query('SELECT 1');
+    dbOk = true;
+  } catch {
+    dbOk = false;
+  }
+  res.status(dbOk ? 200 : 503).json({
+    status: dbOk ? 'online' : 'degraded',
+    database: dbOk ? 'connected' : 'disconnected',
+    version: '1.0.0',
     service: 'Lodale PMS Express Backend',
     timestamp: new Date().toISOString(),
   });

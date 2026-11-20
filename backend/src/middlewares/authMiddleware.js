@@ -1,128 +1,289 @@
-import jwt from 'jsonwebtoken';
-import { pool } from '../db/db.js';
+import jwt from "jsonwebtoken";
+import { pool } from "../db/db.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
-  console.error('[FATAL] JWT_SECRET environment variable is required.');
+  console.error("[FATAL] JWT_SECRET environment variable is required.");
   process.exit(1);
 }
 
-// In-memory cache for user account status (30-60s TTL)
 const userStatusCache = new Map();
-const CACHE_TTL_MS = 45 * 1000;
+const CACHE_TTL_MS = 30 * 1000;
 
 export const invalidateUserStatusCache = (userId) => {
-  if (userId) {
-    userStatusCache.delete(userId);
-  }
+  if (userId) userStatusCache.delete(String(userId));
 };
+
+async function loadUserStatus(userId) {
+  const now = Date.now();
+  const cached = userStatusCache.get(String(userId));
+  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
+    return cached;
+  }
+  const result = await pool.query(
+    `SELECT id, email, first_name, last_name, primary_role, id_verification_status,
+            account_status, token_version, restoration_fee_amount, restoration_fee_kobo, two_factor_enabled
+     FROM users
+     WHERE id = $1 AND deleted_at IS NULL`,
+    [userId]
+  );
+  if (result.rows.length === 0) return null;
+  const row = result.rows[0];
+  const record = {
+    id: row.id,
+    email: row.email,
+    name: `${row.first_name || ""} ${row.last_name || ""}`.trim() || row.email,
+    role: String(row.primary_role || "tenant").toLowerCase(),
+    idVerificationStatus: String(row.id_verification_status || "unverified").toLowerCase(),
+    status: String(row.account_status || "active").toLowerCase(),
+    tokenVersion: Number(row.token_version || 0),
+    restorationFeeAmount: Number(row.restoration_fee_kobo || 0) > 0
+      ? Math.round(Number(row.restoration_fee_kobo) / 100)
+      : Number(row.restoration_fee_amount || 5000),
+    twoFactorEnabled: Boolean(row.two_factor_enabled),
+    timestamp: now,
+  };
+  userStatusCache.set(String(userId), record);
+  return record;
+}
 
 export const requireAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Unauthorized: No token provided' });
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ error: "Unauthorized: No token provided" });
     }
 
-    const token = authHeader.split(' ')[1];
+    const token = authHeader.split(" ")[1];
     const decoded = jwt.verify(token, JWT_SECRET);
-
-    // Attach user to request object
-    req.user = decoded;
-
-    // Admin account must never be locked out
-    if (decoded.role === 'admin' || decoded.primary_role === 'admin') {
-      return next();
+    const userId = decoded.sub || decoded.id;
+    if (!userId) {
+      return res.status(401).json({ error: "Unauthorized: Invalid token payload" });
     }
 
-    // Check account_status in DB/cache
-    const userId = decoded.id;
-    let userRecord = null;
-    const now = Date.now();
-    const cached = userStatusCache.get(userId);
-
-    if (cached && (now - cached.timestamp < CACHE_TTL_MS)) {
-      userRecord = cached;
-    } else {
-      try {
-        const result = await pool.query(
-          'SELECT id, email, primary_role, account_status, restoration_fee_amount FROM users WHERE id = $1',
-          [userId]
-        );
-        if (result.rows.length === 0) {
-          return res.status(401).json({ error: 'Unauthorized: User not found' });
-        }
-        const row = result.rows[0];
-        userRecord = {
-          status: (row.account_status || 'active').toLowerCase(),
-          restorationFeeAmount: row.restoration_fee_amount,
-          email: row.email,
-          role: row.primary_role,
-          timestamp: now
-        };
-        userStatusCache.set(userId, userRecord);
-      } catch (dbErr) {
-        console.error('[authMiddleware] DB error checking user status:', dbErr.message);
-        return next();
-      }
+    const userRecord = await loadUserStatus(userId);
+    if (!userRecord) {
+      return res.status(401).json({ error: "Unauthorized: User not found" });
     }
 
-    if (userRecord.role === 'admin') {
+    if (decoded.tv !== undefined && Number(decoded.tv) !== userRecord.tokenVersion) {
+      return res.status(401).json({ error: "Session expired. Please log in again." });
+    }
+
+    req.user = {
+      ...decoded,
+      id: userRecord.id,
+      sub: userRecord.id,
+      email: userRecord.email,
+      name: userRecord.name,
+      role: userRecord.role,
+      primary_role: userRecord.role,
+      id_verification_status: userRecord.idVerificationStatus,
+      two_factor_enabled: userRecord.twoFactorEnabled,
+    };
+
+    if (userRecord.role === "admin") {
       return next();
     }
 
     const status = userRecord.status;
-
-    if (status === 'suspended') {
-      return res.status(403).json({ error: 'Your account has been suspended. Contact support for assistance.' });
+    if (status === "suspended") {
+      return res.status(403).json({ error: "Your account has been suspended. Contact support for assistance." });
     }
-
-    if (status === 'deleted_by_user' || status === 'deactivated' || status === 'archived' || status === 'deleted') {
+    if (["deleted_by_user", "deactivated", "archived", "deleted"].includes(status)) {
       return res.status(403).json({
-        error: 'Your account is deactivated/closed. If you wish to reactivate your account, contact admin for account restoration.',
+        error: "Your account is deactivated/closed. If you wish to reactivate your account, contact admin for account restoration.",
         isDeactivated: true,
-        email: userRecord.email
+        email: userRecord.email,
       });
     }
-
-    if (status === 'pending_restoration_fee') {
-      const url = req.originalUrl || req.url || '';
-      const isRestorationPath = url.includes('/pay-restoration-fee') || url.endsWith('/me');
-      if (!isRestorationPath) {
+    if (status === "pending_restoration_fee") {
+      const url = req.originalUrl || req.url || "";
+      if (!url.includes("/pay-restoration-fee") && !url.endsWith("/me")) {
         return res.status(402).json({
-          error: `Account restoration fee of ₦${Number(userRecord.restorationFeeAmount || 5000).toLocaleString()} is required before accessing your account.`,
+          error: `Account restoration fee of ₦${Number(userRecord.restorationFeeAmount).toLocaleString()} is required before accessing your account.`,
           requiresRestorationFee: true,
-          restorationFeeAmount: Number(userRecord.restorationFeeAmount || 5000)
+          restorationFeeAmount: userRecord.restorationFeeAmount,
         });
       }
     }
 
     next();
-  } catch (error) {
-    return res.status(401).json({ error: 'Unauthorized: Invalid token' });
+  } catch (err) {
+    if (err.name === "TokenExpiredError" || err.name === "JsonWebTokenError") {
+      return res.status(401).json({ error: "Unauthorized: Invalid or expired token" });
+    }
+    console.error("[authMiddleware]", err.message);
+    return res.status(401).json({ error: "Unauthorized" });
   }
 };
 
-export const optionalAuth = (req, res, next) => {
+export const optionalAuth = async (req, _res, next) => {
   try {
     const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.split(" ")[1];
       const decoded = jwt.verify(token, JWT_SECRET);
-      req.user = decoded;
+      const userId = decoded.sub || decoded.id;
+      if (userId) {
+        const userRecord = await loadUserStatus(userId).catch(() => null);
+        if (userRecord) {
+          req.user = {
+            ...decoded,
+            id: userRecord.id,
+            sub: userRecord.id,
+            email: userRecord.email,
+            name: userRecord.name,
+            role: userRecord.role,
+            primary_role: userRecord.role,
+            id_verification_status: userRecord.idVerificationStatus,
+          };
+        }
+      }
     }
-  } catch (error) {
-    // Proceed silently if token is missing or invalid in optional mode
+  } catch {
+    // optional auth ignores invalid tokens
   }
   next();
 };
 
-export const requireRole = (requiredRole) => {
+export const requireRole = (...roles) => {
+  const allowed = roles.flat().map((r) => String(r).toLowerCase());
   return (req, res, next) => {
-    const roles = Array.isArray(requiredRole) ? requiredRole : [requiredRole];
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ error: 'Forbidden: Insufficient permissions' });
+    if (!req.user) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const role = String(req.user.primary_role || req.user.role || "").toLowerCase();
+    if (!allowed.includes(role)) {
+      return res.status(403).json({ error: `Forbidden: Requires role ${allowed.join(" or ")}` });
     }
     next();
   };
+};
+
+export const requireVerified = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  if (req.user.role === "admin") return next();
+  if (req.user.id_verification_status !== "verified") {
+    return res.status(403).json({
+      error: "Identity verification is required before performing this action.",
+      code: "VERIFICATION_REQUIRED",
+      id_verification_status: req.user.id_verification_status,
+    });
+  }
+  next();
+};
+
+export const resolveScope = async (req, res, next) => {
+  if (!req.user) return res.status(401).json({ error: "Unauthorized" });
+
+  const role = req.user.primary_role || req.user.role;
+  if (role === "landlord") {
+    req.scope = {
+      role: "landlord",
+      landlordId: req.user.id,
+      allowedPropertyIds: null, // all owned properties
+      permissions: null,
+      costLimitKobo: Number.MAX_SAFE_INTEGER,
+      managerAccessId: null,
+    };
+    return next();
+  }
+
+  if (role === "manager") {
+    const actingFor = req.headers["x-acting-for"];
+    const { rows } = await pool.query(
+      `SELECT id, landlord_id, property_ids, permissions, cost_limit_kobo,
+              can_edit_properties, can_publish_listings, can_review_applications,
+              can_decide_applications, can_manage_repairs, can_manage_invoices,
+              can_view_finances, can_create_leases, can_sign_leases, can_start_end_tenancies,
+              repair_cost_limit_kobo
+       FROM manager_access
+       WHERE manager_user_id = $1 AND status = 'active' AND deleted_at IS NULL AND removed_at IS NULL`,
+      [req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(403).json({ error: "No active landlord delegation found for this manager." });
+    }
+
+    let link = null;
+    if (actingFor) {
+      link = rows.find((r) => String(r.landlord_id) === String(actingFor));
+      if (!link) {
+        return res.status(403).json({ error: "You do not have active access for the requested landlord." });
+      }
+    } else if (rows.length === 1) {
+      link = rows[0];
+    } else {
+      return res.status(400).json({
+        error: "X-Acting-For header is required when managing multiple landlords.",
+        code: "ACTING_FOR_REQUIRED",
+      });
+    }
+
+    const perms = {
+      edit_properties: link.permissions?.edit_properties ?? link.can_edit_properties ?? false,
+      publish_listings: link.permissions?.publish_listings ?? link.can_publish_listings ?? false,
+      review_applications: link.permissions?.review_applications ?? link.can_review_applications ?? false,
+      decide_applications: link.permissions?.decide_applications ?? link.can_decide_applications ?? false,
+      manage_repairs: link.permissions?.manage_repairs ?? link.can_manage_repairs ?? false,
+      manage_invoices: link.permissions?.manage_invoices ?? link.can_manage_invoices ?? false,
+      view_financials: link.permissions?.view_financials ?? link.can_view_finances ?? false,
+      create_leases: link.permissions?.create_leases ?? link.can_create_leases ?? false,
+      sign_leases: link.permissions?.sign_leases ?? link.can_sign_leases ?? false,
+      manage_tenancies: link.permissions?.manage_tenancies ?? link.can_start_end_tenancies ?? false,
+      ...(link.permissions || {}),
+    };
+
+    req.scope = {
+      role: "manager",
+      landlordId: link.landlord_id,
+      allowedPropertyIds: Array.isArray(link.property_ids) && link.property_ids.length > 0 ? link.property_ids : null,
+      permissions: perms,
+      costLimitKobo: Number(link.cost_limit_kobo ?? link.repair_cost_limit_kobo ?? 5000000),
+      managerAccessId: link.id,
+    };
+    return next();
+  }
+
+  req.scope = {
+    role,
+    landlordId: null,
+    allowedPropertyIds: null,
+    permissions: null,
+    costLimitKobo: 0,
+    managerAccessId: null,
+  };
+  return next();
+};
+
+export const requirePermission = (permKey) => (req, res, next) => {
+  if (!req.user) return res.status(401).json({ error: "Unauthorized" });
+  if (req.user.role === "landlord" || req.user.role === "admin") return next();
+  if (req.user.role === "manager") {
+    if (!req.scope || !req.scope.permissions || !req.scope.permissions[permKey]) {
+      return res.status(403).json({
+        error: `Permission "${permKey}" is required for this action.`,
+        code: "PERMISSION_REQUIRED",
+        permKey,
+      });
+    }
+    return next();
+  }
+  return res.status(403).json({ error: "Forbidden" });
+};
+
+export const protect = requireAuth;
+export default {
+  requireAuth,
+  optionalAuth,
+  requireRole,
+  requireVerified,
+  resolveScope,
+  requirePermission,
+  protect,
+  invalidateUserStatusCache,
 };

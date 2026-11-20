@@ -1,0 +1,1010 @@
+openapi: 3.0.3
+info:
+  title: Lodale PMS API
+  version: 1.0.0
+  description: >
+    Backend API contract derived from lodale-web services, mockApi handlers,
+    and existing Express routes. All monetary amounts in payment endpoints
+    use kobo integers where specified; legacy endpoints use NGN numeric values
+    scheduled for kobo migration.
+servers:
+  - url: /api
+    description: Express API base path
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ActingForHeader:
+      name: X-Acting-For
+      in: header
+      required: false
+      description: Landlord user ID when a manager acts on a specific portfolio.
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        email: { type: string, format: email }
+        phone_number: { type: string }
+        primary_role: { type: string, enum: [tenant, landlord, manager, admin] }
+        id_verification_status: { type: string, enum: [unverified, pending, verified] }
+        account_status: { type: string, enum: [active, suspended, deactivated, pending_restoration_fee] }
+        avatar_url: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    Property:
+      type: object
+      properties:
+        id: { type: string }
+        landlord_id: { type: string }
+        title: { type: string }
+        slug: { type: string }
+        property_type: { type: string }
+        address_line1: { type: string }
+        city: { type: string }
+        state: { type: string }
+        bedrooms: { type: integer }
+        bathrooms: { type: integer }
+        rent_amount: { type: number }
+        rent_period: { type: string, enum: [annually, bi-annually, quarterly, monthly] }
+        status: { type: string }
+        cover_image: { type: string, nullable: true }
+        images: { type: array, items: { type: string } }
+        amenities: { type: array, items: { type: string } }
+        units: { type: array, items: { type: object } }
+    Invoice:
+      type: object
+      properties:
+        id: { type: string }
+        invoice_number: { type: string }
+        lease_id: { type: string }
+        property_id: { type: string }
+        tenant_id: { type: string }
+        landlord_id: { type: string }
+        amount: { type: number }
+        paid_amount: { type: number }
+        due_date: { type: string, format: date }
+        status: { type: string, enum: [draft, sent, unpaid, pending, part-paid, paid, overdue, void] }
+        items: { type: array, items: { type: object } }
+    Receipt:
+      type: object
+      properties:
+        id: { type: string }
+        receiptNumber: { type: string }
+        verificationCode: { type: string }
+        invoice_id: { type: string }
+        amount: { type: number }
+        method: { type: string }
+        paidAt: { type: string, format: date-time }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Public]
+      security: []
+      summary: Service health check
+      responses:
+        '200':
+          description: Service online
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  service: { type: string }
+                  timestamp: { type: string, format: date-time }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  token: { type: string }
+                  isInvited: { type: boolean }
+        '401': { description: Invalid credentials }
+        '402': { description: Restoration fee required }
+        '403': { description: Suspended or deactivated }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register new user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, firstName, lastName]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 6 }
+                firstName: { type: string }
+                lastName: { type: string }
+                phone: { type: string }
+                role: { type: string, enum: [tenant, landlord, manager] }
+                nin: { type: string }
+      responses:
+        '201': { description: User created }
+        '400': { description: Validation error }
+        '409': { description: Email already registered }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Request password reset email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '200': { description: Neutral acknowledgement }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Complete password reset with token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: { type: string }
+                newPassword: { type: string, minLength: 6 }
+      responses:
+        '200': { description: Password updated }
+
+  /auth/send-otp:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Send phone verification OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string }
+      responses:
+        '200': { description: OTP sent }
+
+  /auth/verify-otp:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify phone OTP code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string }
+                code: { type: string }
+      responses:
+        '200': { description: OTP verified }
+
+  /auth/2fa/toggle:
+    post:
+      tags: [Auth]
+      summary: Enable or disable two-factor authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { description: Updated 2FA state }
+
+  /identity/nin-lookup:
+    post:
+      tags: [Identity]
+      security: []
+      summary: Look up legal full name by 11-digit NIN (rate-limited 3/day)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nin]
+              properties:
+                nin: { type: string, pattern: '^\d{11}$' }
+      responses:
+        '200':
+          description: Verified name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fullName: { type: string }
+        '404': { description: NIN not found }
+        '429': { description: Daily lookup limit reached }
+
+  /verifications/request:
+    post:
+      tags: [Identity]
+      security: []
+      summary: Submit alternative ID document or name correction request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [alternative_id, name_correction] }
+                role: { type: string }
+                fullName: { type: string }
+                documentType: { type: string }
+                fileName: { type: string }
+                reason: { type: string }
+      responses:
+        '201': { description: Request queued for admin review }
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Get current user record
+      responses:
+        '200': { description: User object }
+    put:
+      tags: [Users]
+      summary: Update current user basics
+      responses:
+        '200': { description: Updated user }
+
+  /users/me/deactivate:
+    post:
+      tags: [Users]
+      summary: Soft-deactivate current account
+      responses:
+        '200': { description: Deactivated }
+
+  /users/me/pay-restoration-fee:
+    post:
+      tags: [Users]
+      summary: Verify and record account restoration fee payment
+      responses:
+        '200': { description: Restored }
+
+  /users/me/change-password:
+    put:
+      tags: [Users]
+      summary: Change current password
+      responses:
+        '200': { description: Updated }
+
+  /users/me/request-email-change:
+    post:
+      tags: [Users]
+      summary: Request email change verification code
+      responses:
+        '200': { description: Code sent }
+
+  /users/me/verify-email-change:
+    post:
+      tags: [Users]
+      summary: Verify email change code and update email
+      responses:
+        '200': { description: Email updated }
+
+  /users/tenants:
+    get:
+      tags: [Users]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: List tenants for landlord or scoped manager
+      responses:
+        '200': { description: Tenant list }
+
+  /users/invite-tenant:
+    post:
+      tags: [Users]
+      summary: Invite a tenant by email
+      responses:
+        '201': { description: Invite sent }
+
+  /profile:
+    get:
+      tags: [Profiles]
+      summary: Get role-specific profile
+      responses:
+        '200': { description: Profile object }
+    put:
+      tags: [Profiles]
+      summary: Update role-specific profile
+      responses:
+        '200': { description: Updated profile }
+
+  /profile/avatar:
+    post:
+      tags: [Profiles]
+      summary: Upload base64 avatar image (max 2MB)
+      responses:
+        '200': { description: Avatar URL returned }
+
+  /profile/name-correction:
+    post:
+      tags: [Profiles]
+      summary: Request legal name correction review
+      responses:
+        '201': { description: Queued }
+
+  /tenant/passport-details:
+    put:
+      tags: [Profiles]
+      summary: Update tenant rental passport employment & guarantor details
+      responses:
+        '200': { description: Updated }
+
+  /invites/{token}:
+    get:
+      tags: [Invitations]
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Validate manager or tenant invite token
+      responses:
+        '200': { description: Invite metadata }
+
+  /invites/{token}/respond:
+    post:
+      tags: [Invitations]
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Accept or decline an invitation
+      responses:
+        '200': { description: Recorded }
+
+  /properties:
+    get:
+      tags: [Properties]
+      security: []
+      summary: List approved public listings
+      parameters:
+        - name: city
+          in: query
+          schema: { type: string }
+        - name: type
+          in: query
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        '200':
+          description: Property list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Property' }
+    post:
+      tags: [Properties]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: Create property listing and units
+      responses:
+        '201': { description: Created and evaluated by auto-approval rules }
+
+  /properties/landlord/{landlordId}:
+    get:
+      tags: [Properties]
+      parameters:
+        - { $ref: '#/components/parameters/ActingForHeader' }
+        - name: landlordId
+          in: path
+          required: true
+          schema: { type: string }
+      summary: List properties for landlord or assigned to manager
+      responses:
+        '200': { description: Property array }
+
+  /properties/saved:
+    get:
+      tags: [Properties]
+      summary: List tenant saved homes
+      responses:
+        '200': { description: Saved properties }
+
+  /properties/{id}:
+    get:
+      tags: [Properties]
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Get property by ID or slug
+      responses:
+        '200': { description: Property details }
+        '404': { description: Not found }
+    put:
+      tags: [Properties]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Update property
+      responses:
+        '200': { description: Updated }
+    delete:
+      tags: [Properties]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Soft-delete property to Recycle Bin
+      responses:
+        '200': { description: Moved to Recycle Bin }
+
+  /properties/{id}/status:
+    patch:
+      tags: [Properties]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Update property status with reason
+      responses:
+        '200': { description: Updated }
+
+  /properties/{id}/save:
+    post:
+      tags: [Properties]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Save property to favourites
+      responses:
+        '200': { description: Saved }
+    delete:
+      tags: [Properties]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Remove saved property
+      responses:
+        '200': { description: Removed }
+
+  /searches:
+    get:
+      tags: [Properties]
+      summary: List saved searches (max 10)
+      responses:
+        '200': { description: Saved searches }
+    post:
+      tags: [Properties]
+      summary: Save search filters & alert preferences
+      responses:
+        '201': { description: Created }
+
+  /applications:
+    post:
+      tags: [Applications]
+      summary: Submit rental application
+      responses:
+        '201': { description: Application submitted }
+
+  /applications/me:
+    get:
+      tags: [Applications]
+      summary: Tenant applications list
+      responses:
+        '200': { description: Applications }
+
+  /applications/landlord:
+    get:
+      tags: [Applications]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: Landlord / scoped manager applications list
+      responses:
+        '200': { description: Applications }
+
+  /applications/{id}/status:
+    patch:
+      tags: [Applications]
+      parameters:
+        - { $ref: '#/components/parameters/ActingForHeader' }
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Update application status (shortlist, approve, reject)
+      responses:
+        '200': { description: Updated; draft lease created on approve }
+
+  /applications/{id}:
+    delete:
+      tags: [Applications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Withdraw tenant application
+      responses:
+        '200': { description: Withdrawn }
+
+  /applications/drafts:
+    get:
+      tags: [Applications]
+      summary: List tenant application drafts
+      responses:
+        '200': { description: Drafts }
+    post:
+      tags: [Applications]
+      summary: Save application draft
+      responses:
+        '201': { description: Saved }
+
+  /leases/generate:
+    post:
+      tags: [Leases]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: Generate and send lease agreement
+      responses:
+        '201': { description: Lease generated }
+
+  /leases/me:
+    get:
+      tags: [Leases]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: List leases for current tenant, landlord, or scoped manager
+      responses:
+        '200': { description: Leases list }
+
+  /leases/{id}/sign:
+    patch:
+      tags: [Leases]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Sign lease digitally
+      responses:
+        '200': { description: Signed }
+
+  /rent/invoices:
+    get:
+      tags: [Invoices]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: List invoices for current role
+      responses:
+        '200':
+          description: Invoices array
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Invoice' }
+
+  /rent/invoice:
+    post:
+      tags: [Invoices]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: Create rent or service invoice
+      responses:
+        '201': { description: Created }
+
+  /rent/invoices/{id}/void:
+    post:
+      tags: [Invoices]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Void an unpaid invoice (landlord only)
+      responses:
+        '200': { description: Voided }
+
+  /rent/pay/{invoiceId}:
+    post:
+      tags: [Payments]
+      parameters:
+        - { $ref: '#/components/parameters/ActingForHeader' }
+        - name: invoiceId
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Record offline payment (landlord/manager) or upload transfer proof (tenant)
+      responses:
+        '200': { description: Recorded }
+
+  /payments/initialize:
+    post:
+      tags: [Payments]
+      summary: Initialize Paystack transaction for one or more invoices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoiceIds, channel]
+              properties:
+                invoiceIds:
+                  type: array
+                  items: { type: string }
+                channel:
+                  type: string
+                  enum: [card, bank_transfer, ussd]
+      responses:
+        '200':
+          description: Paystack checkout session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reference: { type: string }
+                  authorizationUrl: { type: string }
+                  accessCode: { type: string }
+                  amountKobo: { type: integer }
+
+  /payments/{reference}/status:
+    get:
+      tags: [Payments]
+      parameters:
+        - name: reference
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Verify Paystack transaction status and return receiptId if paid
+      responses:
+        '200':
+          description: Current verified status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [success, pending, failed] }
+                  receiptId: { type: string, nullable: true }
+                  message: { type: string }
+
+  /webhooks/paystack:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Paystack webhook receiver (verified via x-paystack-signature HMAC-SHA512)
+      responses:
+        '200': { description: Event acknowledged }
+        '401': { description: Invalid signature }
+
+  /banks:
+    get:
+      tags: [Payments]
+      summary: List Nigerian banks via Paystack
+      responses:
+        '200': { description: Banks array }
+
+  /payout-accounts/resolve:
+    post:
+      tags: [Payments]
+      summary: Resolve bank account name via Paystack
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountNumber, bankCode]
+              properties:
+                accountNumber: { type: string }
+                bankCode: { type: string }
+      responses:
+        '200': { description: Account name resolved }
+
+  /payout-accounts:
+    post:
+      tags: [Payments]
+      summary: Save landlord payout bank & create Paystack subaccount (requires password confirmation)
+      responses:
+        '200': { description: Payout account saved }
+
+  /refunds:
+    post:
+      tags: [Payments]
+      summary: Request Paystack refund (admin dual approval)
+      responses:
+        '200': { description: Refund initiated }
+
+  /maintenance:
+    get:
+      tags: [Maintenance]
+      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
+      summary: List maintenance requests
+      responses:
+        '200': { description: Maintenance list }
+    post:
+      tags: [Maintenance]
+      summary: Create tenant maintenance ticket
+      responses:
+        '201': { description: Ticket created }
+
+  /maintenance/{id}:
+    patch:
+      tags: [Maintenance]
+      parameters:
+        - { $ref: '#/components/parameters/ActingForHeader' }
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Update maintenance ticket status, cost, or notes
+      responses:
+        '200': { description: Updated }
+
+  /chat/conversations:
+    get:
+      tags: [Chat]
+      summary: List chat threads
+      responses:
+        '200': { description: Conversations }
+
+  /chat:
+    post:
+      tags: [Chat]
+      summary: Send chat message
+      responses:
+        '201': { description: Sent }
+
+  /chat/{partnerId}:
+    get:
+      tags: [Chat]
+      parameters:
+        - name: partnerId
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Get messages in thread
+      responses:
+        '200': { description: Messages }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List user notifications
+      responses:
+        '200': { description: Notifications }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Mark notification(s) read
+      responses:
+        '200': { description: Marked read }
+
+  /inspections:
+    get:
+      tags: [Inspections]
+      summary: List property inspections
+      responses:
+        '200': { description: Inspections }
+    post:
+      tags: [Inspections]
+      summary: Schedule inspection
+      responses:
+        '201': { description: Created }
+
+  /ratings/user/{userId}:
+    get:
+      tags: [Ratings]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Get user ratings & reviews
+      responses:
+        '200': { description: Ratings summary }
+
+  /ratings:
+    post:
+      tags: [Ratings]
+      summary: Submit rating for completed lease
+      responses:
+        '201': { description: Saved }
+
+  /managers/invite:
+    post:
+      tags: [Managers]
+      summary: Invite property manager with scoped properties & permissions
+      responses:
+        '201': { description: Invited }
+
+  /manager/landlords:
+    get:
+      tags: [Managers]
+      summary: List landlords managed by authenticated manager
+      responses:
+        '200': { description: Landlords list }
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: List all users for admin moderation
+      responses:
+        '200': { description: Users list }
+
+  /admin/properties/pending:
+    get:
+      tags: [Admin]
+      summary: List properties pending review
+      responses:
+        '200': { description: Pending properties }
+
+  /admin/properties/{id}/review:
+    post:
+      tags: [Admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Approve, reject, or request info on property
+      responses:
+        '200': { description: Reviewed }
+
+  /admin/verifications:
+    get:
+      tags: [Admin]
+      summary: List pending alternative ID & name correction requests
+      responses:
+        '200': { description: Verifications }
+
+  /admin/verifications/{id}:
+    patch:
+      tags: [Admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Approve or reject ID verification request
+      responses:
+        '200': { description: Updated }
+
+  /admin/audit-log:
+    get:
+      tags: [Admin]
+      summary: Read append-only admin audit log
+      responses:
+        '200': { description: Audit log entries }
+
+  /admin/settings:
+    get:
+      tags: [Admin]
+      summary: Get all platform settings sections & history
+      responses:
+        '200': { description: Platform settings }
+
+  /receipts/verify/{code}:
+    get:
+      tags: [Public]
+      security: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      summary: Verify sequential receipt by QR verification code
+      responses:
+        '200':
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  found: { type: boolean }
+                  receipt: { $ref: '#/components/schemas/Receipt' }
+

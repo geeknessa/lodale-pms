@@ -3,11 +3,17 @@ import { z } from 'zod';
 export const registerSchema = z.object({
   email: z.string().email("Invalid email format"),
   password: z.string().min(6, "Password must be at least 6 characters"),
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  role: z.enum(['tenant', 'landlord']).optional(),
-  phone: z.string().optional()
-});
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+  role: z.string().optional(),
+  primary_role: z.string().optional(),
+  phone: z.string().optional(),
+  identityToken: z.string().optional(),
+  inviteToken: z.string().optional(),
+  consentAccepted: z.boolean().optional(),
+  consentPolicyVersion: z.string().optional(),
+  over18Confirmed: z.boolean().optional(),
+}).passthrough();
 
 export const loginSchema = z.object({
   email: z.string().min(1, "Email or username is required"),
@@ -220,6 +226,7 @@ export const requestEmailChangeSchema = z.object({
 });
 
 export const verifyEmailChangeSchema = z.object({
+  newEmail: z.string().email("Invalid email format"),
   code: z.string().min(1, "Verification code is required")
 });
 

@@ -1,20 +1,19 @@
 # Lodale Database (`database/`)
 
 ## Structure
-- `schema.sql` — Canonical PostgreSQL schema expected by the Lodale Express (`pg`) backend.
-- `migrations/` — Numbered, idempotent, additive SQL migrations (`001_reconcile_js_backend_schema.sql`).
-- `seed/` — Seed scripts directory (no standalone JS seed script is present on this branch; initial admin is created by `backend/src/db/db.js` when `ADMIN_PASSWORD` is set).
-- `MISMATCH_REPORT.md` — Comparison between the live PostgreSQL database and what the JS backend requires.
+- `schema.sql` — Canonical PostgreSQL schema reference.
+- `migrations/` — Numbered, transactional, idempotent SQL migrations (`000_baseline.sql` .. `007_*.sql`), mirrored in `backend/src/db/migrations/` so `backend/` is self-contained.
+- `MISMATCH_REPORT.md` — Historical comparison between the earlier Prisma DB and JS backend.
 
-## Connection
-The backend reads `DATABASE_URL` from `backend/.env`.
+## Commands (run from `backend/`)
+- `npm run db:migrate` — Apply all pending migrations in transactions and record SHA-256 checksums in `schema_migrations`.
+- `npm run db:status` — Show applied and pending migrations.
+- `npm run db:verify` — Verify all foreign keys (zero orphans), unique emails, valid roles, and kobo/numeric consistency.
+- `npm run db:seed:demo` — Seed the demo story (disabled when `NODE_ENV=production`).
+- `npm run db:reset:test` — Reset and migrate the test database (`*_test` or `NODE_ENV=test` only).
 
-## Apply Migrations
-Run any `.sql` file in `database/migrations/` against `DATABASE_URL` using `psql` or Node (`pg`):
+## Backup & Restore
 ```bash
-psql "$DATABASE_URL" -f database/migrations/001_reconcile_js_backend_schema.sql
+pg_dump --no-owner --no-privileges -Fc -f lodale-backup.dump "$DATABASE_URL"
+pg_restore -d lodale_restore --no-owner --no-privileges lodale-backup.dump
 ```
-
-## Verify
-Connect to PostgreSQL and confirm all 19 JS backend tables and columns exist with zero mismatches.
-

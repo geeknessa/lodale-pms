@@ -1,0 +1,13 @@
+{
+  "channel": "sms",
+  "ts": "2026-11-20T08:30:57.437Z",
+  "to": "+2348011112222",
+  "userId": null,
+  "type": "phone_otp",
+  "title": "Lodale Verification Code",
+  "body": "Your Lodale verification code is 790881. It expires in 10 minutes.",
+  "link": "",
+  "metadata": {
+    "otpCode": "790881"
+  }
+}

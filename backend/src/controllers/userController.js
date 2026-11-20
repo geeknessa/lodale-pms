@@ -1,8 +1,10 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import { UserModel } from '../models/userModel.js';
 import { pool } from '../db/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { invalidateUserStatusCache } from '../middlewares/authMiddleware.js';
+import { dispatchNotification } from '../services/notificationDispatcher.js';
 
 const emailVerificationCodes = new Map();
 
@@ -263,10 +265,19 @@ export const userController = {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     emailVerificationCodes.set(userId, { newEmail: newEmail.toLowerCase(), code, expiresAt: Date.now() + 10 * 60 * 1000 });
 
+    await dispatchNotification({
+      userId,
+      email: newEmail.toLowerCase(),
+      channels: ['email'],
+      type: 'email_change',
+      title: 'Verify your new Lodale email',
+      body: `Your email verification code is ${code}. It expires in 10 minutes.`,
+      metadata: { code },
+    });
+
     res.json({
       success: true,
-      message: `Verification code sent to ${newEmail}`,
-      demoCode: code
+      message: `Verification code sent to ${newEmail}`
     });
   }),
 
@@ -294,42 +305,42 @@ export const userController = {
   }),
 
   inviteTenant: asyncHandler(async (req, res) => {
-    // Only landlords (or admins) should invite tenants
     const role = req.user.role || req.user.primary_role;
-    if (role !== 'landlord' && role !== 'admin') {
-      return res.status(403).json({ error: 'Only landlords can invite tenants.' });
+    if (!['landlord', 'manager', 'admin'].includes(role)) {
+      return res.status(403).json({ error: 'Only landlords or authorized managers can invite tenants.' });
     }
 
-    const { firstName, lastName, email } = req.body;
+    const { firstName, lastName, email, propertyId = null, unitId = null } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required.' });
 
-    let existingUser = await UserModel.findByEmail(email);
+    const cleanEmail = email.trim().toLowerCase();
+    const existingUser = await UserModel.findByEmail(cleanEmail);
     if (existingUser) {
-      return res.status(400).json({ error: 'User already exists.' });
+      return res.status(409).json({ error: 'User already exists.' });
     }
 
-    const defaultPassword = 'LodaleTenant2026!';
-    const hashedPassword = await bcrypt.hash(defaultPassword, 12);
-    const newUser = await UserModel.create({
-      firstName: firstName || '',
-      lastName: lastName || '',
-      email: email.trim().toLowerCase(),
-      hashedPassword: hashedPassword,
-      phone: '',
-      role: 'tenant'
+    const rawInviteToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawInviteToken).digest('hex');
+
+    await pool.query(
+      `INSERT INTO invite_tokens (token_hash, role, email, inviter_id, property_id, unit_id, metadata)
+       VALUES ($1, 'tenant', $2, $3, $4, $5, $6)`,
+      [tokenHash, cleanEmail, req.user.id, propertyId, unitId, JSON.stringify({ firstName: firstName || '', lastName: lastName || '' })]
+    );
+
+    await dispatchNotification({
+      email: cleanEmail,
+      channels: ['email'],
+      type: 'tenant_invite',
+      title: 'You have been invited to Lodale',
+      body: `Accept your tenancy invitation using this single-use link: /invite/${rawInviteToken}`,
+      link: `/invite/${rawInviteToken}`,
+      metadata: { inviteToken: rawInviteToken, firstName, lastName },
     });
-
-    // Mark user as invited
-    await pool.query("UPDATE users SET account_status = 'invited' WHERE id = $1", [newUser.id]);
-
-    // Create an empty tenant profile
-    await pool.query('INSERT INTO tenant_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [newUser.id]);
 
     res.status(201).json({
       success: true,
-      message: 'Tenant invited successfully',
-      user: newUser,
-      defaultPassword
+      message: 'Tenant invitation sent via email.',
     });
   })
 };
