@@ -63,6 +63,8 @@ const ManagerSettings = lazy(() => import("./pages/ManagerDashboard/ManagerSetti
 const ManagerProfile = lazy(() => import("./pages/ManagerDashboard/ManagerProfile"));
 const NotificationsPage = lazy(() => import("./pages/shared/NotificationsPage"));
 const OutboxPage = lazy(() => import("./pages/dev/OutboxPage"));
+const LeasePrintPage = lazy(() => import("./pages/documents/LeasePrintPage"));
+const ReceiptPrintPage = lazy(() => import("./pages/documents/ReceiptPrintPage"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -233,6 +235,8 @@ export default function App() {
                   <Route path="/verify/:code" element={<VerifyReceiptPage />} />
                   <Route path="/invite/:token" element={<InvitePage />} />
                   <Route path="/guarantor/:token" element={<GuarantorPage />} />
+                  <Route path="/documents/lease/:id/print" element={<LeasePrintPage />} />
+                  <Route path="/documents/receipt/:id/print" element={<ReceiptPrintPage />} />
                   <Route path="/login/admin" element={<Login />} />
                   <Route path="/admin/login" element={<Navigate to="/login/admin" replace />} />
                   <Route path="/access-denied" element={<AccessDenied />} />

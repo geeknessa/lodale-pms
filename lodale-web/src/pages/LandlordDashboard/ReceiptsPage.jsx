@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Ban,
@@ -93,6 +94,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [search, setSearch] = useState("");
   const [tenantFilter, setTenantFilter] = useState("all");
   const [propertyFilter, setPropertyFilter] = useState("all");
+  const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
@@ -756,7 +758,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
               <Send className="h-4 w-4" />
               Send Receipt
             </Button>
-            <Button variant="secondary" onClick={() => window.print()}>
+            <Button variant="secondary" onClick={() => selectedReceipt && navigate(`/documents/receipt/${selectedReceipt.id}/print`)}>
               <Printer className="h-4 w-4" />
               Download / Print PDF
             </Button>

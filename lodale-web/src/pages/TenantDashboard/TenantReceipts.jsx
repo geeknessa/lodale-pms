@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Calendar,
@@ -43,6 +44,7 @@ export default function TenantReceipts() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("to_pay");
+  const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
 
   // Payment flow modal
@@ -266,7 +268,7 @@ export default function TenantReceipts() {
           rowActions={(r) => (
             <div className="inline-flex gap-1">
               <Button size="sm" variant="secondary" onClick={() => setSelectedReceipt(r)}>View Receipt</Button>
-              <Button size="sm" variant="ghost" onClick={() => window.print()} aria-label="Download PDF">
+              <Button size="sm" variant="ghost" onClick={() => navigate(`/documents/receipt/${r.id}/print`)} aria-label="Download PDF">
                 <Download className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -383,7 +385,7 @@ export default function TenantReceipts() {
         onClose={() => setSelectedReceipt(null)}
         title={selectedReceipt?.receiptNumber || "Receipt"}
         footer={
-          <Button variant="secondary" onClick={() => window.print()}>
+          <Button variant="secondary" onClick={() => selectedReceipt && navigate(`/documents/receipt/${selectedReceipt.id}/print`)}>
             <Download className="h-4 w-4" /> Download PDF
           </Button>
         }
