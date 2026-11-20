@@ -1,6 +1,6 @@
 # Lodale QA Browser Audit Report
 
-- **Generated:** 2026-11-19T21:43:49.825Z
+- **Generated:** 2026-11-20T14:25:25.187Z
 - **Mode:** Quick (390px, 1440px · light)
 - **Total checks:** 92
 
@@ -9,7 +9,7 @@
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
 | `/explore` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/explore` | 1440 | light | 0 | 0 | 0 | No | 0 |
+| `/explore` | 1440 | light | 0 | 0 | 0 | No | 2 |
 | `/login` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/login` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/signup` | 390 | light | 0 | 0 | 0 | No | 0 |

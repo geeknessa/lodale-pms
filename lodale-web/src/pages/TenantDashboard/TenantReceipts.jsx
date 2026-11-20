@@ -33,6 +33,8 @@ import {
 import { rentService } from "../../services/rentService";
 import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
 import { triggerToast } from "../../context/ToastContext";
+import { IS_LIVE_MODE, PAYMENTS_PROVIDER } from "../../lib/mode";
+import { apiClient } from "../../lib/apiClient";
 
 function verificationCodeFor(inv, idx) {
   if (inv.verification_code) return String(inv.verification_code).toUpperCase();
@@ -149,8 +151,30 @@ export default function TenantReceipts() {
     }
     setPaying(true);
     try {
+      if (IS_LIVE_MODE && PAYMENTS_PROVIDER === "paystack") {
+        const res = await apiClient("/payments/initialize", {
+          method: "POST",
+          body: {
+            invoiceIds: selectedIds,
+            channels: [payMethod],
+            callbackUrl: `${window.location.origin}/dashboard/tenant/receipts`,
+          },
+        });
+        if (res?.authorizationUrl) {
+          window.location.href = res.authorizationUrl;
+          return;
+        }
+        throw new Error("Unable to start Paystack checkout. Please try again.");
+      }
+
       const methodLabel =
-        payMethod === "card" ? "Paystack Card (Dev)" : payMethod === "bank_transfer" ? "Dedicated Bank Transfer" : "USSD";
+        payMethod === "card"
+          ? PAYMENTS_PROVIDER === "mock"
+            ? "Payment Card (Dev)"
+            : "Card"
+          : payMethod === "bank_transfer"
+            ? "Bank Transfer"
+            : "USSD";
       for (const id of selectedIds) {
         await rentService.recordPayment(id, {
           paymentMethod: methodLabel,

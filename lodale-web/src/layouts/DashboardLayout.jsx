@@ -482,9 +482,8 @@ export default function DashboardLayout({ role = "landlord" }) {
                                     key={n.id}
                                     type="button"
                                     onClick={() => handleNotificationClick(n)}
-                                    className={`w-full text-left py-2 px-1.5 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer ${
-                                      n.is_read ? "opacity-75" : "bg-[var(--lodale-primary-soft)]/20"
-                                    }`}
+                                    className={`w-full text-left py-2 px-1.5 hover:bg-[var(--lodale-surface-muted)]/60 rounded cursor-pointer ${n.is_read ? "opacity-75" : "bg-[var(--lodale-primary-soft)]/20"
+                                      }`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 min-w-0">

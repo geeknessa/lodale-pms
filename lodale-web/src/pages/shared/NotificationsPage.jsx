@@ -125,9 +125,8 @@ export default function NotificationsPage() {
             {items.map((n) => (
               <div
                 key={n.id}
-                className={`flex items-start justify-between gap-3 p-4 transition-colors ${
-                  n.is_read ? "bg-transparent" : "bg-[var(--lodale-primary-soft)]/25"
-                }`}
+                className={`flex items-start justify-between gap-3 p-4 transition-colors ${n.is_read ? "bg-transparent" : "bg-[var(--lodale-primary-soft)]/25"
+                  }`}
               >
                 <input
                   type="checkbox"
@@ -225,11 +224,10 @@ export default function NotificationsPage() {
               key={c.id}
               type="button"
               onClick={() => setCategory(c.id)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                active
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${active
                   ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
                   : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
-              }`}
+                }`}
             >
               {c.label}
             </button>

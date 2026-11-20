@@ -1,8 +1,8 @@
+import { getMaskedHealthConfig } from './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
 import { initDb, pool } from './db/db.js';
 import authRoutes from './routes/auth.js';
 import identityRoutes from './routes/identity.js';
@@ -38,8 +38,6 @@ import { autoApprovalService } from './services/autoApprovalService.js';
 import { errorHandler } from './middlewares/errorMiddleware.js';
 import { requestIdMiddleware } from './utils/logger.js';
 import { readStoredFile, verifySignedFileToken } from './services/storageService.js';
-
-dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -172,15 +170,26 @@ app.get('/api/files/signed/:token', (req, res) => {
 // Health check endpoint
 app.get('/api/health', async (_req, res) => {
   let dbOk = false;
+  let migrations = 0;
   try {
     await pool.query('SELECT 1');
     dbOk = true;
+    const migRes = await pool.query('SELECT COUNT(*)::int AS cnt FROM schema_migrations').catch(() => ({ rows: [{ cnt: 0 }] }));
+    migrations = migRes.rows[0]?.cnt || 0;
   } catch {
     dbOk = false;
   }
+  const cfg = getMaskedHealthConfig();
   res.status(dbOk ? 200 : 503).json({
+    ok: dbOk,
     status: dbOk ? 'online' : 'degraded',
+    db: dbOk,
     database: dbOk ? 'connected' : 'disconnected',
+    migrations,
+    paystack: cfg.paystack,
+    identity: cfg.identity,
+    payments: cfg.payments,
+    nodeEnv: cfg.nodeEnv,
     version: '1.0.0',
     service: 'Lodale PMS Express Backend',
     timestamp: new Date().toISOString(),

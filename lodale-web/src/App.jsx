@@ -12,6 +12,8 @@ import {
 import PageLoader from "./components/PageLoader";
 import RequireRole from "./components/RequireRole";
 import DashboardLayout from "./layouts/DashboardLayout";
+import LiveServerGate from "./components/LiveServerGate";
+import { IS_MOCK_MODE } from "./lib/mode";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
 const Login = lazy(() => import("./pages/Login"));
@@ -219,9 +221,10 @@ export default function App() {
         <ActingForProvider>
           <BrowserRouter>
             <ErrorBoundary>
-              <ScrollToTop />
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
+              <LiveServerGate>
+                <ScrollToTop />
+                <Suspense fallback={<PageLoader />}>
+                  <Routes>
                   <Route path="/" element={<Navigate to="/explore" replace />} />
                   <Route path="/explore" element={<GuestDashboard />} />
                   <Route path="/listings/:id" element={<ListingDetailView />} />
@@ -243,7 +246,7 @@ export default function App() {
                   {import.meta.env.DEV && DevUiGallery && (
                     <Route path="/dev/ui" element={<DevUiGallery />} />
                   )}
-                  <Route path="/dev/outbox" element={<OutboxPage />} />
+                  {IS_MOCK_MODE && <Route path="/dev/outbox" element={<OutboxPage />} />}
 
                   {/* Protected Routes */}
                   <Route
@@ -368,6 +371,7 @@ export default function App() {
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
+              </LiveServerGate>
             </ErrorBoundary>
           </BrowserRouter>
         </ActingForProvider>

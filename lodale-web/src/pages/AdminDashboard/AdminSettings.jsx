@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { useSearchParams } from "react-router-dom";
+import { API_BASE_URL, IS_LIVE_MODE, PAYMENTS_PROVIDER } from "../../lib/mode";
 import {
   Check,
   CreditCard,
@@ -60,6 +61,43 @@ export default function AdminSettings() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("Compliance Officer");
+  const [serverHealth, setServerHealth] = useState(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+
+  const loadServerHealth = async (showToast = false) => {
+    if (!IS_LIVE_MODE) {
+      if (showToast) {
+        triggerToast(`Running in mock mode (payments: ${PAYMENTS_PROVIDER}).`, "info");
+      }
+      return;
+    }
+    setHealthLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+      const data = await res.json();
+      setServerHealth(data);
+      if (showToast) {
+        const ps = data?.paystack;
+        const msg = ps?.configured
+          ? `Server reachable · Paystack ${ps.mode || "configured"} · provider: ${data?.payments || "unknown"}.`
+          : `Server reachable · Paystack not configured · provider: ${data?.payments || "unknown"}.`;
+        triggerToast(msg, ps?.configured ? "success" : "info");
+      }
+    } catch {
+      setServerHealth(null);
+      if (showToast) {
+        triggerToast("Could not reach the Lodale server health endpoint.", "error");
+      }
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (IS_LIVE_MODE) {
+      loadServerHealth(false);
+    }
+  }, []);
 
   const sectionMeta = SECTIONS.find((s) => s.id === tab);
 
@@ -242,18 +280,47 @@ export default function AdminSettings() {
                   )}
                   {tab === "paymentPartner" && (
                     <>
-                      <Input id="as-pp" label="Active Payment Partner" value={currentSec.current.provider || "Paystack Nigeria"} onChange={(e) => updateDraftField("provider", e.target.value)} />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <Input id="as-pk" label="Public Key (masked)" value={currentSec.current.publicKeyMasked || "pk_live_••••••••••••8f2a"} readOnly />
-                        <Input id="as-wh" label="Webhook Secret (masked)" value={currentSec.current.webhookMasked || "whsec_••••••••••••91c4"} readOnly />
+                      <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3.5 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--lodale-ink)]">Runtime Payment Status</span>
+                          {IS_LIVE_MODE ? (
+                            <Badge variant={serverHealth?.paystack?.configured ? "verified" : "warning"}>
+                              {serverHealth?.paystack?.configured
+                                ? `Paystack ${serverHealth.paystack.mode || "configured"}`
+                                : "Paystack not configured"}
+                            </Badge>
+                          ) : (
+                            <Badge variant="neutral">Mock mode</Badge>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[var(--lodale-ink-muted)]">
+                          <div>
+                            <span className="block text-[11px]">Backend provider</span>
+                            <span className="font-semibold text-[var(--lodale-ink)]">
+                              {IS_LIVE_MODE ? serverHealth?.payments || "checking..." : "mock"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[11px]">Frontend provider</span>
+                            <span className="font-semibold text-[var(--lodale-ink)]">{PAYMENTS_PROVIDER}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[11px]">Identity provider</span>
+                            <span className="font-semibold text-[var(--lodale-ink)]">
+                              {IS_LIVE_MODE ? serverHealth?.identity || "checking..." : "mock"}
+                            </span>
+                          </div>
+                        </div>
                       </div>
+                      <Input id="as-pp" label="Active Payment Partner" value={currentSec.current.provider || "Paystack Nigeria"} onChange={(e) => updateDraftField("provider", e.target.value)} />
                       <div className="flex flex-wrap items-end gap-3">
                         <div className="flex-1 min-w-[180px]">
                           <Input id="as-sw" label="Settlement Window (hours)" type="number" value={currentSec.current.settlementWindowHours || 24} onChange={(e) => updateDraftField("settlementWindowHours", Number(e.target.value))} />
                         </div>
                         <Button
                           variant="secondary"
-                          onClick={() => triggerToast("Paystack API & webhook verified (182 ms).", "success")}
+                          loading={healthLoading}
+                          onClick={() => loadServerHealth(true)}
                         >
                           Test Connection
                         </Button>

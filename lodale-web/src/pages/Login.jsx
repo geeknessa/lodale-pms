@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, Lock, ShieldAlert, Sparkles } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, Modal } from "../components/ui";
@@ -6,12 +6,10 @@ import { Logo } from "../components/Logo";
 import AuthShowcase from "../components/AuthShowcase";
 import { authService } from "../services/authService";
 import { userService } from "../services/userService";
-import { DEMO_ACCOUNTS } from "../lib/demoStore";
+import { IS_MOCK_MODE } from "../lib/mode";
 import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
 import { redirectPathForRole } from "../utils/roleRedirect";
 import { triggerToast } from "../context/ToastContext";
-
-const IS_MOCK_MODE = import.meta.env.VITE_DATA_MODE === "mock";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -29,6 +27,22 @@ export default function Login() {
   const [restorationFeeInfo, setRestorationFeeInfo] = useState(null);
   const [isPayingFee, setIsPayingFee] = useState(false);
   const [demoPanelOpen, setDemoPanelOpen] = useState(false);
+  const [demoAccounts, setDemoAccounts] = useState([]);
+
+  useEffect(() => {
+    if (!IS_MOCK_MODE) return;
+    let active = true;
+    import("../lib/demoStore")
+      .then((mod) => {
+        if (active && Array.isArray(mod.DEMO_ACCOUNTS)) {
+          setDemoAccounts(mod.DEMO_ACCOUNTS);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const persistSession = (res) => {
     const u = res?.user || {};
@@ -197,13 +211,16 @@ export default function Login() {
             </CardContent>
           </Card>
 
-          {IS_MOCK_MODE && (
+          {IS_MOCK_MODE && demoAccounts.length > 0 && (
             <div className="flex justify-center">
               <Button
                 variant="secondary"
                 size="sm"
                 loading={loading}
-                onClick={() => handleDemoLogin(DEMO_ACCOUNTS.find((a) => a.role === "admin"))}
+                onClick={() => {
+                  const adminAcc = demoAccounts.find((a) => a.role === "admin");
+                  if (adminAcc) handleDemoLogin(adminAcc);
+                }}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Demo Admin Sign In
@@ -291,7 +308,7 @@ export default function Login() {
             </Link>
           </p>
 
-          {IS_MOCK_MODE && (
+          {IS_MOCK_MODE && demoAccounts.length > 0 && (
             <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] overflow-hidden">
               <button
                 type="button"
@@ -306,7 +323,7 @@ export default function Login() {
               </button>
               {demoPanelOpen && (
                 <div className="border-t border-[var(--lodale-border)] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {DEMO_ACCOUNTS.map((acc) => (
+                  {demoAccounts.map((acc) => (
                     <button
                       key={acc.key}
                       type="button"

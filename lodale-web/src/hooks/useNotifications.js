@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { notificationService } from "../services/notificationService";
 import { safeGetItem } from "../utils/safeStorage";
-import { DEMO_STORE_KEY, getDemoStore } from "../lib/demoStore";
-import { getUnreadNotificationCountsByCategory } from "../lib/demoStore/selectors";
-import { runDueJobs } from "../lib/notifications/scheduler";
+import { IS_MOCK_MODE } from "../lib/mode";
 
 function readActiveUser() {
   try {
@@ -34,6 +32,33 @@ const EMPTY_COUNTS = {
   system: 0,
 };
 
+function computeCountsFromList(list) {
+  const counts = { ...EMPTY_COUNTS };
+  if (!Array.isArray(list)) return counts;
+  for (const n of list) {
+    if (!n || n.is_read || n.deletedAt) continue;
+    counts.total += 1;
+    const cat = String(n.category || n.type || "system").toLowerCase();
+    if (cat in counts && cat !== "total") {
+      counts[cat] += 1;
+    } else if (cat.includes("app")) {
+      counts.applications += 1;
+    } else if (cat.includes("lease") || cat.includes("doc")) {
+      counts.leases += 1;
+    } else if (cat.includes("maint")) {
+      counts.maintenance += 1;
+    } else if (cat.includes("chat") || cat.includes("msg")) {
+      counts.chat += 1;
+    } else if (cat.includes("pay") || cat.includes("rent") || cat.includes("inv") || cat.includes("rec")) {
+      counts.receipts += 1;
+      counts.payments += 1;
+    } else {
+      counts.system += 1;
+    }
+  }
+  return counts;
+}
+
 export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
   const { isAuthenticated, user } = readActiveUser();
   const [notifications, setNotifications] = useState([]);
@@ -63,7 +88,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
       const list = Array.isArray(feed?.notifications) ? feed.notifications : [];
       setNotifications(list);
 
-      const counts = feed?.counts || getUnreadNotificationCountsByCategory(getDemoStore(), user.id);
+      const counts = feed?.counts || computeCountsFromList(list);
       setCategoryCounts(counts);
 
       const prevIds = prevIdsRef.current;
@@ -112,6 +137,13 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
     };
     startPolling();
 
+    const triggerMockJobs = () => {
+      if (!IS_MOCK_MODE) return;
+      import("../lib/notifications/scheduler")
+        .then((m) => m.runDueJobs?.())
+        .catch(() => {});
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         if (timer) {
@@ -119,14 +151,14 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
           timer = null;
         }
       } else {
-        runDueJobs();
+        triggerMockJobs();
         fetchNotifications();
         startPolling();
       }
     };
 
     const onFocus = () => {
-      runDueJobs();
+      triggerMockJobs();
       fetchNotifications();
     };
 
@@ -134,29 +166,32 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
     window.addEventListener("focus", onFocus);
 
     let channel = null;
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        channel = new BroadcastChannel("lodale_demo_sync");
-        channel.onmessage = () => {
-          fetchNotifications();
-        };
-      } catch {
-        // ignore
+    let onStorage = null;
+    if (IS_MOCK_MODE) {
+      if (typeof BroadcastChannel !== "undefined") {
+        try {
+          channel = new BroadcastChannel("lodale_demo_sync");
+          channel.onmessage = () => {
+            fetchNotifications();
+          };
+        } catch {
+          // ignore
+        }
       }
-    }
 
-    const onStorage = (e) => {
-      if (!e.key || e.key === DEMO_STORE_KEY) {
-        fetchNotifications();
-      }
-    };
-    window.addEventListener("storage", onStorage);
+      onStorage = (e) => {
+        if (!e.key || e.key === "lodale_demo_store_v1") {
+          fetchNotifications();
+        }
+      };
+      window.addEventListener("storage", onStorage);
+    }
 
     return () => {
       if (timer) clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("storage", onStorage);
+      if (onStorage) window.removeEventListener("storage", onStorage);
       if (channel) channel.close();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };

@@ -96,10 +96,7 @@ test.describe("Notifications, Outbox, and Demo Clock", () => {
     await expect(landlordPage.getByRole("button", { name: "View all" })).toBeVisible();
 
     // Click newest notification -> deep links to /dashboard/landlord/applications?open=...
-    const firstNotifBtn = landlordPage
-      .getByRole("dialog", { name: "Notifications panel" })
-      .locator("div.overflow-y-auto button")
-      .first();
+    const firstNotifBtn = landlordPage.locator("div.max-h-72 button").first();
     await firstNotifBtn.click();
     await landlordPage.waitForURL(/\/dashboard\/landlord\/applications\?open=/, { timeout: 10000 });
 

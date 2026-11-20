@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T21:43:49.818Z",
+  "generatedAt": "2026-11-20T14:25:24.999Z",
   "quick": true,
   "results": [
     {
@@ -31,7 +31,10 @@
       "scrollWidth": 1440,
       "innerWidth": 1440,
       "offendingSelectors": [],
-      "brokenImages": [],
+      "brokenImages": [
+        "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?ixlib=rb-4.0.3&auto=format&fit=crop&w=600&q=80",
+        "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1600&q=80"
+      ],
       "screenshot": "docs/screenshots/qa/public/explore-1440-light.png"
     },
     {
