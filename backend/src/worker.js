@@ -38,7 +38,7 @@ async function withAdvisoryLock(jobName, fn) {
     }
   } finally {
     if (acquired) {
-      await client.query(`SELECT pg_advisory_unlock(hashtext($1))`, [jobName]).catch(() => {});
+      await client.query(`SELECT pg_advisory_unlock(hashtext($1))`, [jobName]).catch(() => { });
     }
     client.release();
   }

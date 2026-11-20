@@ -14,3 +14,4 @@
 ## Verification
 - `lodale` (dev DB): Migrations `000`–`011` applied, `db:verify` passed.
 - `backend/tests/stage3Payments.test.js`: `2/2` tests passed (including 20 concurrent payment settlements producing 20 gapless sequential receipts).
+

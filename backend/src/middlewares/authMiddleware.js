@@ -201,7 +201,7 @@ export const resolveScope = async (req, res, next) => {
               can_view_finances, can_create_leases, can_sign_leases, can_start_end_tenancies,
               repair_cost_limit_kobo
        FROM manager_access
-       WHERE manager_user_id = $1 AND status = 'active' AND deleted_at IS NULL AND removed_at IS NULL`,
+       WHERE manager_user_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND removed_at IS NULL`,
       [req.user.id]
     );
 

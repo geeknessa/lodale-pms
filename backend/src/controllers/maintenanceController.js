@@ -110,9 +110,9 @@ export const getMyRequests = async (req, res) => {
     const role = req.user.role || req.user.primary_role;
 
     let query = '';
-    let params = [userId];
+    let params = [req.scope?.landlordId || userId];
 
-    if (role === 'landlord' || role === 'admin') {
+    if (role === 'landlord' || role === 'manager' || role === 'admin') {
       query = `
         SELECT mr.*, p.title as property_title, 
                u.first_name || ' ' || u.last_name as tenant_name,
@@ -149,7 +149,7 @@ export const updateRequestStatus = async (req, res) => {
   try {
     const { id } = req.params;
     const { status, notes, cost } = req.body;
-    const landlordId = req.user.id;
+    const landlordId = req.scope?.landlordId || req.user.id;
 
     // Verify request belongs to landlord's property
     const checkRes = await pool.query(

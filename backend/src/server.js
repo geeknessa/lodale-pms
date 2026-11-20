@@ -28,6 +28,9 @@ import paymentRoutes from './routes/payments.js';
 import receiptRoutes from './routes/receipts.js';
 import financeRoutes from './routes/finance.js';
 import bankRoutes from './routes/banks.js';
+import managerRoutes from './routes/managers.js';
+import eventRoutes from './routes/events.js';
+import adminV2Routes from './routes/adminV2.js';
 import { runAllJobs } from './worker.js';
 import path from 'path';
 import fs from 'fs';
@@ -124,6 +127,7 @@ app.use('/api/identity', identityRoutes);
 app.use('/api/verifications', verificationRoutes);
 app.use('/api/invites', inviteRoutes);
 app.use('/api/properties', propertyRoutes);
+app.use('/api/admin', adminV2Routes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/profile', profileRoutes);
@@ -141,6 +145,8 @@ app.use('/api/documents', documentRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/receipts', receiptRoutes);
 app.use('/api/finance', financeRoutes);
+app.use('/api/events', eventRoutes);
+app.use('/api', managerRoutes);
 app.use('/api', bankRoutes);
 
 if (process.env.NODE_ENV !== 'production') {

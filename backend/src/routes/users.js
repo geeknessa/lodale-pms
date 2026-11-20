@@ -1,13 +1,13 @@
 import express from 'express';
 import { userController } from '../controllers/userController.js';
 import { validate } from '../middlewares/validateMiddleware.js';
-import { 
-  updateUserSchema, 
-  deactivateAccountSchema, 
-  payRestorationFeeSchema, 
-  changePasswordSchema, 
-  requestEmailChangeSchema, 
-  verifyEmailChangeSchema 
+import {
+  updateUserSchema,
+  deactivateAccountSchema,
+  payRestorationFeeSchema,
+  changePasswordSchema,
+  requestEmailChangeSchema,
+  verifyEmailChangeSchema
 } from '../utils/validationSchemas.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
