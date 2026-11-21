@@ -2,10 +2,11 @@ export const ROUTES_BY_ROLE = {
   public: [
     "/explore",
     "/login",
+    "/login/admin",
     "/signup",
     "/forgot-password",
     "/verify/LD-100001",
-    "/invite/mgr-demo",
+    "/payments/callback",
   ],
   landlord: [
     "/dashboard/landlord/home",
@@ -13,7 +14,7 @@ export const ROUTES_BY_ROLE = {
     "/dashboard/landlord/tenants",
     "/dashboard/landlord/applications",
     "/dashboard/landlord/maintenance",
-    "/dashboard/landlord/finance/overview",
+    "/dashboard/landlord/finance/performance",
     "/dashboard/landlord/finance/receipts",
     "/dashboard/landlord/documents",
     "/dashboard/landlord/managers",
@@ -27,7 +28,7 @@ export const ROUTES_BY_ROLE = {
     "/dashboard/manager/tenants",
     "/dashboard/manager/applications",
     "/dashboard/manager/maintenance",
-    "/dashboard/manager/finance/overview",
+    "/dashboard/manager/finance/performance",
     "/dashboard/manager/finance/receipts",
     "/dashboard/manager/documents",
     "/dashboard/manager/chat",
@@ -52,8 +53,9 @@ export const ROUTES_BY_ROLE = {
     "/admin/reviews",
     "/admin/support",
     "/admin/payments",
-    "/admin/audit",
-    "/admin/platform-settings",
+    "/admin/audit-log",
+    "/admin/settings",
+    "/admin/profile",
   ],
 };
 

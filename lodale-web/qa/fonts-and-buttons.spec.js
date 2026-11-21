@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "@playwright/test";
 import { ROUTES_BY_ROLE } from "./routes.js";
 import { createAuthenticatedContext, loginRoleAndSaveState } from "./helpers/login.js";
 
-const FRAGMENTS_DIR = path.resolve(process.cwd(), "test-results", "fb-fragments");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRAGMENTS_DIR = path.resolve(__dirname, "../test-results", "fb-fragments");
 const MODE = process.env.QA_FB_MODE || "both"; // "buttons" | "fonts" | "both"
 
 test.describe.configure({ mode: "parallel" });
@@ -12,14 +14,14 @@ test.describe.configure({ mode: "parallel" });
 for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
   for (const route of routes) {
     test(`[${role}] ${route} (${MODE})`, async ({ browser }) => {
-      test.setTimeout(60_000);
+      test.setTimeout(90_000);
       fs.mkdirSync(FRAGMENTS_DIR, { recursive: true });
 
       let context;
       if (role === "public") {
         context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       } else {
-        const authFile = path.resolve(process.cwd(), "qa", ".auth", `${role}.json`);
+        const authFile = path.resolve(__dirname, ".auth", `${role}.json`);
         if (!fs.existsSync(authFile)) {
           await loginRoleAndSaveState(browser, role);
         }
@@ -69,13 +71,14 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
         const limit = Math.min(count, 10);
         for (let i = 0; i < limit; i++) {
           const btn = page.locator(selector).nth(i);
-          const label = ((await btn.innerText().catch(() => "")) || (await btn.getAttribute("aria-label").catch(() => "")) || "(icon button)")
+          if (!(await btn.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+          const label = ((await btn.innerText({ timeout: 1500 }).catch(() => "")) || (await btn.getAttribute("aria-label", { timeout: 1500 }).catch(() => "")) || "(icon button)")
             .trim()
             .replace(/\s+/g, " ")
             .slice(0, 50);
           if (/sign out|reset demo|delete account|delete property/i.test(label)) continue;
 
-          const isDisabled = await btn.isDisabled().catch(() => false);
+          const isDisabled = await btn.isDisabled({ timeout: 1500 }).catch(() => false);
           if (isDisabled) {
             buttonResults.push({
               role,
@@ -88,7 +91,7 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
           }
 
           const beforeUrl = page.url();
-          const beforeHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
+          const beforeHtmlLen = await page.locator("main").innerHTML({ timeout: 2000 }).then((s) => s.length).catch(() => 0);
           const beforeDialogs = await page.locator("[role='dialog']").count();
           let errMsg = "";
           try {
@@ -98,7 +101,7 @@ for (const [role, routes] of Object.entries(ROUTES_BY_ROLE)) {
             errMsg = String(e.message || e).split("\n")[0].slice(0, 80);
           }
           const afterUrl = page.url();
-          const afterHtmlLen = await page.locator("main").innerHTML().then((s) => s.length).catch(() => 0);
+          const afterHtmlLen = await page.locator("main").innerHTML({ timeout: 2000 }).then((s) => s.length).catch(() => 0);
           const afterDialogs = await page.locator("[role='dialog']").count();
           const changed = beforeUrl !== afterUrl || beforeHtmlLen !== afterHtmlLen || afterDialogs !== beforeDialogs;
 

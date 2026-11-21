@@ -1,14 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "@playwright/test";
 import { ROUTES_BY_ROLE } from "./routes.js";
 import { createAuthenticatedContext, loginRoleAndSaveState } from "./helpers/login.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const IS_QUICK = process.env.QA_QUICK === "1";
-const VIEWPORTS = IS_QUICK ? [390, 1440] : [360, 390, 440, 768, 1024, 1366, 1440];
-const THEMES = IS_QUICK ? ["light"] : ["light", "dark"];
+const VIEWPORTS = process.env.QA_VIEWPORTS
+  ? process.env.QA_VIEWPORTS.split(",").map((v) => Number(v.trim())).filter(Boolean)
+  : IS_QUICK
+    ? [390, 1440]
+    : [360, 390, 440, 768, 1024, 1366, 1440];
+const THEMES = process.env.QA_THEMES
+  ? process.env.QA_THEMES.split(",").map((t) => t.trim()).filter(Boolean)
+  : IS_QUICK
+    ? ["light"]
+    : ["light", "dark"];
 
-const REPO_ROOT = path.resolve(process.cwd(), "..");
+const REPO_ROOT = path.resolve(__dirname, "../..");
 const SCREENSHOT_DIR = path.join(REPO_ROOT, "docs", "screenshots", "qa");
 const QA_DOCS_DIR = path.join(REPO_ROOT, "docs", "qa");
 
@@ -72,8 +82,8 @@ test("Lodale full role/route/viewport/theme QA audit", async ({ browser }) => {
             document.documentElement.classList.toggle("dark", t === "dark");
           }, theme);
 
-          await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
-          await page.waitForTimeout(550);
+          await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
+          await page.waitForTimeout(200);
 
           const auditMetrics = await page.evaluate(() => {
             const docW = document.documentElement.scrollWidth;

@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const FRAGMENTS_DIR = path.resolve(process.cwd(), "test-results", "fb-fragments");
-const QA_DOCS_DIR = path.resolve(process.cwd(), "..", "docs", "qa");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRAGMENTS_DIR = path.resolve(__dirname, "../test-results", "fb-fragments");
+const QA_DOCS_DIR = path.resolve(__dirname, "../..", "docs", "qa");
 const MODE = process.env.QA_FB_MODE || "both";
 
 fs.mkdirSync(QA_DOCS_DIR, { recursive: true });

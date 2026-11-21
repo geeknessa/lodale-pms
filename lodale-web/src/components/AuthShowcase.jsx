@@ -62,7 +62,7 @@ export default function AuthShowcase({
           <Logo variant="white" />
           <div className="flex items-end justify-between gap-2">
             <div className="min-w-0">
-              <p className="font-display text-lg font-bold leading-snug truncate">{headline}</p>
+              <p className="font-sans text-lg font-bold leading-snug truncate">{headline}</p>
               <p className="text-[11px] text-white/80">{current.caption}</p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -103,7 +103,7 @@ export default function AuthShowcase({
         {/* Clean Lodale writeup below the photo */}
         <div className="relative z-10 bg-[var(--lodale-sidebar-bg)] px-10 pb-10 pt-4 space-y-5">
           <div className="space-y-2.5 max-w-md">
-            <h2 className="font-display text-3xl font-bold leading-tight text-white">
+            <h2 className="font-sans text-3xl font-bold leading-tight text-white">
               {headline}
             </h2>
             <p className="text-sm text-white/80 leading-relaxed">{subtitle}</p>

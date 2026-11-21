@@ -1,10 +1,24 @@
 import { test, expect } from "@playwright/test";
 
-async function loginAs(page, label, urlRegex) {
-  await page.goto("/login", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: /Demo accounts/i }).click();
-  await page.getByRole("button", { name: label }).click();
-  if (String(label).includes("Landlord")) {
+const LIVE_CREDS = {
+  landlord: { url: "/login", email: "demo-landlord@lodale.demo", password: "Demo@1234" },
+  admin: { url: "/login/admin", email: "demo-admin@lodale.demo", password: "Demo@1234" },
+  tenant: { url: "/login", email: "demo-tenant-babajide@lodale.demo", password: "Demo@1234" },
+};
+
+async function loginAs(page, role, demoLabel, urlRegex) {
+  const creds = LIVE_CREDS[role];
+  await page.goto(creds.url, { waitUntil: "domcontentloaded" });
+  const demoBtn = page.getByRole("button", { name: /Demo accounts/i });
+  if (await demoBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+    await demoBtn.click();
+    await page.getByRole("button", { name: demoLabel }).click();
+  } else {
+    await page.locator("#login-email").fill(creds.email);
+    await page.locator("#login-password").fill(creds.password);
+    await page.locator("form button[type='submit']").click();
+  }
+  if (role === "landlord") {
     await page.waitForURL(/\/(fee-disclosure|dashboard\/landlord\/home)/, { timeout: 20000 });
     if (page.url().includes("/fee-disclosure")) {
       const cb = page.locator("#fee-disclosure-accept-checkbox");
@@ -27,7 +41,7 @@ async function assertSmoothTyping(page, locator, text = "Chinedu Okeke") {
 
 test.describe("Focus Retention & Typing Stability", () => {
   test("Add Property Manager modal & Generate Invoice modal keep focus on every keystroke", async ({ page }) => {
-    await loginAs(page, "Landlord (Deji)", /\/dashboard\/landlord\/home/);
+    await loginAs(page, "landlord", "Landlord (Deji)", /\/dashboard\/landlord\/home/);
 
     await page.goto("/dashboard/landlord/managers", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: /Add Manager/i }).click();
@@ -42,7 +56,7 @@ test.describe("Focus Retention & Typing Stability", () => {
   });
 
   test("Admin Audit Log filter and Review Document drawer retain focus while typing", async ({ page }) => {
-    await loginAs(page, /Admin/i, /\/admin\/overview/);
+    await loginAs(page, "admin", /Admin/i, /\/admin\/overview/);
 
     await page.goto("/admin/audit-log", { waitUntil: "domcontentloaded" });
     await assertSmoothTyping(page, page.locator("#aud-act"));
@@ -53,6 +67,15 @@ test.describe("Focus Retention & Typing Stability", () => {
       await reviewBtn.click();
       await assertSmoothTyping(page, page.locator("#ver-review-reason"));
     }
+  });
+
+  test("Tenant Maintenance modal retains focus while typing", async ({ page }) => {
+    await loginAs(page, "tenant", "Tenant (Babajide)", /\/dashboard\/tenant\/home/);
+
+    await page.goto("/dashboard/tenant/maintenance", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: /New Request|Report Issue/i }).first().click();
+    const titleInput = page.locator("[role='dialog'] input[type='text'], [role='dialog'] input:not([type])").first();
+    await assertSmoothTyping(page, titleInput, "Kitchen tap leaking steadily");
   });
 });
 

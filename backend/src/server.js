@@ -63,16 +63,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 2000, // Limit each IP to 2000 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many requests from this IP, please try again after 15 minutes' }
-});
-app.use('/api/', apiLimiter);
-
 // Allowed origins for CORS (supports localhost/127.0.0.1 on any port in dev, plus explicit origins)
+// MUST be mounted BEFORE rateLimit so 429 responses still carry Access-Control-Allow-Origin headers
 const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000')
   .split(',')
   .map(o => o.trim().replace(/\/$/, ''));
@@ -100,6 +92,15 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env.NODE_ENV === 'production' ? 2000 : 20000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests from this IP, please try again after 15 minutes' }
+});
+app.use('/api/', apiLimiter);
 // Webhooks MUST be mounted before express.json() so raw body HMAC-SHA512 verification works
 app.use('/api/webhooks', webhookRoutes);
 app.use(express.json({ limit: '50mb' }));

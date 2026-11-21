@@ -106,7 +106,7 @@ function HeroSection({ C: _C, isDark }) {
         <p
           style={{
             margin: 0,
-            fontFamily: "'Inria Serif', Georgia, serif",
+            fontFamily: "'Inter', sans-serif",
             fontStyle: "italic",
             fontWeight: 400,
             fontSize: "clamp(0.6rem,0.85vw,0.78rem)",
@@ -566,7 +566,7 @@ function HowItWorksSection({ C: _C, isDark }) {
             FEATURES
           </span>
           <h2 style={{
-            fontFamily: "'Inria Serif', Georgia, serif",
+            fontFamily: "'Inter', sans-serif",
             fontSize: "clamp(2.4rem, 3.8vw, 3.8rem)",
             fontWeight: 400,
             lineHeight: 1.1,
@@ -763,7 +763,7 @@ function AboutLodaleSection({ C: _C, isDark: _isDark }) {
           ABOUT LODALE
         </span>
         <h2 style={{
-          fontFamily: "'Inria Serif', Georgia, serif",
+          fontFamily: "'Inter', sans-serif",
           fontSize: "clamp(2.5rem, 4vw, 3.5rem)",
           fontWeight: 400,
           lineHeight: 1.15,
@@ -835,7 +835,7 @@ function FinalCtaSection({ C: _C, isDark: _isDark }) {
           }}>
             READY TO GET STARTED?
           </span>
-          <h2 style={{ fontFamily: "'Inria Serif', Georgia, serif", fontSize: "clamp(2.5rem, 4vw, 3.5rem)", fontWeight: 400, color: "#EDE8DF", margin: 0, lineHeight: 1.1 }}>
+          <h2 style={{ fontFamily: "'Inter', sans-serif", fontSize: "clamp(2.5rem, 4vw, 3.5rem)", fontWeight: 400, color: "#EDE8DF", margin: 0, lineHeight: 1.1 }}>
             Property Management,<br />
             <em style={{ fontStyle: "italic", color: "#E5C583" }}>Simplified.</em>
           </h2>
@@ -1041,7 +1041,7 @@ export default function GuestDashboard() {
               <h2
                 style={{
                   margin: "0 0 18px 0",
-                  fontFamily: "'Inria Serif', Georgia, serif",
+                  fontFamily: "'Inter', sans-serif",
                   fontSize: "clamp(1.9rem, 3.2vw, 3rem)",
                   fontWeight: 400,
                   lineHeight: 1.1,
@@ -1132,7 +1132,7 @@ export default function GuestDashboard() {
                 <AlertTriangle style={{ width: "22px", height: "22px", margin: "0 auto 16px", color: isDark ? "rgba(237,232,223,0.35)" : "rgba(28,25,23,0.28)" }} />
                 <h3
                   style={{
-                    fontFamily: "'Inria Serif', Georgia, serif",
+                    fontFamily: "'Inter', sans-serif",
                     fontSize: "17px",
                     fontWeight: 400,
                     color: isDark ? "#EDE8DF" : "#1C1917",
@@ -1220,7 +1220,7 @@ export default function GuestDashboard() {
                   <>
                     <p
                       style={{
-                        fontFamily: "'Inria Serif', Georgia, serif",
+                        fontFamily: "'Inter', sans-serif",
                         fontSize: "20px",
                         fontWeight: 400,
                         color: isDark ? "#EDE8DF" : "#1C1917",
@@ -1251,7 +1251,7 @@ export default function GuestDashboard() {
                 ) : (
                   <p
                     style={{
-                      fontFamily: "'Inria Serif', Georgia, serif",
+                      fontFamily: "'Inter', sans-serif",
                       fontSize: "20px",
                       fontWeight: 400,
                       color: isDark ? "#EDE8DF" : "#1C1917",
