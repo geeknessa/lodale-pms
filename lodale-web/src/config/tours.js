@@ -36,7 +36,7 @@ export const TOURS_BY_ROLE = {
       id: "landlord-nav-tenants",
       target: '[data-tour="nav-tenants"]',
       title: "Tenants & Leases",
-      description: "View active tenants, send rent reminders, record manual payments, or message tenants directly.",
+      description: "View active tenants, send rent reminders, track rent collected through Lodale, or message tenants directly.",
     },
     {
       id: "landlord-nav-applications",

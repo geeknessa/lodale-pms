@@ -1,4 +1,5 @@
 import { apiClient } from "../lib/apiClient";
+import { IS_LIVE_MODE } from "../lib/mode";
 import { mockLookupNin } from "./mock/identityMock";
 
 const ATTEMPTS_KEY = "lodale_nin_attempts_v1";
@@ -77,7 +78,7 @@ export const identityService = {
     incrementAttempts();
 
     const provider = String(import.meta.env.VITE_IDENTITY_PROVIDER || "mock").toLowerCase();
-    if (provider === "real") {
+    if (IS_LIVE_MODE || provider === "real") {
       try {
         const data = await apiClient("/identity/nin-lookup", {
           method: "POST",
@@ -88,7 +89,7 @@ export const identityService = {
           err.code = "NOT_FOUND";
           throw err;
         }
-        return { fullName: data.fullName };
+        return { fullName: data.fullName, identityToken: data.identityToken };
       } catch (e) {
         if (!e.code && (e.status >= 500 || e.message?.includes("fetch"))) {
           e.code = "SERVICE_UNAVAILABLE";

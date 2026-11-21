@@ -3,7 +3,7 @@ import { pool } from "../db/db.js";
 const DEFAULT_RULES = {
   minPhotos: 3,
   belowAvgThresholdPct: 45,
-  bannedWords: ["scam", "wire first", "pay before viewing", "cash only before inspection"],
+  bannedWords: ["scam", "wire first", "pay before viewing", "cash only before inspection", "cash direct", "outside app", "whatsapp"],
   autoApprovalPaused: false,
   rulesVersion: 1,
 };
@@ -107,8 +107,11 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
     }
   }
 
-  // 7. Rent significantly below area average (requires >= 5 live listings in same city & type)
+  // 7. Rent significantly below area average (requires >= 5 live listings in same city & type), OR impossibly low (< ₦20,000/yr)
   const rentKobo = Number(prop.rent_amount_kobo || Math.round(Number(prop.rent_amount || 0) * 100));
+  if (rentKobo > 0 && rentKobo < 2000000) {
+    reasons.push("Listing rent is suspiciously low and requires manual review");
+  }
   if (rentKobo > 0 && prop.city) {
     const { rows: peers } = await dbClient.query(
       `SELECT COUNT(*)::int AS cnt, AVG(rent_amount_kobo)::bigint AS avg_kobo

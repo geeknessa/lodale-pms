@@ -246,8 +246,18 @@ export default function DashboardLayout({ role = "landlord" }) {
   })();
 
   useEffect(() => {
-    document.title = `${activeTitle} · Lodale`;
-  }, [activeTitle]);
+    document.title = unreadCount > 0 ? `(${unreadCount}) ${activeTitle} · Lodale` : `${activeTitle} · Lodale`;
+  }, [activeTitle, unreadCount]);
+
+  useEffect(() => {
+    if (!IS_MOCK_MODE && location.pathname) {
+      import("../lib/apiClient")
+        .then(({ apiClient }) =>
+          apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } }).catch(() => {})
+        )
+        .catch(() => {});
+    }
+  }, [location.pathname]);
 
   const contextualPrimaryAction = (() => {
     if (role === "landlord" || role === "manager") {

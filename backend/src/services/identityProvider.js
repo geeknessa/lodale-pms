@@ -75,17 +75,18 @@ export async function lookupNin(nin) {
   return { fullName: `${firsts[h % firsts.length]} ${lasts[(h >> 5) % lasts.length]}`, age: 28 };
 }
 
-export async function checkAndLogNinLookup({ ip, deviceId, ninHash, outcome }) {
+export async function assertNinRateLimit({ ip, deviceId, ninHash }) {
   const ipHash = hashIdentifier(ip);
   const deviceHash = deviceId ? hashIdentifier(deviceId) : null;
+  const maxPerIp = process.env.NODE_ENV === "production" ? 3 : 50;
 
   const { rows: ipRows } = await pool.query(
     `SELECT COUNT(*)::int AS n FROM nin_lookup_logs
      WHERE ip_hash = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
     [ipHash]
   );
-  if (ipRows[0].n >= 3) {
-    const err = new Error("Daily NIN lookup limit (3 per day) reached for this network.");
+  if (ipRows[0].n >= maxPerIp) {
+    const err = new Error("Daily NIN lookup limit reached for this network.");
     err.statusCode = 429;
     throw err;
   }
@@ -113,12 +114,21 @@ export async function checkAndLogNinLookup({ ip, deviceId, ninHash, outcome }) {
     err.statusCode = 429;
     throw err;
   }
+}
 
+export async function logNinLookup({ ip, deviceId, ninHash, outcome }) {
+  const ipHash = hashIdentifier(ip);
+  const deviceHash = deviceId ? hashIdentifier(deviceId) : null;
   await pool.query(
     `INSERT INTO nin_lookup_logs (ip_hash, device_hash, nin_hash, outcome, cost_kobo)
      VALUES ($1, $2, $3, $4, 5000)`,
     [ipHash, deviceHash, ninHash, outcome]
   );
+}
+
+export async function checkAndLogNinLookup({ ip, deviceId, ninHash, outcome }) {
+  await assertNinRateLimit({ ip, deviceId, ninHash });
+  await logNinLookup({ ip, deviceId, ninHash, outcome });
 }
 
 export function issueIdentityToken({ fullName, ninHash, ninLast4 }) {

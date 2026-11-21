@@ -408,8 +408,8 @@ export default function TenantReceipts() {
               key: "status",
               label: "Status",
               render: (r) => {
-                const part = String(r.status || "").toLowerCase().includes("part");
-                return <StatusChip status={part ? "pending" : "paid"} label={part ? "Part paid" : "Paid"} />;
+                const refunded = String(r.status || "").toLowerCase().includes("refund");
+                return <StatusChip status={refunded ? "rejected" : "paid"} label={refunded ? "Refunded" : "Paid"} />;
               },
             },
           ]}

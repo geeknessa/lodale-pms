@@ -22,7 +22,7 @@ test.describe("J4: Maintenance request through resolution including manager cost
       phone: "08034000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord.token, body: { accepted: true } });
 
     const tenant = await apiRegisterWithNin({
       role: "tenant",
@@ -147,8 +147,8 @@ test.describe("J4: Maintenance request through resolution including manager cost
       const page = await ctx.newPage();
       await uiSignIn(page, { email: "tenant.j4@lodale.test", password: "Password123!" });
       await page.goto(`${FRONTEND_URL}/dashboard/tenant/maintenance`, { waitUntil: "networkidle" });
-      await expect(page.locator("table")).toBeVisible({ timeout: 15000 });
-      await expect(page.getByText("Generator starter failed")).toBeVisible();
+      await expect(page.locator("table").first()).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText("Generator starter failed").first()).toBeVisible();
     } finally {
       await ctx.close();
     }

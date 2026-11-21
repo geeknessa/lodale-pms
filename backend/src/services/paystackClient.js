@@ -46,7 +46,11 @@ async function paystackFetch(path, options = {}, retries = 0) {
 }
 
 export function verifyWebhookSignature(rawBody, signatureHeader) {
-  const secret = getSecretKey() || "dev-paystack-secret";
+  const configuredSecret = getSecretKey();
+  if (process.env.NODE_ENV === "production" && !configuredSecret) {
+    return false;
+  }
+  const secret = configuredSecret || "dev-paystack-secret";
   if (!signatureHeader || !rawBody) return false;
   const expected = crypto.createHmac("sha512", secret).update(rawBody).digest("hex");
   const a = Buffer.from(String(signatureHeader));

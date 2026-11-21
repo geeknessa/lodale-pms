@@ -31,7 +31,7 @@ test.describe("J1: Listing, screening, admin approval, tenant search & saved-sea
     try {
       // 1. Landlord signs up through real UI with sandbox NIN
       await landlordPage.goto(`${FRONTEND_URL}/signup`, { waitUntil: "domcontentloaded" });
-      await landlordPage.getByRole("button", { name: /Landlord/i }).first().click();
+      await landlordPage.getByRole("tab", { name: /Landlord/i }).first().click();
       await landlordPage.getByRole("button", { name: /Continue/i }).first().click();
 
       await landlordPage.fill('input[placeholder*="11"], input[maxlength="11"]', "12345678901");
@@ -40,13 +40,13 @@ test.describe("J1: Listing, screening, admin approval, tenant search & saved-sea
       for (let i = 0; i < cbCount; i++) {
         if (!(await cbs.nth(i).isChecked())) await cbs.nth(i).check();
       }
-      await landlordPage.getByRole("button", { name: /Verify NIN|Check NIN|Continue/i }).first().click();
+      await landlordPage.getByRole("button", { name: /Confirm NIN|Verify NIN|Check NIN|Continue/i }).first().click();
       await expect(landlordPage.getByText(/Babajide Adeyemi/i)).toBeVisible({ timeout: 15000 });
-      await landlordPage.getByRole("button", { name: /Yes, that's me|Confirm|Continue/i }).first().click();
+      await landlordPage.getByRole("button", { name: /Yes, this is me|Yes, that's me|Confirm|Continue/i }).first().click();
 
-      await landlordPage.fill('input[type="email"]', "landlord.j1@lodale.test");
-      await landlordPage.fill('input[type="tel"], input[placeholder*="080"], input[placeholder*="phone" i]', "08031234567");
-      await landlordPage.fill('input[type="password"]', "Landlord123!");
+      await landlordPage.fill('#su-email', "landlord.j1@example.com");
+      await landlordPage.fill('#su-phone', "08031234567");
+      await landlordPage.fill('#su-pw', "Landlord123!");
       await landlordPage.getByRole("button", { name: /Continue/i }).first().click();
 
       // Step 5 Details -> Finish
@@ -55,7 +55,7 @@ test.describe("J1: Listing, screening, admin approval, tenant search & saved-sea
 
       // 2. Landlord MUST land on /fee-disclosure and accept 3% fee disclaimer
       await landlordPage.waitForURL(/\/fee-disclosure/, { timeout: 15000 });
-      await expect(landlordPage.getByText(/3%/)).toBeVisible();
+      await expect(landlordPage.getByText(/3%/).first()).toBeVisible();
       await uiAcceptFeeDisclosure(landlordPage);
       await expect(landlordPage).toHaveURL(/\/dashboard\/landlord/);
 
@@ -139,7 +139,7 @@ test.describe("J1: Listing, screening, admin approval, tenant search & saved-sea
       });
       expect(flaggedPropRes.status).toBe(201);
       const flaggedProp = flaggedPropRes.data?.property || flaggedPropRes.data;
-      expect(["pending", "flagged", "under_review"]).toContain(String(flaggedProp.status).toLowerCase());
+      expect(["pending", "pending_review", "flagged", "under_review", "in_review"]).toContain(String(flaggedProp.status).toLowerCase());
 
       // 6. Admin signs in at /login/admin and sees flagged listing indicator + approves it
       await uiSignIn(adminPage, { email: "admin1@lodale.test", password: "Password123!", admin: true });

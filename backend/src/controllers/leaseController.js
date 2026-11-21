@@ -256,7 +256,10 @@ export const getMyLeases = async (req, res) => {
     let query = '';
     let params = [userId];
 
-    if (role === 'landlord' || role === 'admin') {
+    if (role === 'landlord' || role === 'manager' || role === 'admin') {
+      const landlordId = req.scope?.landlordId || userId;
+      const allowedProps = req.scope?.allowedPropertyIds || null;
+      params = [landlordId, allowedProps];
       query = `
         SELECT l.*, 
                p.title as property_title, p.address_line1 as property_address, p.state as property_location, p.city as property_city, p.cover_image, p.images as property_images,
@@ -265,6 +268,7 @@ export const getMyLeases = async (req, res) => {
         JOIN properties p ON l.property_id = p.id
         JOIN users t ON l.tenant_id = t.id
         WHERE l.landlord_id = $1
+          AND ($2::uuid[] IS NULL OR l.property_id = ANY($2::uuid[]))
         ORDER BY l.created_at DESC
       `;
     } else {

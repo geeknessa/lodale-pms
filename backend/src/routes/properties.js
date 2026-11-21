@@ -43,7 +43,17 @@ const getPropertiesQuerySchema = z.object({
 
 // Public search & listing endpoint with full filters + pagination
 router.get("/", optionalAuth, validate({ query: getPropertiesQuerySchema }), propertyController.getProperties);
-router.get("/landlord/:landlordId", requireAuth, validate({ params: landlordIdParamSchema }), propertyController.getPropertiesByLandlord);
+router.get(
+  "/landlord",
+  requireAuth,
+  requireRole("landlord", "manager", "admin"),
+  resolveScope,
+  asyncHandler(async (req, res, next) => {
+    req.params.landlordId = req.scope?.landlordId || req.user.id;
+    return propertyController.getPropertiesByLandlord(req, res, next);
+  })
+);
+router.get("/landlord/:landlordId", requireAuth, resolveScope, validate({ params: landlordIdParamSchema }), propertyController.getPropertiesByLandlord);
 router.get("/saved", requireAuth, propertyController.getSavedProperties);
 router.get("/:id", optionalAuth, validate({ params: idParamSchema }), propertyController.getPropertyById);
 
@@ -52,16 +62,27 @@ router.post(
   "/",
   requireAuth,
   requireRole("landlord", "manager"),
+  requireVerified,
   resolveScope,
   requirePermission("edit_properties"),
   validate({ body: createPropertySchema }),
   asyncHandler(async (req, res, next) => {
+    if (!req.body.address_line1 && req.body.address) {
+      req.body.address_line1 = req.body.address;
+    }
+    if (!req.body.images && Array.isArray(req.body.photos)) {
+      req.body.images = req.body.photos;
+    }
     if (Array.isArray(req.body.units) && req.body.units.length > 0) {
       for (const u of req.body.units) {
         const plan = String(u.payment_plan || u.rent_period || "").toLowerCase();
         if (!["annual", "bi_annual", "bi-annual", "quarterly", "monthly"].includes(plan)) {
           return res.status(400).json({ error: `Unit "${u.unit_name || "unit"}" requires a valid payment_plan (annual, bi_annual, quarterly, monthly).` });
         }
+      }
+      if (!req.body.rent_amount || Number(req.body.rent_amount) <= 0) {
+        const firstRent = Number(req.body.units[0]?.rent_amount || 0);
+        if (firstRent > 0) req.body.rent_amount = firstRent;
       }
     }
     if (req.scope?.landlordId) {
@@ -71,6 +92,18 @@ router.post(
   })
 );
 
+const handlePropertyUpdate = asyncHandler(async (req, res, next) => {
+  const { rows } = await pool.query(`SELECT landlord_id FROM properties WHERE id = $1 AND deleted_at IS NULL`, [req.params.id]);
+  if (rows.length === 0) return res.status(404).json({ error: "Property not found." });
+  if (String(rows[0].landlord_id) !== String(req.scope.landlordId)) {
+    return res.status(403).json({ error: "Forbidden: You do not own this property." });
+  }
+  if (req.scope.allowedPropertyIds && !req.scope.allowedPropertyIds.includes(req.params.id)) {
+    return res.status(403).json({ error: "Forbidden: Property is outside your assigned manager scope." });
+  }
+  return propertyController.updateProperty(req, res, next);
+});
+
 router.put(
   "/:id",
   requireAuth,
@@ -78,14 +111,17 @@ router.put(
   resolveScope,
   requirePermission("edit_properties"),
   validate({ params: idParamSchema, body: createPropertySchema.partial() }),
-  asyncHandler(async (req, res, next) => {
-    const { rows } = await pool.query(`SELECT landlord_id FROM properties WHERE id = $1 AND deleted_at IS NULL`, [req.params.id]);
-    if (rows.length === 0) return res.status(404).json({ error: "Property not found." });
-    if (String(rows[0].landlord_id) !== String(req.scope.landlordId)) {
-      return res.status(403).json({ error: "Forbidden: You do not own this property." });
-    }
-    return propertyController.updateProperty(req, res, next);
-  })
+  handlePropertyUpdate
+);
+
+router.patch(
+  "/:id",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  requirePermission("edit_properties"),
+  validate({ params: idParamSchema, body: createPropertySchema.partial() }),
+  handlePropertyUpdate
 );
 
 // Submit listing for screening / auto-approval

@@ -30,6 +30,8 @@ import {
   respondToApprovalRequest,
 } from "../../services/mock/managersMock";
 import { safeGetItem } from "../../utils/safeStorage";
+import { IS_LIVE_MODE } from "../../lib/mode";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function managerChip(status = "") {
@@ -46,7 +48,7 @@ export default function ManagersPage() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [managers, setManagers] = useState([]);
-  const [approvals, setApprovals] = useState(() => listApprovalRequests());
+  const [approvals, setApprovals] = useState(() => (IS_LIVE_MODE ? [] : listApprovalRequests()));
   const [properties, setProperties] = useState([]);
 
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -63,6 +65,30 @@ export default function ManagersPage() {
     setLoading(true);
     setErr("");
     try {
+      if (IS_LIVE_MODE) {
+        const [mgrRows, appRows, propRes] = await Promise.all([
+          apiClient("/managers").catch(() => []),
+          apiClient("/managers/approvals").catch(() => []),
+          landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
+        ]);
+        const normalizedMgrs = (Array.isArray(mgrRows) ? mgrRows : []).map((m) => ({
+          ...m,
+          name: m.invitee_name || m.invited_email || "Manager",
+          email: m.invited_email || "",
+          propertyIds: m.property_ids || [],
+          status: m.status || "INVITED",
+          lastActive: m.accepted_at || m.created_at,
+        }));
+        const normalizedApps = (Array.isArray(appRows) ? appRows : []).map((a) => ({
+          ...a,
+          managerName: a.manager_name || "Manager",
+          target: a.title || a.action_type,
+        }));
+        setManagers(normalizedMgrs);
+        setApprovals(normalizedApps);
+        setProperties(Array.isArray(propRes) ? propRes : propRes?.properties || []);
+        return;
+      }
       const [mgrRes, propRes] = await Promise.all([
         listManagers(),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
@@ -101,14 +127,28 @@ export default function ManagersPage() {
     }
     setSubmitting(true);
     try {
-      await inviteManager({
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        propertyIds: selectedPropIds,
-        permissions,
-        exclusive,
-      });
+      if (IS_LIVE_MODE) {
+        await apiClient("/managers/invite", {
+          method: "POST",
+          body: {
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim() || undefined,
+            propertyIds: selectedPropIds,
+            permissions,
+            exclusive,
+          },
+        });
+      } else {
+        await inviteManager({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          propertyIds: selectedPropIds,
+          permissions,
+          exclusive,
+        });
+      }
       triggerToast(`Invitation sent to ${name.trim()}.`, "success");
       setWizardOpen(false);
       resetWizard();
@@ -173,8 +213,13 @@ export default function ManagersPage() {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => {
-                          setApprovals(respondToApprovalRequest(req.id, "approved_once"));
+                        onClick={async () => {
+                          if (IS_LIVE_MODE) {
+                            await apiClient(`/managers/approvals/${req.id}`, { method: "PATCH", body: { decision: "approved_once" } });
+                            loadData();
+                          } else {
+                            setApprovals(respondToApprovalRequest(req.id, "approved_once"));
+                          }
                           triggerToast("Approved once.", "success");
                         }}
                       >
@@ -182,9 +227,14 @@ export default function ManagersPage() {
                       </Button>
                       <Button
                         size="sm"
-                        onClick={() => {
-                          setApprovals(respondToApprovalRequest(req.id, "granted"));
-                          loadData();
+                        onClick={async () => {
+                          if (IS_LIVE_MODE) {
+                            await apiClient(`/managers/approvals/${req.id}`, { method: "PATCH", body: { decision: "granted" } });
+                            loadData();
+                          } else {
+                            setApprovals(respondToApprovalRequest(req.id, "granted"));
+                            loadData();
+                          }
                           triggerToast("Permission granted permanently.", "success");
                         }}
                       >
@@ -193,8 +243,13 @@ export default function ManagersPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          setApprovals(respondToApprovalRequest(req.id, "declined"));
+                        onClick={async () => {
+                          if (IS_LIVE_MODE) {
+                            await apiClient(`/managers/approvals/${req.id}`, { method: "PATCH", body: { decision: "declined" } });
+                            loadData();
+                          } else {
+                            setApprovals(respondToApprovalRequest(req.id, "declined"));
+                          }
                           triggerToast("Request declined.", "info");
                         }}
                       >

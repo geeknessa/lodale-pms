@@ -86,7 +86,11 @@ router.patch(
   requirePermission("manage_repairs"),
   validate({ params: idParamSchema, body: updateMaintenanceStatusSchema }),
   asyncHandler(async (req, res, next) => {
-    const costKobo = Number(req.body.actualCostKobo ?? Math.round(Number(req.body.actualCost || 0) * 100));
+    const costKobo = Number(
+      req.body.actualCostKobo ??
+      req.body.estimatedCostKobo ??
+      Math.round(Number(req.body.actualCost || req.body.cost || 0) * 100)
+    );
     if (req.user.role === "manager" && costKobo > req.scope.costLimitKobo) {
       const consumed = await withTransaction(async (tx) => {
         const { rows } = await tx.query(
@@ -153,10 +157,39 @@ router.post(
   })
 );
 
+async function assertTicketCommentAccess(req, res, ticketId) {
+  const { rows } = await pool.query(
+    `SELECT mr.tenant_id, mr.property_id, p.landlord_id
+     FROM maintenance_requests mr
+     JOIN properties p ON p.id = mr.property_id
+     WHERE mr.id = $1`,
+    [ticketId]
+  );
+  if (rows.length === 0) {
+    res.status(404).json({ error: "Maintenance request not found." });
+    return false;
+  }
+  const t = rows[0];
+  if (req.user.role === "admin") return true;
+  if (req.user.role === "tenant" && String(t.tenant_id) === String(req.user.id)) return true;
+  if ((req.user.role === "landlord" || req.user.role === "manager") && String(t.landlord_id) === String(req.scope?.landlordId)) {
+    if (req.scope?.allowedPropertyIds && !req.scope.allowedPropertyIds.map(String).includes(String(t.property_id))) {
+      res.status(403).json({ error: "Forbidden: Ticket is outside your assigned property scope." });
+      return false;
+    }
+    return true;
+  }
+  res.status(403).json({ error: "Forbidden: You do not have access to this maintenance ticket." });
+  return false;
+}
+
 router.get(
   "/:id/comments",
   requireAuth,
+  resolveScope,
   asyncHandler(async (req, res) => {
+    const allowed = await assertTicketCommentAccess(req, res, req.params.id);
+    if (!allowed) return;
     const { rows } = await pool.query(
       `SELECT mc.*, u.first_name || ' ' || u.last_name AS author_name
        FROM maintenance_comments mc
@@ -172,8 +205,11 @@ router.get(
 router.post(
   "/:id/comments",
   requireAuth,
+  resolveScope,
   validate({ body: z.object({ body: z.string().min(1), isInternal: z.boolean().default(false) }) }),
   asyncHandler(async (req, res) => {
+    const allowed = await assertTicketCommentAccess(req, res, req.params.id);
+    if (!allowed) return;
     const isInternal = req.user.role === "tenant" ? false : Boolean(req.body.isInternal);
     const { rows } = await pool.query(
       `INSERT INTO maintenance_comments (request_id, author_id, body, is_internal) VALUES ($1, $2, $3, $4) RETURNING *`,

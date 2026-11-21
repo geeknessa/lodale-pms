@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, MailCheck, SearchX, XCircle } from "lucide-react";
-import { Badge, Button, Card, CardContent, PreviewTag, SkeletonCard } from "../components/ui";
+import { Badge, Button, Card, CardContent, errorMessage, SkeletonCard } from "../components/ui";
 import AuthShowcase from "../components/AuthShowcase";
 import SignUp from "./SignUp";
 import { lookupInviteToken, respondToInvite } from "../services/mock/inviteMock";
 import { canManagerAcceptNewInvite } from "../services/mock/managersMock";
+import { IS_LIVE_MODE } from "../lib/mode";
+import { apiClient } from "../lib/apiClient";
 import { triggerToast } from "../context/ToastContext";
 
 export default function InvitePage() {
@@ -16,17 +18,32 @@ export default function InvitePage() {
   const [invite, setInvite] = useState(null);
   const [accepted, setAccepted] = useState(false);
   const [declined, setDeclined] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    lookupInviteToken(token)
-      .then((res) => {
-        if (active) setInvite(res);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const load = async () => {
+      if (IS_LIVE_MODE) {
+        try {
+          const res = await apiClient(`/invites/${encodeURIComponent(token)}`);
+          if (active) setInvite({ ...res, token });
+        } catch (e) {
+          if (active) setInvite({ valid: false, error: errorMessage(e, "Invitation not found.") });
+        } finally {
+          if (active) setLoading(false);
+        }
+        return;
+      }
+      lookupInviteToken(token)
+        .then((res) => {
+          if (active) setInvite({ ...res, token });
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    load();
     return () => {
       active = false;
     };
@@ -36,6 +53,41 @@ export default function InvitePage() {
     return <SignUp inviteContext={invite} />;
   }
 
+  const handleDecline = async () => {
+    setBusy(true);
+    try {
+      if (IS_LIVE_MODE) {
+        await apiClient(`/invites/${encodeURIComponent(token)}/respond`, {
+          method: "POST",
+          body: { decision: "declined" },
+        });
+      } else {
+        await respondToInvite(token, "declined");
+      }
+      setDeclined(true);
+      triggerToast("Invitation declined.", "info");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to decline invitation."), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAccept = async () => {
+    if (!IS_LIVE_MODE && invite?.role === "manager" && !canManagerAcceptNewInvite()) {
+      triggerToast("You are currently linked as an Exclusive manager and cannot accept other invitations.", "error");
+      return;
+    }
+    if (IS_LIVE_MODE && invite?.existingAccount) {
+      navigate(`/login?invite=${encodeURIComponent(token)}`);
+      return;
+    }
+    if (!IS_LIVE_MODE) {
+      await respondToInvite(token, "accepted");
+    }
+    setAccepted(true);
+  };
+
   return (
     <div className="min-h-screen bg-[var(--lodale-bg)] text-[var(--lodale-ink)] grid grid-cols-1 lg:grid-cols-12">
       <AuthShowcase
@@ -44,10 +96,6 @@ export default function InvitePage() {
       />
       <main className="lg:col-span-7 flex flex-col justify-center p-6 sm:p-10">
         <div className="w-full max-w-md mx-auto space-y-4">
-          <div className="flex items-center justify-end">
-            <PreviewTag />
-          </div>
-
           {loading ? (
             <SkeletonCard />
           ) : !invite?.valid ? (
@@ -55,7 +103,9 @@ export default function InvitePage() {
               <CardContent className="text-center space-y-3 py-8">
                 <SearchX className="h-10 w-10 text-[var(--lodale-ink-muted)] mx-auto" />
                 <h1 className="font-display text-xl font-bold">Invitation not found</h1>
-                <p className="text-sm text-[var(--lodale-ink-muted)]">This invite link may have expired or been revoked.</p>
+                <p className="text-sm text-[var(--lodale-ink-muted)]">
+                  {invite?.error || "This invite link may have expired or been revoked."}
+                </p>
                 <Button variant="secondary" onClick={() => navigate("/explore")}>Explore Lodale</Button>
               </CardContent>
             </Card>
@@ -90,42 +140,31 @@ export default function InvitePage() {
                     <span className="text-[var(--lodale-ink-muted)]">Assigned Role</span>
                     <Badge variant="info" className="capitalize">{invite.role}</Badge>
                   </div>
+                  {invite.email && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-[var(--lodale-ink-muted)]">Email</span>
+                      <span className="font-medium">{invite.email}</span>
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-4">
                     <span className="text-[var(--lodale-ink-muted)]">Properties</span>
-                    <span className="text-right font-medium">{(invite.properties || []).join(", ")}</span>
+                    <span className="text-right font-medium">
+                      {Array.isArray(invite.properties) && invite.properties.length > 0
+                        ? `${invite.properties.length} assigned`
+                        : "Assigned upon activation"}
+                    </span>
                   </div>
                 </div>
 
-                {invite.role === "manager" ? (
-                  <div className="flex gap-3 justify-end">
-                    <Button
-                      variant="secondary"
-                      onClick={async () => {
-                        await respondToInvite(token, "declined");
-                        setDeclined(true);
-                        triggerToast("Invitation declined.", "info");
-                      }}
-                    >
-                      Decline
-                    </Button>
-                    <Button
-                      onClick={async () => {
-                        if (!canManagerAcceptNewInvite()) {
-                          triggerToast("You are currently linked as an Exclusive manager and cannot accept other invitations.", "error");
-                          return;
-                        }
-                        await respondToInvite(token, "accepted");
-                        setAccepted(true);
-                      }}
-                    >
-                      <CheckCircle2 className="h-4 w-4" /> Accept & Verify NIN
-                    </Button>
-                  </div>
-                ) : (
-                  <Button className="w-full" onClick={() => setAccepted(true)}>
-                    Continue to NIN Verification
+                <div className="flex gap-3 justify-end">
+                  <Button variant="secondary" loading={busy} onClick={handleDecline}>
+                    Decline
                   </Button>
-                )}
+                  <Button loading={busy} onClick={handleAccept}>
+                    <CheckCircle2 className="h-4 w-4" />
+                    {invite.existingAccount ? "Sign in & Accept" : "Accept & Create Account"}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -134,4 +173,3 @@ export default function InvitePage() {
     </div>
   );
 }
-

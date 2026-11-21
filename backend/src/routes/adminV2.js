@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import express from "express";
 import { z } from "zod";
 import { pool, withTransaction } from "../db/db.js";
@@ -6,9 +7,8 @@ import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { audit } from "../utils/audit.js";
 import { createSignedFileToken } from "../services/storageService.js";
-import { dispatchNotification } from "../services/notificationDispatcher.js";
-import { reverseFeeForRefund } from "../services/paymentSettlementService.js";
-import { createRefund } from "../services/paystackClient.js";
+import { dispatchNotification, resolveNotificationsForEntity } from "../services/notificationDispatcher.js";
+import { runSavedSearchAlerts } from "../worker.js";
 
 const router = express.Router();
 router.use(requireAuth, requireRole("admin"));
@@ -53,9 +53,10 @@ router.patch(
       }
       const vr = rows[0];
       if (vr.user_id) {
+        const nextVerStatus = status === "approved" ? "verified" : "unverified";
         await tx.query(
-          `UPDATE users SET id_verification_status = $1, verified_at = CASE WHEN $1 = 'verified' THEN NOW() ELSE verified_at END WHERE id = $2`,
-          [status === "approved" ? "verified" : "unverified", vr.user_id]
+          `UPDATE users SET id_verification_status = $1::text, verified_at = CASE WHEN $1::text = 'verified' THEN NOW() ELSE verified_at END WHERE id = $2`,
+          [nextVerStatus, vr.user_id]
         );
         invalidateUserStatusCache(vr.user_id);
         await dispatchNotification(
@@ -93,30 +94,200 @@ router.get(
 
 router.patch(
   "/reviews/:id",
-  validate({ body: z.object({ action: z.enum(["keep", "hide"]), reason: z.string().optional() }) }),
+  validate({
+    body: z.object({
+      action: z.enum(["keep", "hide", "request_evidence", "warn_author", "escalate"]),
+      reason: z.string().optional(),
+    }),
+  }),
   asyncHandler(async (req, res) => {
-    const isHidden = req.body.action === "hide";
+    const { action, reason } = req.body;
+    const isHidden = action === "hide";
     const updated = await withTransaction(async (tx) => {
       const { rows } = await tx.query(
-        `UPDATE ratings SET is_hidden = $1 WHERE id = $2 RETURNING *`,
-        [isHidden, req.params.id]
+        `UPDATE ratings
+         SET is_hidden = CASE WHEN $1::text IN ('hide', 'keep') THEN $2 ELSE is_hidden END,
+             moderation_action = $1::text,
+             moderation_note = COALESCE($3, moderation_note),
+             moderated_by = $4,
+             moderated_at = NOW()
+         WHERE id = $5 RETURNING *`,
+        [action, isHidden, reason || null, req.user.id, req.params.id]
       );
       if (rows.length === 0) {
         const err = new Error("Review not found");
         err.statusCode = 404;
         throw err;
       }
+      const review = rows[0];
+      await resolveNotificationsForEntity(tx, "rating", review.id);
+      if (review.rater_id && ["hide", "warn_author", "request_evidence"].includes(action)) {
+        await dispatchNotification(
+          {
+            userId: review.rater_id,
+            type: "review_moderated",
+            eventType: "review_moderated",
+            kind: "update",
+            category: "general",
+            title: `Review moderation update (${action.replace("_", " ")})`,
+            body: reason || `An administrator applied "${action.replace("_", " ")}" to your review.`,
+            entityType: "rating",
+            entityId: review.id,
+          },
+          tx
+        );
+      }
       await audit.record(tx, {
         actorId: req.user.id,
         actorName: req.user.name,
         actorRole: "admin",
-        action: `Review ${req.body.action}`,
+        action: `Review ${action}`,
         target: req.params.id,
-        reason: req.body.reason || null,
+        reason: reason || null,
       });
-      return rows[0];
+      return review;
     });
     res.json(updated);
+  })
+);
+
+// Admin approve/reject/suspend property listings directly (used by Listings queue)
+router.patch(
+  "/properties/:id/status",
+  validate({
+    body: z.object({
+      status: z.enum(["approved", "active_vacant", "live", "rejected", "suspended", "in_review"]),
+      reason: z.string().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { status, reason } = req.body;
+    const normalized = status === "live" ? "approved" : status;
+    const updated = await withTransaction(async (tx) => {
+      const { rows } = await tx.query(
+        `UPDATE properties
+         SET status = $1::text,
+             approved_at = CASE WHEN $1::text IN ('approved', 'active_vacant') THEN COALESCE(approved_at, NOW()) ELSE approved_at END,
+             updated_at = NOW()
+         WHERE id = $2 AND deleted_at IS NULL
+         RETURNING *`,
+        [normalized, req.params.id]
+      );
+      if (rows.length === 0) {
+        const err = new Error("Property not found");
+        err.statusCode = 404;
+        throw err;
+      }
+      const prop = rows[0];
+      await tx.query(
+        `UPDATE listing_approval_queue
+         SET queue_status = $1, rejection_reason = COALESCE($2, rejection_reason), reviewed_at = NOW()
+         WHERE property_id = $3`,
+        [normalized === "approved" || normalized === "active_vacant" ? "approved" : normalized, reason || null, prop.id]
+      ).catch(() => {});
+      await resolveNotificationsForEntity(tx, "property", prop.id);
+      if (prop.landlord_id) {
+        await dispatchNotification(
+          {
+            userId: prop.landlord_id,
+            landlordId: prop.landlord_id,
+            type: "listing_status",
+            eventType: "listing_status",
+            kind: "update",
+            category: "listings",
+            title: `Listing ${normalized === "approved" || normalized === "active_vacant" ? "approved" : normalized}`,
+            body: `Your listing "${prop.title}" is now ${normalized}.${reason ? ` Note: ${reason}` : ""}`,
+            link: `/dashboard/landlord/properties`,
+            entityType: "property",
+            entityId: prop.id,
+          },
+          tx
+        );
+      }
+      await audit.record(tx, {
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: "admin",
+        action: `Property status -> ${normalized}`,
+        target: prop.title || prop.id,
+        reason: reason || null,
+      });
+      return prop;
+    });
+    if (["approved", "active_vacant"].includes(normalized)) {
+      runSavedSearchAlerts().catch(() => {});
+    }
+    res.json({ ok: true, property: updated });
+  })
+);
+
+// Admin accounts management & no-NIN admin invitations
+router.get(
+  "/admins",
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(
+      `SELECT id, first_name, last_name, email, admin_role_level, account_status, two_factor_enabled, created_at
+       FROM users
+       WHERE primary_role = 'admin' AND deleted_at IS NULL
+       ORDER BY created_at ASC`
+    );
+    res.json(rows);
+  })
+);
+
+router.post(
+  "/admins/invite",
+  validate({
+    body: z.object({
+      email: z.string().email(),
+      firstName: z.string().min(1),
+      lastName: z.string().min(1),
+      roleLevel: z.enum(["senior", "support"]).default("support"),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const cleanEmail = req.body.email.trim().toLowerCase();
+    const { firstName, lastName, roleLevel } = req.body;
+    const { rows: existing } = await pool.query(
+      `SELECT id FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL LIMIT 1`,
+      [cleanEmail]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ error: "An account with this email already exists." });
+    }
+    const rawToken = crypto.randomBytes(24).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const invitedName = `${firstName.trim()} ${lastName.trim()}`.trim();
+
+    await withTransaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO invite_tokens (token_hash, role, email, invited_name, role_level, inviter_id, metadata)
+         VALUES ($1, 'admin', $2, $3, $4, $5, $6)`,
+        [tokenHash, cleanEmail, invitedName, roleLevel, req.user.id, JSON.stringify({ firstName, lastName, roleLevel })]
+      );
+      await dispatchNotification(
+        {
+          email: cleanEmail,
+          channels: ["email"],
+          type: "admin_invite",
+          eventType: "admin_invite",
+          title: "Lodale Administrator Invitation",
+          body: `You have been invited as a Lodale ${roleLevel} admin. Complete setup at /invite/admin/${rawToken}`,
+          link: `/invite/admin/${rawToken}`,
+          metadata: { inviteToken: rawToken, roleLevel },
+        },
+        tx
+      );
+      await audit.record(tx, {
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: "admin",
+        action: "Invite admin",
+        target: `${cleanEmail} (${roleLevel})`,
+      });
+    });
+
+    res.status(201).json({ ok: true, email: cleanEmail, roleLevel });
   })
 );
 
@@ -232,24 +403,26 @@ router.post(
         throw err;
       }
       const txn = rows[0];
-      const refundKobo = amountKobo ? Number(amountKobo) : Number(txn.amount_kobo);
-      await createRefund({ transactionReference: txn.reference, amountKobo: refundKobo }).catch(() => null);
-      const rev = await reverseFeeForRefund(tx, {
-        transactionId: txn.id,
-        refundAmountKobo: refundKobo,
-        reason,
-      });
+      const refundKobo = amountKobo ? Math.min(Number(amountKobo), Number(txn.amount_kobo)) : Number(txn.amount_kobo);
+      // Maker-checker enforced: requesting a refund ALWAYS creates a pending_second_admin approval request
+      const { rows: rfRows } = await tx.query(
+        `INSERT INTO refund_requests (transaction_id, amount_kobo, reason, requested_by_id, status)
+         VALUES ($1, $2, $3, $4, 'pending_second_admin')
+         RETURNING *`,
+        [txn.id, refundKobo, reason, req.user.id]
+      );
+      await tx.query(`UPDATE payment_transactions SET refund_status = 'pending_second_admin', updated_at = NOW() WHERE id = $1`, [txn.id]);
       await audit.record(tx, {
         actorId: req.user.id,
         actorName: req.user.name,
         actorRole: "admin",
-        action: "Refund payment & reverse platform fee",
+        action: "Request refund (awaiting 2nd admin)",
         target: txn.reference,
         reason,
       });
-      return rev;
+      return { ...rfRows[0], requiresSecondAdmin: true };
     });
-    res.json(result);
+    res.status(201).json(result);
   })
 );
 

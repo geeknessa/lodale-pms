@@ -77,12 +77,44 @@ export const authController = {
       primary_role,
       phone = "",
       identityToken,
+      inviteToken = null,
       consentAccepted = true,
       consentPolicyVersion = "2026-v1",
       over18Confirmed = true,
     } = req.body;
 
-    const requestedRole = String(primary_role || role || "tenant").toLowerCase();
+    let finalEmail = String(email || "").trim().toLowerCase();
+    let finalPhone = String(phone || "").trim();
+    let requestedRole = String(primary_role || role || "tenant").toLowerCase();
+    let invitedRecord = null;
+
+    if (inviteToken) {
+      const tokenHash = sha256(inviteToken);
+      const { rows: invRows } = await pool.query(
+        `SELECT * FROM invite_tokens WHERE token_hash = $1 LIMIT 1`,
+        [tokenHash]
+      );
+      if (invRows.length === 0) {
+        return res.status(404).json({ error: "Invitation not found." });
+      }
+      const inv = invRows[0];
+      if (inv.accepted_at || inv.declined_at) {
+        return res.status(400).json({ error: "Invitation has already been used." });
+      }
+      if (new Date(inv.expires_at) < new Date()) {
+        return res.status(400).json({ error: "Invitation has expired." });
+      }
+      if (inv.role === "admin") {
+        return res.status(400).json({ error: "Admin invitations must be completed on /invite/admin/:token." });
+      }
+      invitedRecord = inv;
+      requestedRole = String(inv.role).toLowerCase();
+      finalEmail = String(inv.email || finalEmail).trim().toLowerCase();
+      if (inv.phone && !finalPhone) {
+        finalPhone = String(inv.phone).trim();
+      }
+    }
+
     if (requestedRole === "admin") {
       return res.status(400).json({ error: "Admin accounts cannot be self-registered." });
     }
@@ -113,7 +145,7 @@ export const authController = {
       return res.status(400).json({ error: "First name and last name are required." });
     }
 
-    const existingEmail = await UserModel.findByEmail(email);
+    const existingEmail = await UserModel.findByEmail(finalEmail);
     if (existingEmail) {
       return res.status(409).json({ error: "An account with this email already exists." });
     }
@@ -148,9 +180,9 @@ export const authController = {
         [
           finalFirst,
           finalLast,
-          email.trim().toLowerCase(),
+          finalEmail,
           hashedPassword,
-          phone || null,
+          finalPhone || null,
           safeRole,
           idVerStatus,
           ninHash,
@@ -168,6 +200,38 @@ export const authController = {
       } else if (safeRole === "tenant") {
         await tx.query(`INSERT INTO tenant_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [u.id]);
       }
+
+      if (invitedRecord) {
+        await tx.query(
+          `UPDATE invite_tokens SET accepted_at = NOW(), accepted_by_id = $1 WHERE id = $2 AND accepted_at IS NULL`,
+          [u.id, invitedRecord.id]
+        );
+        if (invitedRecord.role === "manager") {
+          await tx.query(
+            `UPDATE manager_access
+             SET manager_user_id = $1, status = 'ACTIVE'::"ManagerAccessStatus", accepted_at = NOW(), updated_at = NOW()
+             WHERE landlord_id = $2 AND LOWER(invited_email) = LOWER($3) AND deleted_at IS NULL`,
+            [u.id, invitedRecord.inviter_id, invitedRecord.email]
+          );
+          await dispatchNotification(
+            {
+              userId: invitedRecord.inviter_id,
+              landlordId: invitedRecord.inviter_id,
+              type: "manager_invite_accepted",
+              eventType: "manager_invite_accepted",
+              kind: "update",
+              category: "managers",
+              title: "Manager invitation accepted",
+              body: `${finalFirst} ${finalLast} (${finalEmail}) accepted your property manager invitation.`,
+              link: "/dashboard/landlord/managers",
+              entityType: "manager_invite",
+              entityId: invitedRecord.id,
+            },
+            tx
+          );
+        }
+      }
+
       const { rawToken, familyId: fam } = await issueRefreshToken(tx, u.id, req);
       return { createdUser: u, refreshToken: rawToken, familyId: fam };
     });
@@ -191,7 +255,7 @@ export const authController = {
   }),
 
   login: asyncHandler(async (req, res) => {
-    const { email, password } = req.body;
+    const { email, password, portal } = req.body;
     const user = await UserModel.findByEmail(email);
 
     if (!user) {
@@ -225,6 +289,20 @@ export const authController = {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
+    const primaryRole = String(user.primary_role || user.role || "").toLowerCase();
+    if (portal === "admin" && primaryRole !== "admin") {
+      return res.status(403).json({
+        error: "Administrator credentials are required here. Please use the standard sign-in page.",
+        code: "WRONG_PORTAL",
+      });
+    }
+    if (portal === "public" && primaryRole === "admin") {
+      return res.status(403).json({
+        error: "Administrators must sign in through the Admin Console login page (/login/admin).",
+        code: "WRONG_PORTAL",
+      });
+    }
+
     if (Number(user.failed_login_attempts || 0) > 0 || user.locked_until) {
       await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1`, [user.id]);
     }
@@ -233,7 +311,6 @@ export const authController = {
     const token = signAccessToken(user, familyId);
     const feeSettings = await getActiveFeeSettings(pool);
     const feeVersion = Number(feeSettings.version || 1);
-    const primaryRole = String(user.primary_role || user.role || "").toLowerCase();
     const feeAckRequired = primaryRole === "landlord";
     const safeUser = {
       ...sanitizeUser(user),

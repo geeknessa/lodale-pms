@@ -55,7 +55,10 @@ router.get(
   asyncHandler(async (req, res) => {
     if (req.user.role === "tenant") {
       const { rows } = await pool.query(
-        `SELECT r.*, p.title AS property_title
+        `SELECT r.id, r.receipt_number, r.verification_code, r.invoice_id, r.transaction_id,
+                r.tenant_id, r.landlord_id, r.amount_kobo, r.payment_method,
+                r.confirmation_status, r.paid_at, r.created_at,
+                p.title AS property_title
          FROM receipts r
          LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
          LEFT JOIN properties p ON p.id = ri.property_id
@@ -66,6 +69,7 @@ router.get(
       return res.json(rows);
     }
     const landlordId = req.scope?.landlordId || req.user.id;
+    const allowedProps = req.scope?.allowedPropertyIds;
     const { rows } = await pool.query(
       `SELECT r.*, p.title AS property_title, u.first_name, u.last_name
        FROM receipts r
@@ -73,8 +77,9 @@ router.get(
        LEFT JOIN properties p ON p.id = ri.property_id
        LEFT JOIN users u ON u.id = r.tenant_id
        WHERE r.landlord_id = $1
+         AND ($2::uuid[] IS NULL OR ri.property_id = ANY($2::uuid[]))
        ORDER BY r.paid_at DESC`,
-      [landlordId]
+      [landlordId, allowedProps]
     );
     res.json(rows);
   })

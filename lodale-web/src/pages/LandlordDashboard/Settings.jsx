@@ -38,7 +38,6 @@ import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
 import {
   getLandlordSettingsExtras,
-  requestNameCorrection,
   saveLandlordSettingsSection,
 } from "../../services/mock/settingsMock";
 import { triggerToast } from "../../context/ToastContext";
@@ -113,8 +112,6 @@ export default function Settings() {
     verifiedAt: new Date().toISOString(),
   });
   const [nameFixOpen, setNameFixOpen] = useState(false);
-  const [requestedName, setRequestedName] = useState("");
-  const [nameReason, setNameReason] = useState("");
 
   // Notifications
   const [notifMatrix, setNotifMatrix] = useState({
@@ -327,8 +324,8 @@ export default function Settings() {
                 <CardContent>
                   <form onSubmit={handleSaveAccount} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Input id="acc-fn" label="First Name" value={account.firstName} onChange={(e) => setAccount((a) => ({ ...a, firstName: e.target.value }))} />
-                      <Input id="acc-ln" label="Last Name" value={account.lastName} onChange={(e) => setAccount((a) => ({ ...a, lastName: e.target.value }))} />
+                      <Input id="acc-fn" label="First Name (Locked to NIN)" value={account.firstName} disabled />
+                      <Input id="acc-ln" label="Last Name (Locked to NIN)" value={account.lastName} disabled />
                       <Input id="acc-phone" label="Phone" value={account.phone} onChange={(e) => setAccount((a) => ({ ...a, phone: e.target.value }))} />
                       <Input id="acc-email" label="Email" type="email" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
                     </div>
@@ -382,7 +379,7 @@ export default function Settings() {
                     onClick={() => setNameFixOpen(true)}
                     className="text-sm font-semibold text-[var(--lodale-primary)] hover:underline cursor-pointer"
                   >
-                    Request name correction
+                    Need to update your legal name?
                   </button>
                 </CardContent>
               </Card>
@@ -744,39 +741,30 @@ export default function Settings() {
         />
       </Modal>
 
-      {/* Request Name Correction Modal */}
+      {/* Legal Name Help Modal (NIMC guidance — no admin name-correction queue) */}
       <Modal
         isOpen={nameFixOpen}
         onClose={() => setNameFixOpen(false)}
-        title="Request Name Correction"
+        title="How to Update Your Legal Name"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setNameFixOpen(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                if (!requestedName.trim()) {
-                  triggerToast("Enter the corrected legal name.", "error");
-                  return;
-                }
-                await requestNameCorrection({
-                  currentName: ninInfo.lockedName,
-                  requestedName: requestedName.trim(),
-                  reason: nameReason.trim(),
-                });
-                triggerToast("Name correction request submitted for review.", "success");
-                setNameFixOpen(false);
-                setRequestedName("");
-                setNameReason("");
-              }}
+            <Button variant="secondary" onClick={() => setNameFixOpen(false)}>Close</Button>
+            <a
+              href="mailto:support@lodale.com?subject=Legal%20Name%20Update"
+              className="inline-flex items-center justify-center rounded-[12px] bg-[var(--lodale-primary)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
             >
-              Submit Request
-            </Button>
+              Contact Support
+            </a>
           </>
         }
       >
-        <div className="space-y-4">
-          <Input id="fix-name" label="Requested Legal Name" value={requestedName} onChange={(e) => setRequestedName(e.target.value)} />
-          <Input id="fix-reason" label="Reason" value={nameReason} onChange={(e) => setNameReason(e.target.value)} placeholder="e.g. Deed poll or NIN update" />
+        <div className="space-y-3 text-sm text-[var(--lodale-ink-muted)]">
+          <p>
+            Your legal name on Lodale is locked to the record confirmed from NIMC so leases and receipts remain legally valid.
+          </p>
+          <p>
+            To change your legal name, update your record at a NIMC enrolment centre and then contact Lodale Support with your updated documentation.
+          </p>
         </div>
       </Modal>
 

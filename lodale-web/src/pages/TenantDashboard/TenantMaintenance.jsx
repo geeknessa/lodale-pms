@@ -1,31 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Plus, RotateCcw, Send, Wrench } from "lucide-react";
 import {
   Badge,
   Button,
   Card,
-  CardContent,
   Drawer,
   EmptyState,
   errorMessage,
+  FilterBar,
   formatDate,
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   StatusChip,
+  Table,
   Timeline,
 } from "../../components/ui";
 import { maintenanceService } from "../../services/maintenanceService";
 import { addMaintenanceComment, getMaintenanceComments } from "../../services/mock/tenantMaintenanceMock";
+import { IS_LIVE_MODE } from "../../lib/mode";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
+
+const CATEGORIES = [
+  "Plumbing",
+  "Electrical",
+  "Generator",
+  "Borehole",
+  "Roofing",
+  "Security",
+  "Appliances",
+  "Structural",
+  "Other",
+];
 
 function maintChip(status = "") {
   const s = String(status).toLowerCase();
+  if (s === "closed") return { status: "verified", label: "Closed" };
   if (s === "resolved" || s === "completed") return { status: "verified", label: "Resolved" };
-  if (s === "in_progress" || s === "assigned") return { status: "pending", label: "In Progress" };
+  if (s === "in_progress" || s === "assigned" || s === "acknowledged") return { status: "pending", label: s.replace("_", " ") };
   return { status: "info", label: "Open" };
 }
 
@@ -43,6 +58,11 @@ export default function TenantMaintenance() {
   const [selected, setSelected] = useState(null);
   const [comments, setComments] = useState([]);
   const [commentText, setCommentText] = useState("");
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   // New request modal
   const [newOpen, setNewOpen] = useState(false);
@@ -70,10 +90,49 @@ export default function TenantMaintenance() {
   }, [loadData]);
 
   useEffect(() => {
-    if (selected) {
+    if (!selected) return;
+    if (IS_LIVE_MODE) {
+      apiClient(`/maintenance/${selected.id}/comments`)
+        .then((rows) => {
+          setComments(
+            (Array.isArray(rows) ? rows : []).map((c) => ({
+              id: c.id,
+              author: c.author_name || "User",
+              text: c.body,
+            }))
+          );
+        })
+        .catch(() => setComments([]));
+    } else {
       setComments(getMaintenanceComments(selected.id));
     }
   }, [selected]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { all: requests.length, open: 0, in_progress: 0, resolved: 0, closed: 0 };
+    for (const r of requests) {
+      const s = String(r.status || "pending").toLowerCase();
+      if (s === "closed") counts.closed += 1;
+      else if (s === "resolved" || s === "completed") counts.resolved += 1;
+      else if (["in_progress", "assigned", "acknowledged"].includes(s)) counts.in_progress += 1;
+      else counts.open += 1;
+    }
+    return counts;
+  }, [requests]);
+
+  const filteredRequests = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return requests.filter((r) => {
+      const s = String(r.status || "pending").toLowerCase();
+      if (statusFilter === "open" && !["pending", "open"].includes(s)) return false;
+      if (statusFilter === "in_progress" && !["in_progress", "assigned", "acknowledged"].includes(s)) return false;
+      if (statusFilter === "resolved" && !["resolved", "completed"].includes(s)) return false;
+      if (statusFilter === "closed" && s !== "closed") return false;
+      if (categoryFilter !== "all" && String(r.category || "").toLowerCase() !== categoryFilter.toLowerCase()) return false;
+      if (q && !`${r.title || ""} ${r.category || ""} ${r.description || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [requests, searchQuery, statusFilter, categoryFilter]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -86,6 +145,7 @@ export default function TenantMaintenance() {
       await maintenanceService.createRequest({
         title: `${category} issue`,
         category,
+        priority: urgency === "normal" ? "medium" : urgency,
         urgency,
         description: description.trim(),
         attachments: mediaNames,
@@ -102,24 +162,109 @@ export default function TenantMaintenance() {
     }
   };
 
-  const handleStatusChange = async (req, nextStatus, label) => {
+  const handleConfirmResolved = async (req) => {
     try {
-      await maintenanceService.updateRequestStatus(req.id, { status: nextStatus });
-      triggerToast(label, "success");
-      setSelected((s) => (s ? { ...s, status: nextStatus } : null));
+      if (IS_LIVE_MODE) {
+        await apiClient(`/maintenance/${req.id}/confirm`, { method: "POST" });
+      } else {
+        await maintenanceService.updateRequestStatus(req.id, { status: "closed" });
+      }
+      triggerToast("Repair confirmed and closed.", "success");
+      setSelected((s) => (s ? { ...s, status: "closed" } : null));
       loadData();
     } catch (e) {
-      triggerToast(errorMessage(e, "Unable to update request status."), "error");
+      triggerToast(errorMessage(e, "Unable to confirm resolution."), "error");
+    }
+  };
+
+  const handleReopen = async (req) => {
+    try {
+      if (IS_LIVE_MODE) {
+        await apiClient(`/maintenance/${req.id}/reopen`, { method: "POST" });
+      } else {
+        await maintenanceService.updateRequestStatus(req.id, { status: "in_progress" });
+      }
+      triggerToast("Request reopened.", "success");
+      setSelected((s) => (s ? { ...s, status: "in_progress" } : null));
+      loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to reopen request."), "error");
     }
   };
 
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!selected || !commentText.trim()) return;
+    if (IS_LIVE_MODE) {
+      try {
+        const created = await apiClient(`/maintenance/${selected.id}/comments`, {
+          method: "POST",
+          body: { body: commentText.trim() },
+        });
+        setComments((prev) => [...prev, { id: created.id, author: "You", text: created.body }]);
+        setCommentText("");
+      } catch (errCmt) {
+        triggerToast(errorMessage(errCmt, "Unable to post comment."), "error");
+      }
+      return;
+    }
     const next = await addMaintenanceComment(selected.id, commentText.trim());
     setComments(next);
     setCommentText("");
   };
+
+  const columns = [
+    {
+      key: "title",
+      label: "Issue",
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-[var(--lodale-ink)]">{r.title || r.category || "Repair Request"}</p>
+          <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-1">{r.description}</p>
+        </div>
+      ),
+    },
+    {
+      key: "category",
+      label: "Category",
+      render: (r) => <span className="text-xs text-[var(--lodale-ink-muted)]">{r.category || "General"}</span>,
+    },
+    {
+      key: "priority",
+      label: "Urgency",
+      render: (r) => {
+        const urg = String(r.priority || r.urgency || "normal").toLowerCase();
+        return (
+          <Badge variant={urg === "urgent" || urg === "high" ? "danger" : "neutral"} className="capitalize">
+            {urg}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (r) => {
+        const chip = maintChip(r.status);
+        return <StatusChip status={chip.status} label={chip.label} />;
+      },
+    },
+    {
+      key: "created_at",
+      label: "Reported",
+      render: (r) => <span className="text-xs text-[var(--lodale-ink-muted)]">{r.created_at ? formatDate(r.created_at) : "—"}</span>,
+    },
+    {
+      key: "actions",
+      label: "",
+      align: "right",
+      render: (r) => (
+        <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); setSelected(r); }}>
+          View
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -130,6 +275,43 @@ export default function TenantMaintenance() {
           <Button onClick={() => setNewOpen(true)}>
             <Plus className="h-4 w-4" /> New Request
           </Button>
+        }
+      />
+
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: "all", label: `All (${statusCounts.all})` },
+          { id: "open", label: `Open (${statusCounts.open})` },
+          { id: "in_progress", label: `In Progress (${statusCounts.in_progress})` },
+          { id: "resolved", label: `Resolved (${statusCounts.resolved})` },
+          { id: "closed", label: `Closed (${statusCounts.closed})` },
+        ].map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => setStatusFilter(chip.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
+              statusFilter === chip.id
+                ? "bg-[var(--lodale-primary)] text-white border-[var(--lodale-primary)]"
+                : "bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] border-[var(--lodale-border)] hover:text-[var(--lodale-ink)]"
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+
+      <FilterBar
+        search={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search maintenance requests..."
+        filters={
+          <Select
+            id="mnt-filter-cat"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            options={[{ value: "all", label: "All categories" }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
+          />
         }
       />
 
@@ -144,7 +326,7 @@ export default function TenantMaintenance() {
 
       {loading ? (
         <div className="space-y-4"><SkeletonCard /><SkeletonCard /></div>
-      ) : requests.length === 0 ? (
+      ) : filteredRequests.length === 0 ? (
         <EmptyState
           icon={Wrench}
           title="No maintenance requests"
@@ -152,31 +334,12 @@ export default function TenantMaintenance() {
           action={<Button onClick={() => setNewOpen(true)}>New Request</Button>}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {requests.map((r) => {
-            const chip = maintChip(r.status);
-            return (
-              <Card
-                key={r.id}
-                className="cursor-pointer hover:border-[var(--lodale-primary)] transition-colors"
-              >
-                <CardContent className="space-y-2" onClick={() => setSelected(r)}>
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">{r.title || r.category || "Repair Request"}</h3>
-                    <StatusChip status={chip.status} label={chip.label} />
-                  </div>
-                  <p className="text-xs text-[var(--lodale-ink-muted)] line-clamp-2">{r.description}</p>
-                  <div className="flex items-center justify-between pt-2 text-xs text-[var(--lodale-ink-muted)]">
-                    <Badge variant={String(r.urgency).toLowerCase() === "urgent" ? "danger" : "neutral"}>
-                      {r.urgency || "Normal"}
-                    </Badge>
-                    <span>{r.created_at ? formatDate(r.created_at) : "—"}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <Table
+          columns={columns}
+          data={filteredRequests}
+          keyField="id"
+          onRowClick={(r) => setSelected(r)}
+        />
       )}
 
       {/* New Request Modal */}
@@ -198,13 +361,7 @@ export default function TenantMaintenance() {
               label="Category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              options={[
-                { value: "Plumbing", label: "Plumbing" },
-                { value: "Electrical", label: "Electrical" },
-                { value: "Appliances", label: "Appliances" },
-                { value: "Structural", label: "Structural" },
-                { value: "Other", label: "Other" },
-              ]}
+              options={CATEGORIES.map((c) => ({ value: c, label: c }))}
             />
             <Select
               id="mnt-urg"
@@ -239,13 +396,13 @@ export default function TenantMaintenance() {
         footer={
           selected && (
             <div className="flex gap-2">
-              {String(selected.status).toLowerCase() !== "resolved" && (
-                <Button onClick={() => handleStatusChange(selected, "resolved", "Marked as resolved.")}>
+              {String(selected.status).toLowerCase() === "resolved" && (
+                <Button onClick={() => handleConfirmResolved(selected)}>
                   <CheckCircle2 className="h-4 w-4" /> Confirm resolved
                 </Button>
               )}
               {canReopenWithin7Days(selected) && (
-                <Button variant="secondary" onClick={() => handleStatusChange(selected, "open", "Request reopened.")}>
+                <Button variant="secondary" onClick={() => handleReopen(selected)}>
                   <RotateCcw className="h-4 w-4" /> Reopen
                 </Button>
               )}
@@ -266,22 +423,19 @@ export default function TenantMaintenance() {
                   {
                     id: "prog",
                     title: "In Progress",
-                    status: ["in_progress", "assigned", "resolved", "completed"].includes(String(selected.status).toLowerCase()) ? "done" : "active",
+                    status: ["acknowledged", "assigned", "in_progress", "resolved", "completed", "closed"].includes(String(selected.status).toLowerCase()) ? "done" : "active",
                   },
                   {
                     id: "res",
                     title: "Resolved",
-                    status: ["resolved", "completed"].includes(String(selected.status).toLowerCase()) ? "done" : "pending",
+                    status: ["resolved", "completed", "closed"].includes(String(selected.status).toLowerCase()) ? "done" : "pending",
                   },
                 ]}
               />
             </div>
 
             <div className="space-y-3 pt-2 border-t border-[var(--lodale-border)]">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Comments</h4>
-                <PreviewTag />
-              </div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Comments</h4>
               {comments.length === 0 ? (
                 <p className="text-xs text-[var(--lodale-ink-muted)]">No comments yet.</p>
               ) : (
@@ -309,4 +463,3 @@ export default function TenantMaintenance() {
     </div>
   );
 }
-

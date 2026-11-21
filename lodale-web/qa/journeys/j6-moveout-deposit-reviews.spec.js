@@ -21,7 +21,7 @@ test.describe("J6: Move-out, deposit, double-blind reviews, flagged review moder
       phone: "08036000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord.token, body: { accepted: true } });
 
     const tenant = await apiRegisterWithNin({
       role: "tenant",
@@ -120,7 +120,7 @@ test.describe("J6: Move-out, deposit, double-blind reviews, flagged review moder
       },
     });
     expect(lReview.status).toBe(201);
-    const lReviewId = (lReview.data?.rating || lReview.data).id;
+    const lReviewId = lReview.data?.id || lReview.data?.rating?.id;
 
     // 4. Tenant flags landlord's review -> Admin moderates (hide / keep / warn_author)
     const flagRes = await apiCall("POST", `/ratings/${lReviewId}/flag`, {

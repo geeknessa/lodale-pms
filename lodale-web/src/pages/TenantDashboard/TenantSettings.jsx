@@ -32,7 +32,7 @@ import {
 import { useTheme } from "../../context/ThemeContext";
 import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
-import { requestNameCorrection, saveLandlordSettingsSection } from "../../services/mock/settingsMock";
+import { saveLandlordSettingsSection } from "../../services/mock/settingsMock";
 import { triggerToast } from "../../context/ToastContext";
 
 const SECTIONS = [
@@ -65,8 +65,6 @@ export default function TenantSettings() {
     verifiedAt: new Date().toISOString(),
   });
   const [nameFixOpen, setNameFixOpen] = useState(false);
-  const [requestedName, setRequestedName] = useState("");
-  const [nameReason, setNameReason] = useState("");
 
   const [channels, setChannels] = useState({ inApp: true, email: true, sms: true, whatsapp: false });
   const [reminderTiming, setReminderTiming] = useState("7");
@@ -178,8 +176,8 @@ export default function TenantSettings() {
                 <CardContent>
                   <form onSubmit={handleSaveAccount} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Input id="tacc-fn" label="First Name" value={account.firstName} onChange={(e) => setAccount((a) => ({ ...a, firstName: e.target.value }))} />
-                      <Input id="tacc-ln" label="Last Name" value={account.lastName} onChange={(e) => setAccount((a) => ({ ...a, lastName: e.target.value }))} />
+                      <Input id="tacc-fn" label="First Name (Locked to NIN)" value={account.firstName} disabled />
+                      <Input id="tacc-ln" label="Last Name (Locked to NIN)" value={account.lastName} disabled />
                       <Input id="tacc-phone" label="Phone" value={account.phone} onChange={(e) => setAccount((a) => ({ ...a, phone: e.target.value }))} />
                       <Input id="tacc-email" label="Email" type="email" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
                     </div>
@@ -364,31 +362,26 @@ export default function TenantSettings() {
       <Modal
         isOpen={nameFixOpen}
         onClose={() => setNameFixOpen(false)}
-        title="Request Name Correction"
+        title="How to Update Your Legal Name"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setNameFixOpen(false)}>Cancel</Button>
-            <Button
-              onClick={async () => {
-                if (!requestedName.trim()) {
-                  triggerToast("Enter the corrected legal name.", "error");
-                  return;
-                }
-                await requestNameCorrection({ currentName: ninInfo.lockedName, requestedName: requestedName.trim(), reason: nameReason.trim() });
-                triggerToast("Name correction request submitted.", "success");
-                setNameFixOpen(false);
-                setRequestedName("");
-                setNameReason("");
-              }}
+            <Button variant="secondary" onClick={() => setNameFixOpen(false)}>Close</Button>
+            <a
+              href="mailto:support@lodale.com?subject=Legal%20Name%20Update"
+              className="inline-flex items-center justify-center rounded-[12px] bg-[var(--lodale-primary)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
             >
-              Submit Request
-            </Button>
+              Contact Support
+            </a>
           </>
         }
       >
-        <div className="space-y-4">
-          <Input id="tfix-name" label="Requested Legal Name" value={requestedName} onChange={(e) => setRequestedName(e.target.value)} />
-          <Input id="tfix-reason" label="Reason" value={nameReason} onChange={(e) => setNameReason(e.target.value)} />
+        <div className="space-y-3 text-sm text-[var(--lodale-ink-muted)]">
+          <p>
+            Your legal name on Lodale is locked to the record confirmed from NIMC so leases and receipts remain legally valid.
+          </p>
+          <p>
+            To change your legal name, update your record at a NIMC enrolment centre and then contact Lodale Support.
+          </p>
         </div>
       </Modal>
 

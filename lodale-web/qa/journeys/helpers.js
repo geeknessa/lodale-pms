@@ -161,7 +161,7 @@ export async function uiAcceptFeeDisclosure(page) {
   if (!(await cb.isChecked())) {
     await cb.check();
   }
-  await page.getByRole("button", { name: /I understand and continue/i }).click();
+  await page.getByRole("button", { name: /Accept and continue|I understand and continue/i }).click();
   await page.waitForURL(/\/dashboard\/landlord/, { timeout: 15000 });
 }
 

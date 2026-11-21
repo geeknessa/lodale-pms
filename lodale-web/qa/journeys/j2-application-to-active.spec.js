@@ -24,12 +24,12 @@ test.describe("J2: Application -> Request info -> Manager recommend -> Approve -
       password: "Password123!",
     });
     // Accept L0 fee disclaimer
-    await apiCall("POST", "/fees/acknowledge", { token: landlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord.token, body: { accepted: true } });
 
     const tenant1 = await apiRegisterWithNin({
       role: "tenant",
       nin: "22222222222",
-      email: "tenant1.j2@lodale.test",
+      email: "tenant1.j2@example.com",
       phone: "08031000002",
       password: "Password123!",
     });
@@ -234,7 +234,7 @@ test.describe("J2: Application -> Request info -> Manager recommend -> Approve -
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     try {
-      await uiSignIn(page, { email: "tenant1.j2@lodale.test", password: "Password123!" });
+      await uiSignIn(page, { email: "tenant1.j2@example.com", password: "Password123!" });
       await page.goto(`${FRONTEND_URL}/dashboard/tenant/home`, { waitUntil: "networkidle" });
       await expect(page.getByText(/Ikoyi Crest/i)).toBeVisible({ timeout: 15000 });
     } finally {

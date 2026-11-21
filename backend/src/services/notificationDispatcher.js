@@ -18,6 +18,46 @@ function writeOutbox(channel, payload) {
   return filename;
 }
 
+export function inferCategoryFromType(type = "", link = "") {
+  const t = String(type || "").toLowerCase();
+  const l = String(link || "").toLowerCase();
+  if (l.includes("/applications") || t.includes("application") || t.includes("offer") || t.includes("recommend")) return "applications";
+  if (l.includes("/maintenance") || t.includes("maintenance") || t.includes("repair")) return "maintenance";
+  if (l.includes("/documents") || t.includes("lease")) return "documents";
+  if (l.includes("/receipts") || l.includes("/finance") || l.includes("/payments") || t.includes("payment") || t.includes("invoice") || t.includes("rent") || t.includes("refund")) return "finance";
+  if (l.includes("/chat") || t.includes("chat") || t.includes("message")) return "chat";
+  if (l.includes("/managers") || t.includes("manager") || t.includes("approval")) return "managers";
+  if (l.includes("/listings") || t.includes("listing") || t.includes("property")) return "listings";
+  if (l.includes("/reviews") || t.includes("review") || t.includes("rating")) return "reviews";
+  if (l.includes("/users") || t.includes("verification")) return "users";
+  if (l.includes("/support") || t.includes("support")) return "support";
+  if (l.includes("/search") || t.includes("saved_search")) return "search";
+  return "general";
+}
+
+/**
+ * Resolves all open notifications tied to an entity across ALL users (cross-user clearing).
+ */
+export async function resolveNotificationsForEntity(dbClient, entityType, entityId, { userId = null } = {}) {
+  const runner = dbClient || pool;
+  if (!entityType || !entityId) return 0;
+  const params = [String(entityType), String(entityId)];
+  let sql = `UPDATE notifications
+             SET resolved_at = COALESCE(resolved_at, NOW()),
+                 is_read = TRUE
+             WHERE resolved_at IS NULL
+               AND (
+                 (entity_type = $1 AND entity_id = $2)
+                 OR (reference_type = $1 AND reference_id::text = $2)
+               )`;
+  if (userId) {
+    params.push(userId);
+    sql += ` AND user_id = $3`;
+  }
+  const res = await runner.query(sql, params);
+  return res.rowCount || 0;
+}
+
 /**
  * Dispatches a notification across requested channels (in_app, email, sms, whatsapp).
  * In dev/test, external channels write to backend/.data/outbox/ and never return secrets to callers.
@@ -28,11 +68,15 @@ export async function dispatchNotification(
     landlordId = null,
     type = "general",
     eventType = "general",
+    kind = "update",
+    category = null,
     title,
     body,
     link = "",
     referenceType = null,
     referenceId = null,
+    entityType = null,
+    entityId = null,
     channels = ["in_app"],
     email = null,
     phone = null,
@@ -42,15 +86,34 @@ export async function dispatchNotification(
 ) {
   const runner = dbClient || pool;
   const results = {};
+  const finalKind = kind === "action" ? "action" : "update";
+  const finalCategory = category || inferCategoryFromType(type || eventType, link);
+  const finalEntityType = entityType || referenceType || null;
+  const finalEntityId = entityId || (referenceId ? String(referenceId) : null);
 
   if (channels.includes("in_app") && userId) {
     const { rows } = await runner.query(
       `INSERT INTO notifications (
-         user_id, landlord_id, type, event_type, title, body, message, link, reference_type, reference_id, channel, is_read
+         user_id, landlord_id, type, event_type, kind, category, title, body, message,
+         link, reference_type, reference_id, entity_type, entity_id, channel, is_read
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, 'in_app', false)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, 'in_app', false)
        RETURNING id`,
-      [userId, landlordId, type, eventType, title, body, link, referenceType, referenceId]
+      [
+        userId,
+        landlordId,
+        type,
+        eventType,
+        finalKind,
+        finalCategory,
+        title,
+        body,
+        link,
+        referenceType,
+        referenceId,
+        finalEntityType,
+        finalEntityId,
+      ]
     );
     results.in_app = { ok: true, id: rows[0]?.id };
   }
@@ -75,4 +138,3 @@ export async function dispatchNotification(
 
   return results;
 }
-

@@ -75,15 +75,14 @@ export default function SignUp({ inviteContext = null }) {
   // Step 3: Lookup states
   const [lookupStatus, setLookupStatus] = useState("idle"); // "idle" | "loading" | "found" | "not_found" | "too_many" | "down" | "already_registered" | "correction"
   const [lockedName, setLockedName] = useState("");
+  const [identityToken, setIdentityToken] = useState("");
   const [lookupErrorMsg, setLookupErrorMsg] = useState("");
-  const [correctionName, setCorrectionName] = useState("");
-  const [correctionReason, setCorrectionReason] = useState("");
   const [notifyEmail, setNotifyEmail] = useState("");
   const [downSim, setDownSim] = useState(isIdentityServiceDownSimulated);
 
   // Step 4: Contact & OTP & Password
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState(inviteContext?.email || "");
+  const [phone, setPhone] = useState(inviteContext?.phone || "");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpVerified, setOtpVerified] = useState(false);
@@ -92,7 +91,7 @@ export default function SignUp({ inviteContext = null }) {
 
   // Step 5: Role details
   const [propertyCount, setPropertyCount] = useState("");
-  const [managerAccepted, setManagerAccepted] = useState(false);
+  const [managerAccepted, setManagerAccepted] = useState(Boolean(inviteContext?.role === "manager"));
 
   // Step 6: Welcome
   const [guidedTour, setGuidedTour] = useState(true);
@@ -102,6 +101,9 @@ export default function SignUp({ inviteContext = null }) {
 
   useEffect(() => {
     if (inviteContext?.role) setRole(inviteContext.role);
+    if (inviteContext?.email) setEmail(inviteContext.email);
+    if (inviteContext?.phone) setPhone(inviteContext.phone);
+    if (inviteContext?.role === "manager") setManagerAccepted(true);
   }, [inviteContext]);
 
   // Helper to map logical step name
@@ -128,6 +130,7 @@ export default function SignUp({ inviteContext = null }) {
     try {
       const res = await identityService.lookupNin(nin);
       setLockedName(res.fullName);
+      if (res.identityToken) setIdentityToken(res.identityToken);
       setLookupStatus("found");
     } catch (err) {
       const code = err?.code || "";
@@ -169,26 +172,6 @@ export default function SignUp({ inviteContext = null }) {
     triggerToast("Alternative ID submitted for manual review.", "info");
   };
 
-  const handleSubmitCorrection = async (e) => {
-    e.preventDefault();
-    if (!correctionName.trim()) {
-      triggerToast("Enter your correct legal name.", "error");
-      return;
-    }
-    await submitVerificationRequest({
-      type: "name_correction",
-      role,
-      ninLast4: nin.slice(-4),
-      returnedName: lockedName,
-      requestedName: correctionName.trim(),
-      reason: correctionReason.trim(),
-    });
-    setLockedName(correctionName.trim());
-    setIsPendingReview(true);
-    triggerToast("Correction request logged for admin review.", "info");
-    setStep(steps.indexOf("Contact"));
-  };
-
   const handleFinishAccount = async () => {
     setSubmitting(true);
     setSubmitErr("");
@@ -202,6 +185,8 @@ export default function SignUp({ inviteContext = null }) {
         lastName,
         role,
         primary_role: role,
+        identityToken: identityToken || undefined,
+        inviteToken: inviteContext?.token || undefined,
         nin: noNinMode ? undefined : nin,
         propertyCount: propertyCount ? Number(propertyCount) : undefined,
         id_verification_status: isPendingReview ? "pending" : "verified",
@@ -216,7 +201,8 @@ export default function SignUp({ inviteContext = null }) {
       safeSetItem("session", "isAuthenticated", "true");
       safeSetItem("session", "userRole", role);
       safeSetItem("session", "primary_role", role);
-      safeSetItem("session", "id_verification_status", isPendingReview ? "pending" : "verified");
+      if (userObj.id) safeSetItem("session", "db_user_id", String(userObj.id));
+      safeSetItem("session", "id_verification_status", userObj.id_verification_status || (isPendingReview ? "pending" : "verified"));
       safeSetJSON("session", "lodale_user", userObj);
       if (role === "landlord") {
         safeSetItem("session", "lodale_fee_ack_required", "true");
@@ -427,21 +413,23 @@ export default function SignUp({ inviteContext = null }) {
                 )}
 
                 {lookupStatus === "correction" && (
-                  <form onSubmit={handleSubmitCorrection} className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h2 className="font-display text-xl font-bold">Name Correction Request</h2>
-                      <PreviewTag />
-                    </div>
-                    <p className="text-xs text-[var(--lodale-ink-muted)]">
-                      Submit your correct legal name for Lodale Admin verification.
+                  <div className="space-y-4">
+                    <h2 className="font-display text-xl font-bold">Name returned by NIMC does not match?</h2>
+                    <p className="text-sm text-[var(--lodale-ink-muted)]">
+                      Lodale cannot edit or override legal names returned by NIMC. Please double-check your 11-digit NIN or visit a NIMC enrolment centre to update your record.
                     </p>
-                    <Input id="corr-name" label="Your Correct Legal Name" value={correctionName} onChange={(e) => setCorrectionName(e.target.value)} />
-                    <Input id="corr-reason" label="Reason / Note" value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} placeholder="e.g. Marriage certificate or spelling discrepancy" />
-                    <div className="flex justify-between">
-                      <Button type="button" variant="ghost" onClick={() => setLookupStatus("found")}>Back</Button>
-                      <Button type="submit">Submit Request & Continue</Button>
+                    <div className="flex justify-between items-center pt-2">
+                      <Button type="button" variant="secondary" onClick={() => setStep(steps.indexOf("NIN"))}>
+                        Re-enter NIN
+                      </Button>
+                      <a
+                        href="mailto:support@lodale.com?subject=NIN%20Name%20Help"
+                        className="text-sm font-semibold text-[var(--lodale-primary)] hover:underline"
+                      >
+                        Contact Support
+                      </a>
                     </div>
-                  </form>
+                  </div>
                 )}
 
                 {lookupStatus === "not_found" && (
@@ -514,11 +502,26 @@ export default function SignUp({ inviteContext = null }) {
                   <Badge variant="verified"><Lock className="h-3 w-3" /> {lockedName}</Badge>
                 </div>
 
-                <Input id="su-email" label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                <Input
+                  id="su-email"
+                  label="Email"
+                  type="email"
+                  value={email}
+                  disabled={Boolean(inviteContext?.email)}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
 
                 <div className="flex items-end gap-2">
                   <div className="flex-1">
-                    <Input id="su-phone" label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 803 000 0000" />
+                    <Input
+                      id="su-phone"
+                      label="Phone Number"
+                      value={phone}
+                      disabled={Boolean(inviteContext?.phone)}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+234 803 000 0000"
+                    />
                   </div>
                   <Button
                     type="button"

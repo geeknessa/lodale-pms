@@ -50,6 +50,8 @@ const LandlordManagerDetail = lazy(() => import("./pages/LandlordDashboard/Manag
 const LandlordProfile = lazy(() => import("./pages/LandlordDashboard/ProfilePage"));
 const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const InvitePage = lazy(() => import("./pages/InvitePage"));
+const AdminInvitePage = lazy(() => import("./pages/AdminInvitePage"));
+const PaymentCallbackPage = lazy(() => import("./pages/PaymentCallbackPage"));
 const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
 const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
 const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
@@ -242,7 +244,9 @@ export default function App() {
                   <Route path="/signup" element={<SignUp />} />
                   <Route path="/verify" element={<Navigate to="/signup" replace />} />
                   <Route path="/verify/:code" element={<VerifyReceiptPage />} />
+                  <Route path="/invite/admin/:token" element={<AdminInvitePage />} />
                   <Route path="/invite/:token" element={<InvitePage />} />
+                  <Route path="/payments/callback" element={<PaymentCallbackPage />} />
                   <Route path="/guarantor/:token" element={<GuarantorPage />} />
                   <Route path="/documents/lease/:id/print" element={<LeasePrintPage />} />
                   <Route path="/documents/receipt/:id/print" element={<ReceiptPrintPage />} />
@@ -275,7 +279,6 @@ export default function App() {
                     <Route path="dashboard" element={<Navigate to="/admin/overview" replace />} />
                     <Route path="overview" element={<AdminOverview />} />
                     <Route path="users" element={<AdminUsers />} />
-                    <Route path="verifications" element={<Navigate to="/admin/users?tab=verifications" replace />} />
                     <Route path="listings" element={<AdminListings />} />
                     <Route path="requests" element={<Navigate to="/admin/listings?tab=flagged" replace />} />
                     <Route path="reviews" element={<AdminReviews />} />

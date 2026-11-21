@@ -33,12 +33,12 @@ test.describe("J3: Rent cycle, reminders (test clock), overdue/late fee, 3% fee 
       phone: "08033000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord.token, body: { accepted: true } });
 
     const tenant = await apiRegisterWithNin({
       role: "tenant",
       nin: "22222222222",
-      email: "tenant.j3@lodale.test",
+      email: "tenant.j3@example.com",
       phone: "08033000002",
       password: "Password123!",
     });
@@ -106,7 +106,7 @@ test.describe("J3: Rent cycle, reminders (test clock), overdue/late fee, 3% fee 
 
     const notifs7 = await getNotificationsFor(tenant.token);
     expect(notifs7.some((n) => String(n.type || n.event_type).includes("rent_reminder"))).toBeTruthy();
-    expect(readOutboxEntries().some((e) => e.to === "tenant.j3@lodale.test" && String(e.type).includes("rent_reminder"))).toBeTruthy();
+    expect(readOutboxEntries().some((e) => e.to === "tenant.j3@example.com" && String(e.type).includes("rent_reminder"))).toBeTruthy();
 
     // 3. Advance clock to +4 days past due -> overdue + late fee check (on inv2 so inv1 stays clean ₦350,000!)
     const inv2 = rentInvoices[1];
@@ -188,17 +188,20 @@ test.describe("J3: Rent cycle, reminders (test clock), overdue/late fee, 3% fee 
     const lCtx = await browser.newContext();
     try {
       const tPage = await tCtx.newPage();
-      await uiSignIn(tPage, { email: "tenant.j3@lodale.test", password: "Password123!" });
+      await uiSignIn(tPage, { email: "tenant.j3@example.com", password: "Password123!" });
       await tPage.goto(`${FRONTEND_URL}/dashboard/tenant/receipts`, { waitUntil: "networkidle" });
-      await expect(tPage.getByText(/350,000/)).toBeVisible({ timeout: 15000 });
+      await tPage.getByRole("tab", { name: /Paid/i }).click();
+      await expect(tPage.getByText(/350,000/).first()).toBeVisible({ timeout: 15000 });
       expect(await tPage.locator("body").innerText()).not.toContain("10,500");
 
       const lPage = await lCtx.newPage();
       await uiSignIn(lPage, { email: "landlord.j3@lodale.test", password: "Password123!" });
       await lPage.goto(`${FRONTEND_URL}/dashboard/landlord/finance/receipts`, { waitUntil: "networkidle" });
-      await expect(lPage.getByText(/350,000/)).toBeVisible({ timeout: 15000 });
-      await expect(lPage.getByText(/10,500/)).toBeVisible({ timeout: 15000 });
-      await expect(lPage.getByText(/339,500/)).toBeVisible({ timeout: 15000 });
+      await lPage.getByRole("tab", { name: /Receipts/i }).click();
+      await expect(lPage.getByText(/350,000/).first()).toBeVisible({ timeout: 15000 });
+      await lPage.getByText(/350,000/).first().click();
+      await expect(lPage.getByText(/10,500/).first()).toBeVisible({ timeout: 15000 });
+      await expect(lPage.getByText(/339,500/).first()).toBeVisible({ timeout: 15000 });
     } finally {
       await tCtx.close();
       await lCtx.close();

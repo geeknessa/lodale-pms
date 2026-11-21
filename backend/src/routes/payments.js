@@ -186,20 +186,25 @@ router.post(
       ]
     );
 
-    res.status(201).json({
+    const responsePayload = {
       reference,
       authorizationUrl: psData.authorization_url,
       accessCode: psData.access_code,
       amountKobo: feeCalc.totalKobo,
-      feeBasisKobo: feeCalc.basisKobo,
-      platformFeeBps: feeSettings.platform_fee_bps,
-      platformFeeKobo: feeCalc.feeKobo,
-      landlordNetKobo: feeCalc.netKobo,
-      feeSettingsVersion: feeSettings.version,
-      paystackFeeBearer: feeSettings.paystack_fee_bearer,
-      feeBelowProcessingCost,
       splitSkipped,
-    });
+    };
+
+    if (req.user.role !== "tenant") {
+      responsePayload.feeBasisKobo = feeCalc.basisKobo;
+      responsePayload.platformFeeBps = feeSettings.platform_fee_bps;
+      responsePayload.platformFeeKobo = feeCalc.feeKobo;
+      responsePayload.landlordNetKobo = feeCalc.netKobo;
+      responsePayload.feeSettingsVersion = feeSettings.version;
+      responsePayload.paystackFeeBearer = feeSettings.paystack_fee_bearer;
+      responsePayload.feeBelowProcessingCost = feeBelowProcessingCost;
+    }
+
+    res.status(201).json(responsePayload);
   })
 );
 
@@ -249,7 +254,7 @@ router.get(
           status: settled.status,
           receiptId: settled.receipt?.id || null,
           receiptNumber: settled.receipt?.receipt_number || null,
-          breakdown: settled.breakdown || null,
+          ...(req.user.role !== "tenant" ? { breakdown: settled.breakdown || null } : {}),
         });
       }
       if (verified && ["failed", "abandoned"].includes(String(verified.status).toLowerCase())) {

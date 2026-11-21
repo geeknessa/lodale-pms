@@ -160,17 +160,31 @@ export const PropertyModel = {
         if (!u.unit_name || !u.unit_name.trim()) continue;
         const bId = u.block_name && blockIdMap[u.block_name.trim()] ? blockIdMap[u.block_name.trim()] : null;
         const unitImgs = Array.isArray(u.images) ? u.images : (Array.isArray(u.photos) ? u.photos : []);
+        const unitRent = Number(u.rent_amount) || Number(rent_amount) || 0;
+        const annualRentKobo = u.annual_rent_kobo !== undefined ? Number(u.annual_rent_kobo) : Math.round(unitRent * 100);
+        const serviceChargeKobo = u.service_charge_kobo !== undefined ? Number(u.service_charge_kobo) : Math.round(Number(u.service_charge || 0) * 100);
+        const cautionDepositKobo = u.caution_deposit_kobo !== undefined ? Number(u.caution_deposit_kobo) : Math.round(Number(u.caution_deposit || 0) * 100);
+        const rawPlan = String(u.payment_plan || u.rent_period || 'annual').toLowerCase();
+        const paymentPlan = rawPlan === 'bi-annual' ? 'bi_annual' : rawPlan === 'annually' ? 'annual' : rawPlan;
         await pool.query(`
-          INSERT INTO property_units (property_id, block_id, unit_name, bedrooms, bathrooms, rent_amount, rent_period, status, description, amenities, rules, images)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          INSERT INTO property_units (
+            property_id, block_id, unit_name, bedrooms, bathrooms, rent_amount, rent_period,
+            annual_rent_kobo, service_charge_kobo, caution_deposit_kobo, payment_plan,
+            status, description, amenities, rules, images
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         `, [
           property.id,
           bId,
           u.unit_name.trim(),
           parseInteger(u.bedrooms, finalBedrooms),
           parseInteger(u.bathrooms, finalBathrooms),
-          Number(u.rent_amount) || Number(rent_amount) || 0,
-          u.rent_period || 'annually',
+          unitRent,
+          u.rent_period || paymentPlan,
+          annualRentKobo,
+          serviceChargeKobo,
+          cautionDepositKobo,
+          paymentPlan,
           u.status || 'vacant',
           u.description || '',
           u.amenities || '',
@@ -179,17 +193,19 @@ export const PropertyModel = {
         ]);
       }
     } else {
-      // If single unit property without explicit units array, create default 1 unit
+      const unitRent = Number(rent_amount) || 0;
       await pool.query(`
-        INSERT INTO property_units (property_id, unit_name, bedrooms, bathrooms, rent_amount, rent_period, status)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO property_units (property_id, unit_name, bedrooms, bathrooms, rent_amount, rent_period, annual_rent_kobo, payment_plan, status)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       `, [
         property.id,
         'Main Unit',
         finalBedrooms,
         finalBathrooms,
-        Number(rent_amount) || 0,
-        'annually',
+        unitRent,
+        'annual',
+        Math.round(unitRent * 100),
+        'annual',
         'vacant'
       ]);
     }
@@ -213,10 +229,11 @@ export const PropertyModel = {
         FROM property_units u 
         LEFT JOIN property_blocks b ON u.block_id = b.id 
         WHERE u.property_id = $1 
-        ORDER BY u.created_at ASC
+        ORDER BY u.unit_name ASC
       `, [propertyId]);
       return res.rows;
     } catch (e) {
+      console.error("[PropertyModel.getUnits]", e.message);
       return [];
     }
   },

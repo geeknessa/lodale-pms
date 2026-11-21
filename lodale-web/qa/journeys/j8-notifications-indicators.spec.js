@@ -21,7 +21,7 @@ test.describe("J8: Notifications & sidebar indicators — light up, pulse stops 
       phone: "08038000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord.token, body: { accepted: true } });
 
     const tenant = await apiRegisterWithNin({
       role: "tenant",

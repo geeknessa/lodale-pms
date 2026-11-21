@@ -1,7 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import { pool } from "../db/db.js";
-import { requireAuth, resolveScope } from "../middlewares/authMiddleware.js";
+import { requireAuth, requirePermission, resolveScope } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { createSignedFileToken, saveValidatedFile } from "../services/storageService.js";
@@ -72,6 +72,7 @@ router.post(
 
 router.patch(
   "/:id",
+  requirePermission("edit_properties"),
   asyncHandler(async (req, res) => {
     const ownerId = req.scope?.landlordId || req.user.id;
     const { name, sharedWithTenant, reuseInApplications } = req.body || {};
@@ -92,6 +93,7 @@ router.patch(
 
 router.delete(
   "/:id",
+  requirePermission("edit_properties"),
   asyncHandler(async (req, res) => {
     const ownerId = req.scope?.landlordId || req.user.id;
     const { rowCount } = await pool.query(

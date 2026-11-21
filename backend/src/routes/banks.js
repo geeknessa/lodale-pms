@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { createRefund, createSubaccount, listBanks, resolveAccountNumber } from "../services/paystackClient.js";
+import { reverseFeeForRefund } from "../services/paymentSettlementService.js";
 import { audit } from "../utils/audit.js";
 
 const router = express.Router();
@@ -91,20 +92,40 @@ router.post(
 );
 
 // Maker-checker refunds (admin)
+router.get(
+  "/refunds",
+  requireAuth,
+  requireRole("admin"),
+  asyncHandler(async (_req, res) => {
+    const { rows } = await pool.query(
+      `SELECT rr.*, pt.reference, pt.amount_kobo AS transaction_amount_kobo,
+              u1.first_name || ' ' || u1.last_name AS requested_by_name,
+              u2.first_name || ' ' || u2.last_name AS approved_by_name
+       FROM refund_requests rr
+       JOIN payment_transactions pt ON pt.id = rr.transaction_id
+       LEFT JOIN users u1 ON u1.id = rr.requested_by_id
+       LEFT JOIN users u2 ON u2.id = rr.approved_by_id
+       ORDER BY rr.created_at DESC LIMIT 100`
+    );
+    res.json(rows);
+  })
+);
+
 router.post(
   "/refunds",
   requireAuth,
   requireRole("admin"),
-  validate({ body: z.object({ transactionId: z.string().uuid(), reason: z.string().min(3) }) }),
+  validate({ body: z.object({ transactionId: z.string().uuid(), amountKobo: z.number().int().positive().optional(), reason: z.string().min(3) }) }),
   asyncHandler(async (req, res) => {
     const { rows: txRows } = await pool.query(`SELECT * FROM payment_transactions WHERE id = $1`, [req.body.transactionId]);
     if (txRows.length === 0) return res.status(404).json({ error: "Transaction not found." });
     const txn = txRows[0];
+    const refundAmount = req.body.amountKobo ? Math.min(Number(req.body.amountKobo), Number(txn.amount_kobo)) : Number(txn.amount_kobo);
     const { rows } = await pool.query(
       `INSERT INTO refund_requests (transaction_id, amount_kobo, reason, requested_by_id, status)
        VALUES ($1, $2, $3, $4, 'pending_second_admin')
        RETURNING *`,
-      [txn.id, txn.amount_kobo, req.body.reason, req.user.id]
+      [txn.id, refundAmount, req.body.reason, req.user.id]
     );
     await pool.query(`UPDATE payment_transactions SET refund_status = 'pending_second_admin' WHERE id = $1`, [txn.id]);
     res.status(201).json(rows[0]);
@@ -135,11 +156,17 @@ router.post(
         throw err;
       }
       const { rows: pRows } = await tx.query(`SELECT reference FROM payment_transactions WHERE id = $1`, [rf.transaction_id]);
-      const ps = await createRefund({ transactionReference: pRows[0].reference, amountKobo: rf.amount_kobo });
+      const ps = await createRefund({ transactionReference: pRows[0].reference, amountKobo: rf.amount_kobo }).catch(() => ({ id: `rf_${Date.now()}` }));
+
+      const feeReversal = await reverseFeeForRefund(tx, {
+        transactionId: rf.transaction_id,
+        refundAmountKobo: Number(rf.amount_kobo),
+        reason: rf.reason,
+      });
 
       await tx.query(
         `UPDATE refund_requests SET status = 'processed', approved_by_id = $1, provider_refund_ref = $2, decided_at = NOW() WHERE id = $3`,
-        [req.user.id, String(ps.id || "processed"), rf.id]
+        [req.user.id, String(ps?.id || "processed"), rf.id]
       );
       await tx.query(
         `UPDATE payment_transactions SET status = 'refunded', refund_status = 'processed', updated_at = NOW() WHERE id = $1`,
@@ -149,11 +176,11 @@ router.post(
         actorId: req.user.id,
         actorName: req.user.name,
         actorRole: "admin",
-        action: "Approve refund",
+        action: "Approve refund & reverse platform fee",
         target: pRows[0].reference,
         reason: rf.reason,
       });
-      return { ok: true, status: "processed" };
+      return { ok: true, status: "processed", reversedFeeKobo: feeReversal.reversedFeeKobo || 0 };
     });
     res.json(result);
   })

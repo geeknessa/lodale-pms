@@ -1,15 +1,18 @@
 import { pool } from '../db/db.js';
+import { dispatchNotification, resolveNotificationsForEntity } from '../services/notificationDispatcher.js';
 
 // @desc    Apply for a property
 // @route   POST /api/applications
 // @access  Private (Tenant)
 export const applyForProperty = async (req, res) => {
   const { 
-    propertyId, 
+    propertyId,
+    unitId = null,
     notes,
     monthlyIncome,
     employmentStatus,
     employerName,
+    employer,
     occupation,
     maritalStatus,
     dependants,
@@ -51,7 +54,7 @@ export const applyForProperty = async (req, res) => {
         tenantId,
         safeIncome,
         employmentStatus || null,
-        employerName || null,
+        employerName || employer || null,
         occupation || null,
         maritalStatus || null,
         safeDependants,
@@ -62,15 +65,15 @@ export const applyForProperty = async (req, res) => {
       ]
     );
 
-    // 2. Insert application record
+    // 2. Insert application record (including unit_id when supplied)
     const newApp = await pool.query(
-      `INSERT INTO property_applications (property_id, tenant_id, notes) 
-       VALUES ($1, $2, $3) 
+      `INSERT INTO property_applications (property_id, unit_id, tenant_id, notes) 
+       VALUES ($1, $2, $3, $4) 
        RETURNING *`,
-      [propertyId, tenantId, notes || null]
+      [propertyId, unitId || null, tenantId, notes || null]
     );
 
-    // 3. Create notification for the landlord
+    // 3. Dispatch action notification to landlord (and any active assigned managers)
     try {
       const propRes = await pool.query(
         `SELECT title, landlord_id FROM properties WHERE id = $1`,
@@ -90,18 +93,45 @@ export const applyForProperty = async (req, res) => {
             ? `${tenantUser.first_name || ''} ${tenantUser.last_name || ''}`.trim() || tenantUser.email
             : 'A prospective tenant';
 
-          await pool.query(
-            `INSERT INTO notifications (user_id, title, message, type, reference_type, reference_id)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [
-              landlordId,
-              'New Rental Application Received',
-              `${tenantName} submitted an application for "${property.title}".`,
-              'application',
-              'application',
-              newApp.rows[0].id
-            ]
+          await dispatchNotification({
+            userId: landlordId,
+            landlordId,
+            type: 'application_received',
+            eventType: 'application_received',
+            kind: 'action',
+            category: 'applications',
+            title: 'New Rental Application Received',
+            body: `${tenantName} submitted an application for "${property.title}".`,
+            link: '/dashboard/landlord/applications',
+            referenceType: 'application',
+            referenceId: newApp.rows[0].id,
+            entityType: 'application',
+            entityId: newApp.rows[0].id,
+          });
+
+          const mgrs = await pool.query(
+            `SELECT manager_user_id FROM manager_access
+             WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL
+               AND (property_ids IS NULL OR cardinality(property_ids) = 0 OR $2::uuid = ANY(property_ids))`,
+            [landlordId, propertyId]
           );
+          for (const m of mgrs.rows) {
+            await dispatchNotification({
+              userId: m.manager_user_id,
+              landlordId,
+              type: 'application_received',
+              eventType: 'application_received',
+              kind: 'action',
+              category: 'applications',
+              title: 'New Rental Application Received',
+              body: `${tenantName} submitted an application for "${property.title}".`,
+              link: '/dashboard/manager/applications',
+              referenceType: 'application',
+              referenceId: newApp.rows[0].id,
+              entityType: 'application',
+              entityId: newApp.rows[0].id,
+            });
+          }
         }
       }
     } catch (notifErr) {
@@ -197,7 +227,8 @@ export const getMyApplications = async (req, res) => {
 // @route   GET /api/applications/landlord
 // @access  Private (Landlord)
 export const getLandlordApplications = async (req, res) => {
-  const landlordId = req.user.id;
+  const landlordId = req.scope?.landlordId || req.user.effectiveLandlordId || req.user.id;
+  const allowedProps = req.scope?.allowedPropertyIds || null;
 
   try {
     const apps = await pool.query(
@@ -208,7 +239,12 @@ export const getLandlordApplications = async (req, res) => {
          a.rejection_reason,
          a.created_at,
          a.property_id,
+         a.unit_id,
          a.tenant_id,
+         a.info_request_message,
+         a.info_response,
+         a.manager_recommendation,
+         a.manager_recommendation_note,
          p.title as property_title,
          p.rent_amount as property_rent_amount,
          p.rent_period as property_rent_period,
@@ -261,8 +297,9 @@ export const getLandlordApplications = async (req, res) => {
          LIMIT 1
        ) app_invoice ON true
        WHERE p.landlord_id = $1
+         AND ($2::uuid[] IS NULL OR a.property_id = ANY($2::uuid[]))
        ORDER BY a.created_at DESC`,
-      [landlordId]
+      [landlordId, allowedProps]
     );
     
     const formattedApps = apps.rows.map((app) => {
@@ -331,7 +368,7 @@ export const getLandlordApplications = async (req, res) => {
 export const updateApplicationStatus = async (req, res) => {
   const { id } = req.params;
   const { status, rejectionReason } = req.body;
-  const landlordId = req.user.id;
+  const landlordId = req.scope?.landlordId || req.user.id;
 
   if (!status) {
     return res.status(400).json({ success: false, message: 'Status is required' });
@@ -351,10 +388,13 @@ export const updateApplicationStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Application not found' });
     }
 
-    const { landlord_id, tenant_id, current_status, property_title } = checkOwnership.rows[0];
+    const { landlord_id, tenant_id, property_id, current_status, property_title } = checkOwnership.rows[0];
 
-    if (landlord_id !== landlordId) {
+    if (String(landlord_id) !== String(landlordId)) {
       return res.status(403).json({ success: false, message: 'Not authorized to update this application' });
+    }
+    if (req.scope?.allowedPropertyIds && !req.scope.allowedPropertyIds.map(String).includes(String(property_id))) {
+      return res.status(403).json({ success: false, message: 'Property is outside your assigned manager scope.' });
     }
 
     // If status is identical, do not trigger duplicate notifications or redundant updates
@@ -371,7 +411,9 @@ export const updateApplicationStatus = async (req, res) => {
       [status, rejectionReason || null, id]
     );
 
-    // Notify the tenant about the application update (ONLY on actual status change)
+    await resolveNotificationsForEntity(pool, 'application', id);
+
+    // Notify the tenant about the application update
     try {
       const isApproved = status === 'approved';
       const isRejected = status === 'rejected';
@@ -387,21 +429,20 @@ export const updateApplicationStatus = async (req, res) => {
           ? `Your application for "${property_title}" was not approved.${rejectionReason ? ` Reason: ${rejectionReason}` : ''}`
           : `Your application status for "${property_title}" has been updated to ${status}.`;
 
-      // Check if duplicate notification exists
-      const existingNotif = await pool.query(
-        `SELECT id FROM notifications 
-         WHERE user_id = $1 AND reference_type = 'application' AND reference_id = $2 AND title = $3
-         LIMIT 1`,
-        [tenant_id, id, title]
-      );
-
-      if (existingNotif.rows.length === 0) {
-        await pool.query(
-          `INSERT INTO notifications (user_id, title, message, type, reference_type, reference_id)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [tenant_id, title, message, isApproved ? 'success' : isRejected ? 'warning' : 'application', 'application', id]
-        );
-      }
+      await dispatchNotification({
+        userId: tenant_id,
+        type: isApproved ? 'offer_received' : isRejected ? 'application_rejected' : 'application_update',
+        eventType: 'application_status',
+        kind: isApproved ? 'action' : 'update',
+        category: 'applications',
+        title,
+        body: message,
+        link: '/dashboard/tenant/applications',
+        referenceType: 'application',
+        referenceId: id,
+        entityType: 'application',
+        entityId: id,
+      });
     } catch (notifErr) {
       console.error('Failed to notify tenant of application update:', notifErr);
     }

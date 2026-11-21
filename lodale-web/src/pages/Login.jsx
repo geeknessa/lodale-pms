@@ -84,6 +84,7 @@ export default function Login() {
       const res = await authService.signIn({
         email: email.trim().toLowerCase(),
         password,
+        portal: isAdminLogin ? "admin" : "public",
       });
 
       if (res?.user) {

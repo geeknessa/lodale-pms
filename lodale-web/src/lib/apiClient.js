@@ -33,6 +33,8 @@ export async function apiClient(endpoint, options = {}) {
   }
 
   const token = safeGetItem('session', 'lodale_token');
+  const actingFor = safeGetItem('session', 'lodale_acting_for_landlord_id');
+  const currentRole = safeGetItem('session', 'userRole');
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
 
@@ -40,6 +42,7 @@ export async function apiClient(endpoint, options = {}) {
     // Don't set Content-Type for FormData — the browser sets it with the correct boundary
     ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(currentRole === 'manager' && actingFor ? { 'X-Acting-For': actingFor } : {}),
     ...options.headers,
   };
 

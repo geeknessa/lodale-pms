@@ -131,9 +131,6 @@ export default function TenantSearch() {
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("all");
   const [lgaFilter, setLgaFilter] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [bedsFilter, setBedsFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [amenities, setAmenities] = useState([]);
   const [sortBy, setSortBy] = useState("newest");
@@ -228,10 +225,6 @@ export default function TenantSearch() {
         if (q && !`${p.title} ${p.city} ${p.state} ${p.address_line1}`.toLowerCase().includes(q)) return false;
         if (stateFilter !== "all" && p.state !== stateFilter) return false;
         if (lga && !String(p.lga || p.city || "").toLowerCase().includes(lga)) return false;
-        const rent = Number(p.rent_amount || 0);
-        if (minPrice && rent < Number(minPrice)) return false;
-        if (maxPrice && rent > Number(maxPrice)) return false;
-        if (bedsFilter !== "all" && Number(p.bedrooms || 0) < Number(bedsFilter)) return false;
         if (typeFilter !== "all" && String(p.property_type || "").toLowerCase() !== typeFilter) return false;
         if (amenities.length > 0) {
           const text = JSON.stringify(p.amenities || []).toLowerCase();
@@ -244,7 +237,7 @@ export default function TenantSearch() {
         if (sortBy === "price_desc") return Number(b.rent_amount || 0) - Number(a.rent_amount || 0);
         return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
       });
-  }, [properties, query, stateFilter, lgaFilter, minPrice, maxPrice, bedsFilter, typeFilter, amenities, sortBy]);
+  }, [properties, query, stateFilter, lgaFilter, typeFilter, amenities, sortBy]);
 
   const savedProperties = useMemo(
     () => properties.filter((p) => savedIds.has(String(p.id))),
@@ -495,7 +488,7 @@ export default function TenantSearch() {
           <EmptyState
             icon={Search}
             title="No matching listings"
-            text="Try widening your price range or clearing filters."
+            text="Try widening your search or clearing filters."
             action={
               <Button
                 variant="secondary"
@@ -503,9 +496,6 @@ export default function TenantSearch() {
                   setQuery("");
                   setStateFilter("all");
                   setLgaFilter("");
-                  setMinPrice("");
-                  setMaxPrice("");
-                  setBedsFilter("all");
                   setTypeFilter("all");
                   setAmenities([]);
                 }}

@@ -4,7 +4,6 @@ import {
   resetEmptyItDb,
   apiCall,
   apiRegisterWithNin,
-  uiSignIn,
   readOutboxEntries,
 } from "./helpers.js";
 
@@ -21,7 +20,7 @@ test.describe("J5: Manager invite, locked sign-up, property scope, decline, exis
       phone: "08035000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlordA.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlordA.token, body: { accepted: true } });
 
     const landlordB = await apiRegisterWithNin({
       role: "landlord",
@@ -30,7 +29,7 @@ test.describe("J5: Manager invite, locked sign-up, property scope, decline, exis
       phone: "08035000002",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlordB.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlordB.token, body: { accepted: true } });
 
     const tenant = await apiRegisterWithNin({
       role: "tenant",
@@ -90,7 +89,7 @@ test.describe("J5: Manager invite, locked sign-up, property scope, decline, exis
     const mgrPage = await mgrCtx.newPage();
     try {
       await mgrPage.goto(`${FRONTEND_URL}/invite/${invite1Token}`, { waitUntil: "networkidle" });
-      await expect(mgrPage.getByText(/Babajide Adeyemi|Invitation/i)).toBeVisible({ timeout: 15000 });
+      await expect(mgrPage.getByText(/Babajide Adeyemi/i).first()).toBeVisible({ timeout: 15000 });
       await mgrPage.getByRole("button", { name: /Accept & Create Account|Accept|Create account/i }).first().click();
 
       // Complete NIN step
@@ -99,9 +98,9 @@ test.describe("J5: Manager invite, locked sign-up, property scope, decline, exis
       for (let i = 0; i < (await cbs.count()); i++) {
         if (!(await cbs.nth(i).isChecked())) await cbs.nth(i).check();
       }
-      await mgrPage.getByRole("button", { name: /Verify NIN|Check NIN|Continue/i }).first().click();
+      await mgrPage.getByRole("button", { name: /Confirm NIN|Verify NIN|Check NIN|Continue/i }).first().click();
       await expect(mgrPage.getByText(/Chinedu Okeke/i)).toBeVisible({ timeout: 15000 });
-      await mgrPage.getByRole("button", { name: /Yes, that's me|Confirm|Continue/i }).first().click();
+      await mgrPage.getByRole("button", { name: /Yes, this is me|Yes, that's me|Confirm|Continue/i }).first().click();
 
       // Email & phone MUST be pre-filled and locked!
       const emailInput = mgrPage.locator('input[type="email"]');

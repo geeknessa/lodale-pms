@@ -485,7 +485,7 @@ export default function LandlordHome() {
               state="success"
               action={
                 <span className="text-xs text-[var(--lodale-ink-muted)] tabular-nums">
-                  {metrics.paidTenantsCount} of {metrics.activeTenants} tenants paid
+                  {metrics.paidTenantsCount} of {metrics.activeTenants} tenants paid · net after Lodale fee
                 </span>
               }
             />
@@ -498,7 +498,9 @@ export default function LandlordHome() {
               value={formatNaira(metrics.totalCollected)}
               state="neutral"
               action={
-                <span className="text-xs text-[var(--lodale-ink-muted)]">Ledger total</span>
+                <span className="text-xs text-[var(--lodale-ink-muted)] tabular-nums">
+                  Net after Lodale fee (3%)
+                </span>
               }
             />
           </Link>

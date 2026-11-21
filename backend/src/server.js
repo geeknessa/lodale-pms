@@ -33,6 +33,7 @@ import eventRoutes from './routes/events.js';
 import adminV2Routes from './routes/adminV2.js';
 import feeRoutes from './routes/fees.js';
 import { runAllJobs } from './worker.js';
+import { getNow, setDevClock } from './utils/clock.js';
 import path from 'path';
 import fs from 'fs';
 import { autoApprovalService } from './services/autoApprovalService.js';
@@ -138,6 +139,7 @@ app.use('/api/rent', rentRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/inspections', inspectionRoutes);
+app.use('/api/viewings', inspectionRoutes);
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/searches', searchRoutes);
 app.use('/api/documents', documentRoutes);
@@ -150,10 +152,20 @@ app.use('/api', managerRoutes);
 app.use('/api', bankRoutes);
 
 if (process.env.NODE_ENV !== 'production') {
+  app.post('/api/dev/clock', (req, res) => {
+    try {
+      const { now, reset } = req.body || {};
+      const updated = reset ? setDevClock(null) : setDevClock(now || null);
+      res.json({ ok: true, now: (updated || getNow()).toISOString(), overridden: Boolean(updated) });
+    } catch (err) {
+      res.status(err.statusCode || 400).json({ error: err.message });
+    }
+  });
+
   app.post('/api/dev/worker/tick', async (_req, res, next) => {
     try {
       const result = await runAllJobs();
-      res.json({ ok: true, result });
+      res.json({ ok: true, now: getNow().toISOString(), result });
     } catch (err) {
       next(err);
     }

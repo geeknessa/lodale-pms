@@ -7,7 +7,7 @@ export const DEFAULT_MANAGER_PERMISSIONS = [
   { key: "review_applications", label: "Review and shortlist applications", defaultOn: true, locked: false },
   { key: "decide_applications", label: "Approve or reject applications", defaultOn: false, locked: false },
   { key: "handle_maintenance", label: "Handle maintenance and assign vendors", defaultOn: true, locked: false },
-  { key: "manage_invoices", label: "Generate invoices and record payments", defaultOn: true, locked: false },
+  { key: "manage_invoices", label: "Generate invoices and track payments", defaultOn: true, locked: false },
   { key: "view_financials", label: "See income totals and Performance Overview", defaultOn: false, locked: false },
   { key: "create_leases", label: "Create and send leases", defaultOn: true, locked: false },
   { key: "sign_leases", label: "Sign leases on the landlord's behalf", defaultOn: false, locked: false },

@@ -17,15 +17,16 @@ import {
   CardHeader,
   CardTitle,
   Drawer,
+  FilterBar,
   formatDate,
   formatNaira,
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   StatCard,
   StatusChip,
   Table,
+  Tabs,
 } from "../../components/ui";
 import {
   listPlatformTransactions,
@@ -80,7 +81,10 @@ function isFeeBelowProcessingCost(tx) {
 }
 
 export default function AdminPayments() {
+  const [tab, setTab] = useState("transactions");
+  const [searchQuery, setSearchQuery] = useState("");
   const [transactions, setTransactions] = useState([]);
+  const [refundRequests, setRefundRequests] = useState([]);
   const [revenueSummary, setRevenueSummary] = useState(null);
   const [selected, setSelected] = useState(null);
   const [refundOpen, setRefundOpen] = useState(false);
@@ -89,9 +93,10 @@ export default function AdminPayments() {
   const loadData = useCallback(async () => {
     if (IS_LIVE_MODE) {
       try {
-        const [txRes, revRes] = await Promise.all([
+        const [txRes, revRes, refRes] = await Promise.all([
           apiClient("/admin/transactions").catch(() => []),
           apiClient("/admin/revenue").catch(() => null),
+          apiClient("/refunds").catch(() => []),
         ]);
         const normalized = (Array.isArray(txRes) ? txRes : []).map((t) => ({
           ...t,
@@ -105,6 +110,7 @@ export default function AdminPayments() {
         }));
         setTransactions(normalized);
         setRevenueSummary(revRes);
+        setRefundRequests(Array.isArray(refRes) ? refRes : []);
         return;
       } catch {
         // fall through
@@ -218,6 +224,16 @@ export default function AdminPayments() {
     triggerToast("Transactions & fee ledger CSV downloaded (audited).", "success");
   };
 
+  const filteredTransactions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return transactions.filter((t) => {
+      if (tab === "payouts" && t.status !== "success") return false;
+      if (tab === "disputes" && !t.disputed && t.refundStatus === "none" && t.status !== "refunded") return false;
+      if (q && !`${t.reference || ""} ${t.payer || ""} ${t.landlord || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [transactions, tab, searchQuery]);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -225,12 +241,27 @@ export default function AdminPayments() {
         description={`Track all Paystack payments collected through Lodale and the ${Math.round(DEFAULT_FEE_RATE * 100)}% platform fee ledger. Card details are never shown.`}
         actions={
           <div className="flex items-center gap-2">
-            <PreviewTag />
             <Button variant="secondary" onClick={handleExport}>
               <FileSpreadsheet className="h-4 w-4" /> Export CSV
             </Button>
           </div>
         }
+      />
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "transactions", label: "Transactions", count: transactions.length },
+          { id: "payouts", label: "Payouts", count: transactions.filter((t) => t.status === "success").length },
+          { id: "disputes", label: "Disputes & Refunds", count: refundRequests.length || stats.refunds + stats.disputes },
+        ]}
+      />
+
+      <FilterBar
+        search={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search by reference, tenant, or landlord..."
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -278,8 +309,49 @@ export default function AdminPayments() {
         </Card>
       )}
 
+      {tab === "disputes" && refundRequests.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Pending &amp; Processed Refund Requests (2nd-Admin Approval)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {refundRequests.map((rf) => (
+              <div
+                key={rf.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[12px] border border-[var(--lodale-border)] px-3.5 py-2.5 text-xs"
+              >
+                <div>
+                  <p className="font-semibold text-[var(--lodale-ink)]">
+                    {rf.reference} · {formatNaira(Number(rf.amount_kobo || 0) / 100)}
+                  </p>
+                  <p className="text-[var(--lodale-ink-muted)]">
+                    Reason: {rf.reason} · Requested by {rf.requested_by_name || "Admin"} · Status: {rf.status}
+                  </p>
+                </div>
+                {rf.status === "pending_second_admin" && (
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      try {
+                        await apiClient(`/refunds/${rf.id}/approve`, { method: "POST" });
+                        triggerToast("Refund approved and fee reversed.", "success");
+                        loadData();
+                      } catch (e) {
+                        triggerToast(e.message || "A second, different admin must approve this refund.", "error");
+                      }
+                    }}
+                  >
+                    Approve (2nd Admin)
+                  </Button>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       <Table
-        data={transactions}
+        data={filteredTransactions}
         onRowClick={(t) => setSelected(t)}
         columns={[
           { key: "reference", label: "Reference", sortable: true },

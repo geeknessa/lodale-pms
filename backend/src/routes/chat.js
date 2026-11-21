@@ -3,10 +3,11 @@ import { z } from "zod";
 import { getConversations, getMessages, sendMessage, deleteConversation } from "../controllers/chatController.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { sendMessageSchema } from "../utils/validationSchemas.js";
-import { requireAuth } from "../middlewares/authMiddleware.js";
+import { requireAuth, requireRole } from "../middlewares/authMiddleware.js";
 import { pool } from "../db/db.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { emitUserEvent } from "./events.js";
+import { dispatchNotification } from "../services/notificationDispatcher.js";
 
 const router = express.Router();
 const partnerIdParamSchema = z.object({ partnerId: z.string().min(1) });
@@ -46,6 +47,20 @@ router.post(
 
     emitUserEvent(receiverId, "chat:message", { from: req.user.id, message: req.body.message });
 
+    const targetLink = recRole === "tenant" ? "/dashboard/tenant/chat" : recRole === "manager" ? "/dashboard/manager/chat" : "/dashboard/landlord/chat";
+    await dispatchNotification({
+      userId: receiverId,
+      type: "chat_message",
+      eventType: "chat_message",
+      kind: "update",
+      category: "chat",
+      title: `New message from ${req.user.name || "User"}`,
+      body: String(req.body.message || "").slice(0, 120),
+      link: targetLink,
+      entityType: "chat",
+      entityId: req.user.id,
+    }).catch(() => {});
+
     if (isMgrTenant) {
       const { rows } = await pool.query(
         `INSERT INTO chat_messages (id, sender_id, receiver_id, property_id, message, is_manager_private, created_at)
@@ -66,6 +81,18 @@ router.get(
     const { userA, userB } = req.params;
     const isParticipant = String(req.user.id) === String(userA) || String(req.user.id) === String(userB);
     if (!isParticipant) {
+      if (req.user.role === "landlord") {
+        const { rows: added } = await pool.query(
+          `SELECT * FROM chat_messages
+           WHERE ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
+             AND landlord_added_at IS NOT NULL
+           ORDER BY created_at ASC`,
+          [userA, userB]
+        );
+        if (added.length > 0) {
+          return res.json(added);
+        }
+      }
       return res.status(403).json({ error: "Forbidden: Private manager-tenant messages cannot be read by landlords." });
     }
     const { rows } = await pool.query(
@@ -80,6 +107,7 @@ router.get(
 
 router.post(
   "/:partnerId/add-landlord",
+  requireRole("tenant"),
   validate({ params: partnerIdParamSchema }),
   asyncHandler(async (req, res) => {
     await pool.query(

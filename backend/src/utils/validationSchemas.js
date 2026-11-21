@@ -17,8 +17,9 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   email: z.string().min(1, "Email or username is required"),
-  password: z.string().min(1, "Password is required")
-});
+  password: z.string().min(1, "Password is required"),
+  portal: z.enum(["public", "admin"]).optional(),
+}).passthrough();
 
 export const updateUserSchema = z.object({
   first_name: z.string().min(1).optional(),
@@ -68,7 +69,8 @@ export const generateLeaseSchema = z.object({
 export const createPropertySchema = z.object({
   title: z.string().min(1, "Title is required"),
   description: z.string().optional(),
-  address_line1: z.string().min(1, "Address is required"),
+  address_line1: z.string().optional(),
+  address: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
   rent_amount: z.number().nonnegative("Rent amount cannot be negative").or(z.string().transform(Number)).optional().default(0),
@@ -84,6 +86,7 @@ export const createPropertySchema = z.object({
   rules: z.union([z.string(), z.array(z.string())]).optional(),
   cover_image: z.string().optional(),
   images: z.array(z.string()).optional(),
+  photos: z.array(z.string()).optional(),
   is_occupied: z.boolean().optional(),
   tenant_name: z.string().nullable().optional(),
   tenant_contact: z.string().nullable().optional(),
@@ -104,13 +107,15 @@ export const createPropertySchema = z.object({
     rent_amount: z.number().nonnegative().optional().or(z.string().transform(Number).optional()),
     rent_period: z.string().optional(),
     payment_plan: z.string().optional(),
+    service_charge: z.number().nonnegative().optional().or(z.string().transform(Number).optional()),
+    caution_deposit: z.number().nonnegative().optional().or(z.string().transform(Number).optional()),
     status: z.string().optional(),
     description: z.string().optional(),
     amenities: z.string().optional(),
     rules: z.string().optional(),
     images: z.array(z.string()).optional()
-  })).optional()
-});
+  }).passthrough()).optional()
+}).passthrough();
 
 export const reviewPropertySchema = z.object({
   action: z.enum(['approve', 'reject', 'request_info'], { errorMap: () => ({ message: "Action must be approve, reject, or request_info" }) }),

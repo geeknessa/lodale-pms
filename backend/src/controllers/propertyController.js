@@ -3,6 +3,9 @@ import { UserModel } from '../models/userModel.js';
 import { pool } from '../db/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { PropertyVerificationService } from '../services/propertyVerificationService.js';
+import { screenPropertyListing } from '../services/screeningService.js';
+import { dispatchNotification } from '../services/notificationDispatcher.js';
+import { runSavedSearchAlerts } from '../worker.js';
 import { autoApprovalService } from '../services/autoApprovalService.js';
 
 const formatSafePrice = (rentAmount, period) => {
@@ -89,10 +92,15 @@ export const propertyController = {
 
   getPropertiesByLandlord: asyncHandler(async (req, res) => {
     const { landlordId } = req.params;
-    if (req.user && req.user.role !== 'admin' && req.user.id !== landlordId) {
+    const effectiveScopeLandlordId = req.scope?.landlordId || req.user?.id;
+    if (req.user && req.user.role !== 'admin' && String(effectiveScopeLandlordId) !== String(landlordId)) {
       return res.status(403).json({ error: 'Forbidden: You can only access your own properties' });
     }
-    const properties = await PropertyModel.getPropertiesByLandlord(landlordId);
+    let properties = await PropertyModel.getPropertiesByLandlord(landlordId);
+    if (req.user?.role === 'manager' && Array.isArray(req.scope?.allowedPropertyIds)) {
+      const allowed = new Set(req.scope.allowedPropertyIds.map(String));
+      properties = properties.filter((p) => allowed.has(String(p.id)));
+    }
 
     const formatted = properties.map(p => {
       const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
@@ -179,15 +187,21 @@ export const propertyController = {
 
   createProperty: asyncHandler(async (req, res) => {
     const { 
-      title, description, address_line1, city, state, rent_amount, 
+      title, description, address_line1, address, city, state, rent_amount, 
       bedrooms, bathrooms, property_type, amenities, 
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
-      rules, images, cover_image, blocks, units,
+      rules, images, photos, cover_image, blocks, units,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from 
     } = req.body;
 
+    const finalAddress = address_line1 || address || '';
+    const finalImages = Array.isArray(images) && images.length > 0 ? images : (Array.isArray(photos) ? photos : []);
+    const finalRentAmount = Number(rent_amount) > 0
+      ? Number(rent_amount)
+      : (Array.isArray(units) && units.length > 0 ? Number(units[0].rent_amount || 0) : 0);
+
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now();
-    let effectiveLandlordId = req.user ? req.user.id : null;
+    let effectiveLandlordId = req.scope?.landlordId || (req.user ? req.user.id : null);
     if (req.user && req.user.role === 'admin' && req.body.landlord_id) {
       effectiveLandlordId = req.body.landlord_id;
     }
@@ -196,28 +210,13 @@ export const propertyController = {
     }
     const sanitizedPropertyType = (property_type || 'single_house').toString().trim().toLowerCase().replace(/\s+/g, '_');
 
-    // Run Automated Rule-Based Property Verification Engine
-    const verification = await PropertyVerificationService.verifyProperty(req.body, effectiveLandlordId);
-    
-    const qualifiesForAutoApproval = verification.decision === 'AUTO_APPROVE';
-    const assignedStatus = qualifiesForAutoApproval ? 'active_vacant' : 'pending_review';
-    const approvalType = qualifiesForAutoApproval ? 'automatic' : 'pending';
-    const approvedAt = qualifiesForAutoApproval ? new Date().toISOString() : null;
-    const autoApproveAt = null;
-
     const property = await PropertyModel.createProperty({
       effectiveLandlordId, title, slug, description, sanitizedPropertyType, 
-      address_line1, city, state, bedrooms, bathrooms, rent_amount, 
-      status: assignedStatus, 
+      address_line1: finalAddress, city, state, bedrooms, bathrooms, rent_amount: finalRentAmount, 
+      status: 'pending_review', 
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
-      rules, images, cover_image, blocks, units,
+      rules, images: finalImages, cover_image: cover_image || finalImages[0] || null, blocks, units,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
-      verification_score: verification.score,
-      approval_type: approvalType,
-      risk_level: verification.riskLevel,
-      verification_results: verification.results,
-      approved_at: approvedAt,
-      auto_approve_at: autoApproveAt
     });
 
     if (Array.isArray(amenities) && amenities.length > 0) {
@@ -226,7 +225,13 @@ export const propertyController = {
       }
     }
 
-    // Queue status in listing_approval_queue
+    // Run unified screening engine (also persists listing_screenings & updates property status)
+    const screening = await screenPropertyListing(property.id, pool);
+    const qualifiesForAutoApproval = screening.decision === 'approved';
+    const assignedStatus = screening.status; // 'approved' or 'in_review'
+    const approvalType = qualifiesForAutoApproval ? 'automatic' : 'pending';
+    const approvedAt = qualifiesForAutoApproval ? new Date().toISOString() : null;
+
     const queueStatus = qualifiesForAutoApproval ? 'approved' : 'queued';
     await PropertyModel.queueForApproval(property.id, effectiveLandlordId, queueStatus);
 
@@ -234,23 +239,45 @@ export const propertyController = {
     const createdUnits = await PropertyModel.getUnits(property.id);
 
     const responseMessage = qualifiesForAutoApproval
-      ? 'Property passed automated verification! It is now active and live.'
-      : 'Property submitted successfully! It is now pending admin review before going live.';
+      ? 'Property passed automated screening! It is now live.'
+      : 'Property submitted! It has been flagged for admin review before going live.';
 
-    // Send notifications to landlord and system admins
+    // Notify landlord & admins (with action indicator if flagged)
     try {
-      await pool.query(
-        `INSERT INTO notifications (user_id, title, message, type)
-         VALUES ($1, $2, $3, $4)`,
-        [effectiveLandlordId, 'Property Submitted', `"${title || 'New property'}" has been submitted and is queued for verification.`, 'info']
-      );
-      const admins = await pool.query("SELECT id FROM users WHERE primary_role = 'admin' OR LOWER(email) = 'admin'");
-      for (const admin of admins.rows) {
-        await pool.query(
-          `INSERT INTO notifications (user_id, title, message, type)
-           VALUES ($1, $2, $3, $4)`,
-          [admin.id, 'New Property Submitted', `A new property "${title || 'Untitled'}" was submitted for review.`, 'info']
-        );
+      await dispatchNotification({
+        userId: effectiveLandlordId,
+        landlordId: effectiveLandlordId,
+        type: 'listing_submitted',
+        eventType: 'listing_submitted',
+        kind: 'update',
+        category: 'listings',
+        title: qualifiesForAutoApproval ? 'Listing is now live' : 'Listing submitted for review',
+        body: qualifiesForAutoApproval
+          ? `"${title || 'New property'}" passed screening and is now live.`
+          : `"${title || 'New property'}" is pending admin review.`,
+        link: '/dashboard/landlord/properties',
+        entityType: 'property',
+        entityId: property.id,
+      });
+
+      if (!qualifiesForAutoApproval) {
+        const admins = await pool.query("SELECT id FROM users WHERE primary_role = 'admin' AND deleted_at IS NULL");
+        for (const admin of admins.rows) {
+          await dispatchNotification({
+            userId: admin.id,
+            type: 'listing_flagged',
+            eventType: 'listing_flagged',
+            kind: 'action',
+            category: 'listings',
+            title: 'Flagged listing awaiting review',
+            body: `"${title || 'Untitled'}" was flagged: ${screening.reasons.join('; ')}`,
+            link: '/admin/listings',
+            entityType: 'property',
+            entityId: property.id,
+          });
+        }
+      } else {
+        runSavedSearchAlerts().catch(() => {});
       }
     } catch (_e) {}
 
@@ -260,12 +287,10 @@ export const propertyController = {
       units: createdUnits,
       status: assignedStatus,
       approval_type: approvalType,
-      auto_approve_at: autoApproveAt,
-      verification_score: verification.score,
-      risk_level: verification.riskLevel,
-      verification_results: verification.results,
+      verification_score: screening.score,
+      risk_level: qualifiesForAutoApproval ? 'low' : 'high',
       approved_at: approvedAt,
-      review_reasons: verification.reviewReasons,
+      review_reasons: screening.reasons,
       message: responseMessage
     });
   }),
@@ -276,7 +301,8 @@ export const propertyController = {
     if (!existingProperty) {
       return res.status(404).json({ error: 'Property not found' });
     }
-    if (existingProperty.landlord_id !== req.user.id && req.user.role !== 'admin') {
+    const effectiveOwnerId = req.scope?.landlordId || req.user.id;
+    if (String(existingProperty.landlord_id) !== String(effectiveOwnerId) && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Forbidden: You can only update your own properties' });
     }
 

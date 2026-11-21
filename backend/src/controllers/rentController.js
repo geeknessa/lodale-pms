@@ -92,7 +92,10 @@ export const getMyInvoices = async (req, res) => {
     let query = '';
     let params = [userId];
 
-    if (role === 'landlord' || role === 'admin') {
+    if (role === 'landlord' || role === 'manager' || role === 'admin') {
+      const landlordId = req.scope?.landlordId || userId;
+      const allowedProps = req.scope?.allowedPropertyIds || null;
+      params = [landlordId, allowedProps];
       query = `
         SELECT ri.*, 
                COALESCE(rp.payment_date::text, ri.paid_at::text) as payment_date,
@@ -120,7 +123,8 @@ export const getMyInvoices = async (req, res) => {
         LEFT JOIN properties p ON (ri.property_id = p.id OR l.property_id = p.id)
         LEFT JOIN users tu ON (ri.tenant_id = tu.id OR l.tenant_id = tu.id)
         LEFT JOIN users lu ON (ri.landlord_id = lu.id OR l.landlord_id = lu.id)
-        WHERE ri.landlord_id = $1 OR l.landlord_id = $1
+        WHERE (ri.landlord_id = $1 OR l.landlord_id = $1)
+          AND ($2::uuid[] IS NULL OR COALESCE(ri.property_id, l.property_id) = ANY($2::uuid[]))
         ORDER BY ri.created_at DESC, ri.due_date DESC
       `;
     } else {

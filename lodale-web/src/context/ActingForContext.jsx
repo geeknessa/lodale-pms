@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { listLinkedLandlordsForManager } from "../services/mock/managersMock";
+import { IS_LIVE_MODE } from "../lib/mode";
+import { apiClient } from "../lib/apiClient";
+import { safeGetItem } from "../utils/safeStorage";
 
 const ACTING_FOR_KEY = "lodale_acting_for_landlord_id";
 
@@ -12,7 +15,7 @@ const ActingForContext = createContext({
 });
 
 export function ActingForProvider({ children }) {
-  const [landlords, setLandlords] = useState(() => listLinkedLandlordsForManager());
+  const [landlords, setLandlords] = useState(() => (IS_LIVE_MODE ? [] : listLinkedLandlordsForManager()));
   const [selectedLandlordId, setSelectedIdState] = useState(() => {
     try {
       return sessionStorage.getItem(ACTING_FOR_KEY) || "";
@@ -20,14 +23,6 @@ export function ActingForProvider({ children }) {
       return "";
     }
   });
-
-  const refreshLandlords = useCallback(() => {
-    setLandlords(listLinkedLandlordsForManager());
-  }, []);
-
-  useEffect(() => {
-    refreshLandlords();
-  }, [refreshLandlords]);
 
   const setSelectedLandlordId = useCallback((id) => {
     setSelectedIdState(id);
@@ -38,6 +33,47 @@ export function ActingForProvider({ children }) {
       // ignore
     }
   }, []);
+
+  const refreshLandlords = useCallback(async () => {
+    if (!IS_LIVE_MODE) {
+      const mockList = listLinkedLandlordsForManager();
+      setLandlords(mockList);
+      return;
+    }
+    const role = safeGetItem("session", "userRole");
+    const token = safeGetItem("session", "lodale_token");
+    if (role !== "manager" || !token) {
+      setLandlords([]);
+      return;
+    }
+    try {
+      const rows = await apiClient("/manager/landlords");
+      const mapped = (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.id,
+        landlordId: r.landlord_id,
+        landlordName: r.landlord_name || "Landlord",
+        propertyIds: r.property_ids || [],
+        permissions: r.permissions || {},
+        costLimitKobo: Number(r.cost_limit_kobo || 5000000),
+        exclusive: Boolean(r.exclusive),
+      }));
+      setLandlords(mapped);
+      if (mapped.length === 1) {
+        setSelectedLandlordId(String(mapped[0].landlordId));
+      } else if (mapped.length > 1) {
+        const cur = safeGetItem("session", ACTING_FOR_KEY);
+        if (cur && !mapped.some((m) => String(m.landlordId) === String(cur))) {
+          setSelectedLandlordId("");
+        }
+      }
+    } catch {
+      setLandlords([]);
+    }
+  }, [setSelectedLandlordId]);
+
+  useEffect(() => {
+    refreshLandlords();
+  }, [refreshLandlords]);
 
   const selectedLandlord = useMemo(
     () => landlords.find((l) => String(l.landlordId) === String(selectedLandlordId)) || null,
@@ -62,4 +98,3 @@ export function ActingForProvider({ children }) {
 export function useActingFor() {
   return useContext(ActingForContext);
 }
-

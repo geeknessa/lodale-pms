@@ -5,7 +5,7 @@ import { pool, withTransaction } from "../db/db.js";
 import { requireAuth, requireRole, resolveScope } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { dispatchNotification, resolveNotificationsForEntity } from "../services/notificationDispatcher.js";
 import { audit } from "../utils/audit.js";
 
 const router = express.Router();
@@ -72,9 +72,9 @@ router.post(
       );
 
       await tx.query(
-        `INSERT INTO invite_tokens (token_hash, role, email, inviter_id, metadata)
-         VALUES ($1, 'manager', $2, $3, $4)`,
-        [tokenHash, cleanEmail, req.user.id, JSON.stringify({ propertyIds, permissions: mergedPerms })]
+        `INSERT INTO invite_tokens (token_hash, role, email, phone, invited_name, inviter_id, metadata)
+         VALUES ($1, 'manager', $2, $3, $4, $5, $6)`,
+        [tokenHash, cleanEmail, req.body.phone || null, name, req.user.id, JSON.stringify({ propertyIds, permissions: mergedPerms, phone: req.body.phone || "", name })]
       );
 
       await dispatchNotification(
@@ -230,6 +230,21 @@ router.post(
        RETURNING *`,
       [req.scope.landlordId, req.user.id, actionType, targetId || null, title, amountKobo, note || null]
     );
+    await dispatchNotification({
+      userId: req.scope.landlordId,
+      landlordId: req.scope.landlordId,
+      type: "manager_approval_request",
+      eventType: "manager_approval_request",
+      kind: "action",
+      category: "managers",
+      title: `Approval needed: ${title}`,
+      body: note || `${req.user.name} requested approval for ${actionType}.`,
+      link: "/dashboard/landlord/managers",
+      referenceType: "manager_approval",
+      referenceId: rows[0].id,
+      entityType: "manager_approval",
+      entityId: rows[0].id,
+    });
     res.status(201).json(rows[0]);
   })
 );
@@ -240,13 +255,15 @@ router.get(
   requireRole("landlord", "manager"),
   resolveScope,
   asyncHandler(async (req, res) => {
+    const isMgr = req.user.role === "manager";
     const { rows } = await pool.query(
       `SELECT ma.*, u.first_name || ' ' || u.last_name AS manager_name
        FROM manager_approvals ma
        JOIN users u ON u.id = ma.manager_id
        WHERE ma.landlord_id = $1
+         AND ($2::uuid IS NULL OR ma.manager_id = $2::uuid)
        ORDER BY ma.created_at DESC`,
-      [req.scope.landlordId]
+      [req.scope.landlordId, isMgr ? req.user.id : null]
     );
     res.json(rows);
   })
@@ -266,14 +283,29 @@ router.patch(
       [req.body.decision, req.params.id, req.user.id]
     );
     if (rows.length === 0) return res.status(404).json({ error: "Approval request not found." });
+    const approval = rows[0];
+    await resolveNotificationsForEntity(pool, "manager_approval", approval.id);
+    await dispatchNotification({
+      userId: approval.manager_id,
+      landlordId: req.user.id,
+      type: "manager_approval_decided",
+      eventType: "manager_approval_decided",
+      kind: "update",
+      category: "maintenance",
+      title: `Approval ${req.body.decision.replace("_", " ")}: ${approval.title}`,
+      body: `Landlord marked your request "${approval.title}" as ${req.body.decision.replace("_", " ")}.`,
+      link: "/dashboard/manager/maintenance",
+      entityType: "manager_approval",
+      entityId: approval.id,
+    });
     await audit.record(pool, {
       actorId: req.user.id,
       actorName: req.user.name,
       actorRole: "landlord",
       action: `Manager approval ${req.body.decision}`,
-      target: rows[0].title,
+      target: approval.title,
     });
-    res.json(rows[0]);
+    res.json(approval);
   })
 );
 

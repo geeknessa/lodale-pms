@@ -37,13 +37,14 @@ import { propertyService } from "../../services/propertyService";
 import { leaseService } from "../../services/leaseService";
 import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
 import { safeGetItem } from "../../utils/safeStorage";
+import { IS_LIVE_MODE } from "../../lib/mode";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function invoiceStatusMeta(inv) {
   const s = String(inv.status || "").toLowerCase();
   if (s === "void" || s === "cancelled") return { status: "neutral", label: "Void" };
   if (s === "paid") return { status: "paid", label: "Paid" };
-  if (s === "part_paid" || s === "part-paid" || s === "partial") return { status: "pending", label: "Part-paid" };
   if (s === "draft") return { status: "neutral", label: "Draft" };
   if (s === "overdue" || (inv.due_date && new Date(inv.due_date) < new Date() && s !== "paid")) {
     return { status: "overdue", label: "Overdue" };
@@ -51,11 +52,8 @@ function invoiceStatusMeta(inv) {
   return { status: "due", label: "Sent" };
 }
 
-function recordedByLabel(inv) {
-  const method = String(inv.payment_method || "").toLowerCase();
-  if (inv.tenant_confirmed) return "Confirmed by tenant";
-  if (method.includes("cash") || method.includes("landlord")) return "Recorded by landlord";
-  return inv.recorded_by_label || "Recorded by landlord";
+function recordedByLabel() {
+  return "Paid securely through Lodale";
 }
 
 function verificationCodeFor(inv, idx) {
@@ -367,12 +365,26 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
     }
   };
 
-  const handleVoid = () => {
+  const handleVoid = async () => {
     if (!voidTarget) return;
-    setVoidedMap((prev) => ({
-      ...prev,
-      [voidTarget.id]: { reason: voidReason || "Voided by landlord", at: new Date().toISOString() },
-    }));
+    const reason = (voidReason || "Voided by landlord").trim();
+    if (IS_LIVE_MODE) {
+      try {
+        await apiClient(`/rent/invoices/${voidTarget.id}/void`, {
+          method: "POST",
+          body: { reason: reason.length >= 3 ? reason : "Voided by landlord" },
+        });
+        loadData();
+      } catch (e) {
+        triggerToast(errorMessage(e, "Unable to void invoice."), "error");
+        return;
+      }
+    } else {
+      setVoidedMap((prev) => ({
+        ...prev,
+        [voidTarget.id]: { reason, at: new Date().toISOString() },
+      }));
+    }
     triggerToast(`Invoice ${voidTarget.displayNumber} marked void.`, "info");
     setVoidTarget(null);
     setVoidReason("");

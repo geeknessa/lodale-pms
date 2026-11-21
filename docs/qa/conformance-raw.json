@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-11-21T18:19:47.588Z",
+  "capturedAt": "2026-11-21T20:17:09.656Z",
   "results": [
     {
       "id": "S1_explore",
@@ -21,7 +21,7 @@
       "id": "S2_login",
       "url": "/login",
       "finalPath": "/login",
-      "h1": "",
+      "h1": "Sign in",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -117,7 +117,7 @@
       "id": "S8_payments_callback",
       "url": "/payments/callback",
       "finalPath": "/payments/callback",
-      "h1": "Page not found",
+      "h1": "No Payment Reference",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -360,15 +360,9 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "404 GET http://localhost:5051/api/viewings",
-        "404 GET http://localhost:5051/api/viewings"
-      ]
+      "failedRequests": []
     },
     {
       "id": "L5_maintenance",
@@ -518,7 +512,7 @@
       "id": "M1_home",
       "url": "/dashboard/manager/home",
       "finalPath": "/dashboard/manager/home",
-      "h1": "Welcome, Chinedu",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -526,29 +520,15 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "400 GET http://localhost:5051/api/applications/landlord",
-        "400 GET http://localhost:5051/api/rent/invoices",
-        "400 GET http://localhost:5051/api/maintenance",
-        "400 GET http://localhost:5051/api/rent/invoices",
-        "400 GET http://localhost:5051/api/applications/landlord",
-        "400 GET http://localhost:5051/api/maintenance"
-      ]
+      "failedRequests": []
     },
     {
       "id": "M2_properties",
       "url": "/dashboard/manager/properties",
       "finalPath": "/dashboard/manager/properties",
-      "h1": "Properties",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -564,7 +544,7 @@
       "id": "M3_tenants",
       "url": "/dashboard/manager/tenants",
       "finalPath": "/dashboard/manager/tenants",
-      "h1": "Tenants",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -572,25 +552,15 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "400 GET http://localhost:5051/api/rent/invoices",
-        "400 GET http://localhost:5051/api/maintenance",
-        "400 GET http://localhost:5051/api/rent/invoices",
-        "400 GET http://localhost:5051/api/maintenance"
-      ]
+      "failedRequests": []
     },
     {
       "id": "M4_applications",
       "url": "/dashboard/manager/applications",
       "finalPath": "/dashboard/manager/applications",
-      "h1": "Applications",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -598,25 +568,15 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 404 (Not Found)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "404 GET http://localhost:5051/api/viewings",
-        "400 GET http://localhost:5051/api/applications/landlord",
-        "404 GET http://localhost:5051/api/viewings",
-        "400 GET http://localhost:5051/api/applications/landlord"
-      ]
+      "failedRequests": []
     },
     {
       "id": "M5_maintenance",
       "url": "/dashboard/manager/maintenance",
       "finalPath": "/dashboard/manager/maintenance",
-      "h1": "Maintenance",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -624,21 +584,15 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "400 GET http://localhost:5051/api/maintenance",
-        "400 GET http://localhost:5051/api/maintenance"
-      ]
+      "failedRequests": []
     },
     {
       "id": "M6_performance",
       "url": "/dashboard/manager/finance/performance",
       "finalPath": "/dashboard/manager/finance/performance",
-      "h1": "Performance Overview",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -654,7 +608,7 @@
       "id": "M6_receipts",
       "url": "/dashboard/manager/finance/receipts",
       "finalPath": "/dashboard/manager/finance/receipts",
-      "h1": "Invoices & Receipts",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -662,21 +616,15 @@
       "hasMockBadge": false,
       "hasRecordPayment": false,
       "hasTakeATour": true,
-      "consoleErrors": [
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
-        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
-      ],
+      "consoleErrors": [],
       "pageErrors": [],
-      "failedRequests": [
-        "400 GET http://localhost:5051/api/rent/invoices",
-        "400 GET http://localhost:5051/api/rent/invoices"
-      ]
+      "failedRequests": []
     },
     {
       "id": "M7_documents",
       "url": "/dashboard/manager/documents",
       "finalPath": "/dashboard/manager/documents",
-      "h1": "Documents",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -692,7 +640,7 @@
       "id": "M8_chat",
       "url": "/dashboard/manager/chat",
       "finalPath": "/dashboard/manager/chat",
-      "h1": "Chat",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -708,7 +656,7 @@
       "id": "M9_settings",
       "url": "/dashboard/manager/settings",
       "finalPath": "/dashboard/manager/settings",
-      "h1": "Manager Settings",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -724,7 +672,7 @@
       "id": "M10_profile",
       "url": "/dashboard/manager/profile",
       "finalPath": "/dashboard/manager/profile",
-      "h1": "Manager Profile",
+      "h1": "Choose a landlord",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -739,8 +687,8 @@
     {
       "id": "A1_overview",
       "url": "/admin/overview",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/overview",
+      "h1": "Overview",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -755,8 +703,8 @@
     {
       "id": "A2_users",
       "url": "/admin/users",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/users",
+      "h1": "Users",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -771,8 +719,8 @@
     {
       "id": "A3_listings",
       "url": "/admin/listings",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/listings",
+      "h1": "Listings",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -787,8 +735,8 @@
     {
       "id": "A4_reviews",
       "url": "/admin/reviews",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/reviews",
+      "h1": "Review Moderation",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -803,8 +751,8 @@
     {
       "id": "A5_support",
       "url": "/admin/support",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/support",
+      "h1": "Support Messages",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -819,8 +767,8 @@
     {
       "id": "A6_payments",
       "url": "/admin/payments",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/payments",
+      "h1": "Payments & Revenue",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -835,8 +783,8 @@
     {
       "id": "A7_audit_log",
       "url": "/admin/audit-log",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/audit-log",
+      "h1": "Audit Log",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -851,8 +799,8 @@
     {
       "id": "A8_settings",
       "url": "/admin/settings",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/settings",
+      "h1": "Settings",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,
@@ -867,8 +815,8 @@
     {
       "id": "A_profile",
       "url": "/admin/profile",
-      "finalPath": "/login/admin",
-      "h1": "Admin Sign In",
+      "finalPath": "/admin/profile",
+      "h1": "My Profile",
       "hasOverflow": false,
       "brokenImages": 0,
       "hasNaN": false,

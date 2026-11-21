@@ -43,7 +43,7 @@ test.describe("J9: Security sweep — IDOR, response-body leak scan, admin RBAC,
       phone: "08039000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord1.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord1.token, body: { accepted: true } });
 
     const landlord2 = await apiRegisterWithNin({
       role: "landlord",
@@ -52,7 +52,7 @@ test.describe("J9: Security sweep — IDOR, response-body leak scan, admin RBAC,
       phone: "08039000002",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: landlord2.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: landlord2.token, body: { accepted: true } });
 
     const tenant1 = await apiRegisterWithNin({
       role: "tenant",

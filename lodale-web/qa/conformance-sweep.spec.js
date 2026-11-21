@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "@playwright/test";
 
-const REPO_ROOT = path.resolve(process.cwd(), "..");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../..");
 const SHOT_DIR = path.join(REPO_ROOT, "docs", "screenshots", "final");
 const OUT_JSON = path.join(REPO_ROOT, "docs", "qa", "conformance-raw.json");
 
@@ -187,7 +189,7 @@ test("Live conformance capture across all roles and pages on lodale_it", async (
       }
       await page.waitForURL(/\/dashboard\/landlord/, { timeout: 15000 });
     } else if (role === "admin") {
-      await page.waitForURL(/\/admin/, { timeout: 15000 });
+      await page.waitForURL(/\/admin\/overview/, { timeout: 15000 });
     } else if (role === "manager") {
       await page.waitForURL(/\/dashboard\/manager/, { timeout: 15000 });
       await page.waitForTimeout(400);

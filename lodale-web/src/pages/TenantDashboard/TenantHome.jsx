@@ -310,13 +310,13 @@ export default function TenantHome() {
                   {propertyRecord?.cover_image ? (
                     <img
                       src={propertyRecord.cover_image}
-                      alt={activeTenancy.property_name || propertyRecord.name}
+                      alt={activeTenancy.property_title || activeTenancy.property_name || propertyRecord.title || propertyRecord.name || "Property"}
                       className="h-full w-full object-cover"
                     />
                   ) : (
                     <div className="flex flex-col items-center gap-2 p-4 text-center text-[var(--lodale-ink-muted)]">
                       <Home className="h-7 w-7" />
-                      <span className="text-xs font-medium">{activeTenancy.property_name}</span>
+                      <span className="text-xs font-medium">{activeTenancy.property_title || activeTenancy.property_name || propertyRecord?.title}</span>
                     </div>
                   )}
                 </div>
@@ -324,7 +324,7 @@ export default function TenantHome() {
                 <div className="flex-1 min-w-0 flex flex-col justify-between space-y-4">
                   <div className="space-y-1">
                     <h2 className="text-lg font-bold text-[var(--lodale-ink)] truncate">
-                      {activeTenancy.property_name || propertyRecord?.name}
+                      {activeTenancy.property_title || activeTenancy.property_name || propertyRecord?.title || propertyRecord?.name || "My Home"}
                     </h2>
                     <p className="text-xs text-[var(--lodale-ink-muted)]">
                       {propertyRecord?.address || propertyRecord?.location}

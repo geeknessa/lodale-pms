@@ -27,7 +27,7 @@ test.describe("J7: Alternative ID (no NIN) -> Pending -> Blocked from listing, a
       phone: "08037000001",
       password: "Password123!",
     });
-    await apiCall("POST", "/fees/acknowledge", { token: verifiedLandlord.token, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: verifiedLandlord.token, body: { accepted: true } });
     const propRes = await apiCall("POST", "/properties", {
       token: verifiedLandlord.token,
       body: {
@@ -58,7 +58,7 @@ test.describe("J7: Alternative ID (no NIN) -> Pending -> Blocked from listing, a
     });
     expect(pendingLandlord.status).toBe(201);
     const plToken = pendingLandlord.data.token;
-    await apiCall("POST", "/fees/acknowledge", { token: plToken, body: { accepted: true } });
+    await apiCall("POST", "/fees/disclosure/accept", { token: plToken, body: { accepted: true } });
 
     const docUploadL = await apiCall("POST", "/verifications", {
       token: plToken,

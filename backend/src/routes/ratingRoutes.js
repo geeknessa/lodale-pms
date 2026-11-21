@@ -1,16 +1,48 @@
 import express from "express";
 import { z } from "zod";
 import { pool } from "../db/db.js";
-import { requireAuth } from "../middlewares/authMiddleware.js";
+import { optionalAuth, requireAuth } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { dispatchNotification } from "../services/notificationDispatcher.js";
 
 const router = express.Router();
 
-// Double-blind visibility: visible only if both sides rated that lease OR 14 days passed
+// Double-blind visibility: visible only if both sides rated that lease OR 14 days passed.
+// G8 privacy: Tenant reviews are NEVER public — only visible to the tenant themselves, admins,
+// or landlords/managers who have received an application or active lease from that tenant.
 router.get(
   "/user/:userId",
+  optionalAuth,
   asyncHandler(async (req, res) => {
+    const { rows: targetRows } = await pool.query(
+      `SELECT id, primary_role FROM users WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.userId]
+    );
+    if (targetRows.length === 0) return res.status(404).json({ error: "User not found." });
+    const targetRole = String(targetRows[0].primary_role || "").toLowerCase();
+
+    if (targetRole === "tenant") {
+      if (!req.user) {
+        return res.status(401).json({ error: "Tenant reviews are private and require authentication." });
+      }
+      const isSelfOrAdmin = req.user.role === "admin" || String(req.user.id) === String(req.params.userId);
+      if (!isSelfOrAdmin) {
+        const { rows: rel } = await pool.query(
+          `SELECT 1 FROM property_applications pa
+           JOIN properties p ON p.id = pa.property_id
+           WHERE pa.tenant_id = $1 AND p.landlord_id = $2
+           UNION
+           SELECT 1 FROM leases l WHERE l.tenant_id = $1 AND l.landlord_id = $2
+           LIMIT 1`,
+          [req.params.userId, req.user.id]
+        );
+        if (rel.length === 0) {
+          return res.status(403).json({ error: "Forbidden: Tenant reviews are only visible to landlords they applied to or leased from." });
+        }
+      }
+    }
+
     const { rows } = await pool.query(
       `SELECT r.*,
               EXISTS (
@@ -33,19 +65,32 @@ router.get(
   })
 );
 
+const createRatingSchema = z
+  .object({
+    leaseId: z.string().uuid().optional(),
+    lease_id: z.string().uuid().optional(),
+    rateeId: z.string().uuid().optional(),
+    reviewee_id: z.string().uuid().optional(),
+    rating: z.number().int().min(1).max(5).optional(),
+    overall_rating: z.number().int().min(1).max(5).optional(),
+    comment: z.string().max(2000).optional(),
+  })
+  .passthrough();
+
 router.post(
   "/",
   requireAuth,
-  validate({
-    body: z.object({
-      leaseId: z.string().uuid(),
-      rateeId: z.string().uuid(),
-      rating: z.number().int().min(1).max(5),
-      comment: z.string().max(2000).optional(),
-    }),
-  }),
+  validate({ body: createRatingSchema }),
   asyncHandler(async (req, res) => {
-    const { leaseId, rateeId, rating, comment } = req.body;
+    const leaseId = req.body.leaseId || req.body.lease_id;
+    const rateeId = req.body.rateeId || req.body.reviewee_id;
+    const rating = req.body.rating ?? req.body.overall_rating;
+    const comment = req.body.comment;
+
+    if (!leaseId || !rateeId || !rating) {
+      return res.status(400).json({ error: "leaseId, rateeId, and rating (1-5) are required." });
+    }
+
     const { rows: lRows } = await pool.query(
       `SELECT * FROM leases WHERE id = $1 AND deleted_at IS NULL`,
       [leaseId]
@@ -98,11 +143,36 @@ router.post(
   requireAuth,
   validate({ body: z.object({ reason: z.string().min(3).max(500) }) }),
   asyncHandler(async (req, res) => {
+    const { rows: existing } = await pool.query(
+      `SELECT id, rater_id, ratee_id FROM ratings WHERE id = $1`,
+      [req.params.id]
+    );
+    if (existing.length === 0) return res.status(404).json({ error: "Review not found." });
+    const rev = existing[0];
+    if (req.user.role !== "admin" && String(rev.ratee_id) !== String(req.user.id) && String(rev.rater_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: "Forbidden: You can only flag reviews you are a party to." });
+    }
+
     const { rows } = await pool.query(
       `UPDATE ratings SET flagged_reason = $1, flagged_at = NOW() WHERE id = $2 RETURNING id, flagged_at`,
       [req.body.reason, req.params.id]
     );
-    if (rows.length === 0) return res.status(404).json({ error: "Review not found." });
+
+    const { rows: admins } = await pool.query(`SELECT id FROM users WHERE primary_role = 'admin' AND deleted_at IS NULL`);
+    for (const adm of admins) {
+      await dispatchNotification({
+        userId: adm.id,
+        type: "review_flagged",
+        eventType: "review_flagged",
+        kind: "action",
+        category: "reviews",
+        title: "Flagged review awaiting moderation",
+        body: `Reason: ${req.body.reason}`,
+        link: "/admin/reviews",
+        entityType: "rating",
+        entityId: rev.id,
+      });
+    }
     res.json(rows[0]);
   })
 );

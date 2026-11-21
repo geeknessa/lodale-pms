@@ -14,7 +14,6 @@ import {
   Badge,
   Button,
   Card,
-  CardContent,
   ConfirmDialog,
   EmptyState,
   errorMessage,
@@ -23,13 +22,12 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   StatusChip,
   Stepper,
+  Table,
   Tabs,
-  Timeline,
 } from "../../components/ui";
 import { applicationService } from "../../services/applicationService";
 import { propertyService } from "../../services/propertyService";
@@ -62,18 +60,6 @@ function appChip(status = "") {
   if (s === "info_requested") return { status: "warning", label: "Info Requested" };
   if (s === "under_review" || s === "shortlisted") return { status: "pending", label: getStatusLabel(s) };
   return { status: "info", label: getStatusLabel(s) };
-}
-
-function buildTimeline(app) {
-  const s = String(app.status || "").toLowerCase();
-  const decided = ["approved", "accepted", "rejected", "declined", "leased"].includes(s);
-  const review = decided || s === "under_review" || s === "shortlisted";
-  return [
-    { id: "sub", title: "Submitted", time: app.created_at ? formatDate(app.created_at) : "Sent", status: "done" },
-    { id: "view", title: "Viewed", time: app.viewed_at ? formatDate(app.viewed_at) : review ? "Seen" : "Pending", status: review ? "done" : "active" },
-    { id: "rev", title: "Under Review", time: review ? "In progress" : "Waiting", status: decided ? "done" : review ? "active" : "pending" },
-    { id: "dec", title: "Decision", time: decided ? appChip(app.status).label : "Pending", status: decided ? "done" : "pending" },
-  ];
 }
 
 export default function TenantApplications() {
@@ -286,144 +272,177 @@ export default function TenantApplications() {
           action={<Button onClick={() => navigate("/dashboard/tenant/search")}>Search Homes</Button>}
         />
       ) : tab === "drafts" ? (
-        <div className="space-y-4">
-          {visibleList.map((d) => {
-            const prop = properties.find((p) => String(p.id) === String(d.propertyId));
-            return (
-              <Card key={d.id}>
-                <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">{prop?.title || "Draft Application"}</h3>
-                    <p className="text-xs text-[var(--lodale-ink-muted)]">Saved {formatDate(d.updatedAt)}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setForm(d);
-                        setStep(0);
-                        setApplyOpen(true);
-                      }}
-                    >
-                      Continue draft
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        removeApplicationDraft(d.id);
-                        setDrafts(listApplicationDrafts());
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4 text-[var(--lodale-danger)]" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <Table
+          keyField="id"
+          data={visibleList}
+          columns={[
+            {
+              key: "property",
+              label: "Property",
+              render: (d) => {
+                const prop = properties.find((p) => String(p.id) === String(d.propertyId));
+                return <span className="font-semibold text-[var(--lodale-ink)]">{prop?.title || "Draft Application"}</span>;
+              },
+            },
+            {
+              key: "updated",
+              label: "Last Saved",
+              render: (d) => <span className="text-xs text-[var(--lodale-ink-muted)]">{formatDate(d.updatedAt)}</span>,
+            },
+            {
+              key: "actions",
+              label: "Actions",
+              align: "right",
+              render: (d) => (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setForm(d);
+                      setStep(0);
+                      setApplyOpen(true);
+                    }}
+                  >
+                    Continue draft
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Delete draft"
+                    onClick={() => {
+                      removeApplicationDraft(d.id);
+                      setDrafts(listApplicationDrafts());
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4 text-[var(--lodale-danger)]" />
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
+        />
       ) : (
-        <div className="space-y-4">
-          {visibleList.map((app) => {
-            const chip = appChip(app.status);
-            const bucket = appBucket(app.status);
-            return (
-              <Card key={app.id}>
-                <CardContent className="space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                    <div className="flex gap-4">
-                      <div className="h-20 w-24 rounded-[12px] bg-[var(--lodale-surface-muted)] flex items-center justify-center overflow-hidden shrink-0">
-                        {app.property_image ? (
-                          <img src={app.property_image} alt={app.property_title} className="h-full w-full object-cover" />
-                        ) : (
-                          <Home className="h-6 w-6 text-[var(--lodale-ink-muted)]" />
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-sans text-lg font-bold text-[var(--lodale-ink)]">
-                            {app.property_title || "Property Application"}
-                          </h3>
-                          <StatusChip status={chip.status} label={chip.label} />
-                        </div>
-                        <p className="text-xs text-[var(--lodale-ink-muted)]">{app.property_address || "Nigeria"}</p>
-                        <p className="text-sm font-bold text-[var(--lodale-primary)] tabular-nums">
-                          {app.rent_amount ? `${formatNaira(app.rent_amount)}/yr` : "Rent confirmed in lease"}
-                        </p>
-                        <p className="text-xs text-[var(--lodale-ink-muted)]">Applied {app.created_at ? formatDate(app.created_at) : "—"}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {bucket === "approved" && (
-                        <>
-                          <div className="flex items-center gap-1.5">
-                            <Badge variant="warning">
-                              <Clock className="h-3 w-3" /> {getOfferCountdownLabel(app)}
-                            </Badge>
-                            <PreviewTag />
-                          </div>
-                          {["approved", "offer_sent"].includes(normalizeAppStatus(app.status)) ? (
-                            <Button size="sm" onClick={() => navigate(`/dashboard/tenant/applications/${app.id}`)}>
-                              <FileSignature className="h-3.5 w-3.5" /> Review & Accept Offer
-                            </Button>
-                          ) : (
-                            <Button size="sm" onClick={() => setLeaseSignApp(app)}>
-                              <FileSignature className="h-3.5 w-3.5" /> Review & sign lease
-                            </Button>
-                          )}
-                          <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/receipts")}>
-                            <CreditCard className="h-3.5 w-3.5" /> Pay move-in invoice
-                          </Button>
-                        </>
-                      )}
-                      {normalizeAppStatus(app.status) === "info_requested" && (
-                        <Button size="sm" onClick={() => setInfoRespondApp(app)}>
-                          Respond to Info Request
-                        </Button>
-                      )}
-                      {app.guarantor_token && app.guarantor_status !== "verified" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const url = `${window.location.origin}/guarantor/${app.guarantor_token}`;
-                            navigator.clipboard?.writeText(url).catch(() => { });
-                            triggerToast(`Guarantor link copied: /guarantor/${app.guarantor_token}`, "success");
-                          }}
-                        >
-                          Copy Guarantor Link
-                        </Button>
-                      )}
-                      {bucket === "submitted" && (
-                        <Button size="sm" variant="outline" onClick={() => setViewingApp(app)}>
-                          Propose Viewing
-                        </Button>
-                      )}
-                      <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/chat")}>
-                        <MessageSquare className="h-3.5 w-3.5" /> Message landlord
-                      </Button>
-                      {bucket === "submitted" && (
-                        <Button size="sm" variant="ghost" onClick={() => setWithdrawTarget(app)}>
-                          Withdraw
-                        </Button>
-                      )}
-                    </div>
+        <Table
+          keyField="id"
+          data={visibleList}
+          columns={[
+            {
+              key: "property",
+              label: "Property",
+              render: (app) => (
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-12 rounded-[8px] bg-[var(--lodale-surface-muted)] flex items-center justify-center overflow-hidden shrink-0">
+                    {app.property_image ? (
+                      <img src={app.property_image} alt={app.property_title || "Property"} className="h-full w-full object-cover" />
+                    ) : (
+                      <Home className="h-4 w-4 text-[var(--lodale-ink-muted)]" />
+                    )}
                   </div>
-
-                  {bucket === "rejected" && app.rejection_reason && (
-                    <div className="rounded-[12px] bg-[var(--lodale-danger-soft)] px-3.5 py-2.5 text-xs text-[var(--lodale-danger)]">
-                      <strong>Reason:</strong> {app.rejection_reason}
-                    </div>
-                  )}
-
-                  <Timeline items={buildTimeline(app)} />
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                  <div>
+                    <p className="font-semibold text-[var(--lodale-ink)]">{app.property_title || "Property Application"}</p>
+                    <p className="text-xs text-[var(--lodale-ink-muted)]">{app.property_address || "Nigeria"}</p>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: "rent",
+              label: "Rent",
+              render: (app) => (
+                <span className="font-semibold text-[var(--lodale-primary)] tabular-nums">
+                  {app.rent_amount ? `${formatNaira(app.rent_amount)}/yr` : "Per lease"}
+                </span>
+              ),
+            },
+            {
+              key: "applied",
+              label: "Applied",
+              render: (app) => <span className="text-xs text-[var(--lodale-ink-muted)]">{app.created_at ? formatDate(app.created_at) : "—"}</span>,
+            },
+            {
+              key: "status",
+              label: "Status",
+              render: (app) => {
+                const chip = appChip(app.status);
+                const bucket = appBucket(app.status);
+                return (
+                  <div className="space-y-1">
+                    <StatusChip status={chip.status} label={chip.label} />
+                    {bucket === "approved" && (
+                      <div>
+                        <Badge variant="warning">
+                          <Clock className="h-3 w-3" /> {getOfferCountdownLabel(app)}
+                        </Badge>
+                      </div>
+                    )}
+                    {bucket === "rejected" && app.rejection_reason && (
+                      <p className="text-xs text-[var(--lodale-danger)] max-w-xs truncate">{app.rejection_reason}</p>
+                    )}
+                  </div>
+                );
+              },
+            },
+            {
+              key: "actions",
+              label: "Actions",
+              align: "right",
+              render: (app) => {
+                const bucket = appBucket(app.status);
+                return (
+                  <div className="flex flex-wrap justify-end items-center gap-2">
+                    {bucket === "approved" && (
+                      <>
+                        {["approved", "offer_sent"].includes(normalizeAppStatus(app.status)) ? (
+                          <Button size="sm" onClick={() => navigate(`/dashboard/tenant/applications/${app.id}`)}>
+                            <FileSignature className="h-3.5 w-3.5" /> Review Offer
+                          </Button>
+                        ) : (
+                          <Button size="sm" onClick={() => setLeaseSignApp(app)}>
+                            <FileSignature className="h-3.5 w-3.5" /> Sign Lease
+                          </Button>
+                        )}
+                        <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/receipts")}>
+                          <CreditCard className="h-3.5 w-3.5" /> Pay
+                        </Button>
+                      </>
+                    )}
+                    {normalizeAppStatus(app.status) === "info_requested" && (
+                      <Button size="sm" onClick={() => setInfoRespondApp(app)}>
+                        Respond
+                      </Button>
+                    )}
+                    {app.guarantor_token && app.guarantor_status !== "verified" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const url = `${window.location.origin}/guarantor/${app.guarantor_token}`;
+                          navigator.clipboard?.writeText(url).catch(() => {});
+                          triggerToast("Guarantor link copied.", "success");
+                        }}
+                      >
+                        Guarantor Link
+                      </Button>
+                    )}
+                    {bucket === "submitted" && (
+                      <Button size="sm" variant="outline" onClick={() => setViewingApp(app)}>
+                        Propose Viewing
+                      </Button>
+                    )}
+                    <Button size="sm" variant="secondary" onClick={() => navigate("/dashboard/tenant/chat")}>
+                      <MessageSquare className="h-3.5 w-3.5" /> Chat
+                    </Button>
+                    {bucket === "submitted" && (
+                      <Button size="sm" variant="ghost" onClick={() => setWithdrawTarget(app)}>
+                        Withdraw
+                      </Button>
+                    )}
+                  </div>
+                );
+              },
+            },
+          ]}
+        />
       )}
 
       {/* 5-step Application Stepper Modal */}
