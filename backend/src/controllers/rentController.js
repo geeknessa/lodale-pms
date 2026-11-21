@@ -1,4 +1,6 @@
 import { pool } from '../db/db.js';
+import { calculateFee } from '../utils/fees.js';
+import { getActiveFeeSettings } from '../services/billingService.js';
 
 function safeFormatDate(d) {
   if (!d) return '';
@@ -239,7 +241,29 @@ export const createInvoice = async (req, res) => {
 
     const totalPayable = Number(grandTotal || amount || 0);
     const invoiceSubtotal = Number(subtotal || amount || totalPayable);
-    const invoiceLodaleFee = Number(lodaleFee || Math.round(invoiceSubtotal * 0.01));
+    const feeSettings = await getActiveFeeSettings(client);
+    const rawItems = Array.isArray(items) && items.length > 0
+      ? items
+      : [{ lineType: String(req.body.invoice_type || 'rent').toLowerCase(), description: notes || note || 'Rent charge', amount: invoiceSubtotal }];
+    const normalizedLines = rawItems.map((it, idx) => {
+      const rawType = String(it.lineType || it.line_type || it.type || req.body.invoice_type || 'rent').toLowerCase();
+      const validType = ['rent', 'service_charge', 'deposit', 'late_fee', 'other'].includes(rawType) ? rawType : 'other';
+      const lineKobo = it.amountKobo !== undefined ? Number(it.amountKobo) : Math.round(Number(it.amount || 0) * 100);
+      return {
+        lineType: validType,
+        type: validType,
+        description: it.description || 'Charge',
+        amountKobo: Math.max(0, lineKobo),
+        amount: Math.max(0, lineKobo) / 100,
+        sortOrder: idx,
+      };
+    });
+    const feeCalc = calculateFee({
+      lines: normalizedLines,
+      bps: feeSettings.platform_fee_bps,
+      lineTypes: feeSettings.fee_line_types,
+    });
+    const invoiceLodaleFee = feeCalc.feeKobo / 100;
     const invNotes = notes || note || '';
 
     if (dueDate) {
@@ -366,6 +390,20 @@ export const createInvoice = async (req, res) => {
         savedInvoice = insertRes.rows[0];
       }
 
+      // Sync invoice_lines for application invoice
+      await client.query(`DELETE FROM invoice_lines WHERE invoice_id = $1`, [savedInvoice.id]);
+      for (const ln of normalizedLines) {
+        await client.query(
+          `INSERT INTO invoice_lines (id, invoice_id, type, line_type, description, amount_kobo, payee, sort_order, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, 'landlord', $5, NOW())`,
+          [savedInvoice.id, ln.lineType, ln.description, ln.amountKobo, ln.sortOrder]
+        );
+      }
+      await client.query(
+        `UPDATE rent_invoices SET subtotal_kobo = $1, lodale_fee_kobo = $2, amount_kobo = $1 WHERE id = $3`,
+        [feeCalc.totalKobo || Math.round(totalPayable * 100), feeCalc.feeKobo, savedInvoice.id]
+      );
+
       // Transition application status to 'invoice_sent'
       await client.query(
         "UPDATE property_applications SET status = 'invoice_sent', updated_at = NOW() WHERE id = $1",
@@ -451,6 +489,19 @@ export const createInvoice = async (req, res) => {
       );
 
       const createdInvoice = rows[0];
+
+      // Sync invoice_lines for lease invoice
+      for (const ln of normalizedLines) {
+        await client.query(
+          `INSERT INTO invoice_lines (id, invoice_id, type, line_type, description, amount_kobo, payee, sort_order, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $2, $3, $4, 'landlord', $5, NOW())`,
+          [createdInvoice.id, ln.lineType, ln.description, ln.amountKobo, ln.sortOrder]
+        );
+      }
+      await client.query(
+        `UPDATE rent_invoices SET subtotal_kobo = $1, lodale_fee_kobo = $2, amount_kobo = $1 WHERE id = $3`,
+        [feeCalc.totalKobo || Math.round(totalPayable * 100), feeCalc.feeKobo, createdInvoice.id]
+      );
 
       // Notify tenant
       await client.query(

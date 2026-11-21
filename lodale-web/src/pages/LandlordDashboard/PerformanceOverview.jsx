@@ -228,6 +228,19 @@ export default function PerformanceOverview() {
       }
     }
 
+    const platformFees = filteredInvoices
+      .filter((inv) => String(inv.status || "").toLowerCase() === "paid")
+      .reduce((sum, inv) => {
+        const amt = Number(inv.grand_total ?? inv.amount ?? 0);
+        const fee =
+          inv.platform_fee_kobo !== undefined
+            ? Number(inv.platform_fee_kobo) / 100
+            : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
+              ? Number(inv.lodale_fee)
+              : Math.round(amt * 0.03);
+        return sum + fee;
+      }, 0);
+    const netAfterFees = Math.max(0, collected - platformFees);
     const maintenanceExpenses = filteredMaintenance.reduce(
       (sum, m) => sum + Number(m.actual_cost ?? m.estimated_cost ?? m.cost ?? 0),
       0
@@ -237,6 +250,8 @@ export default function PerformanceOverview() {
 
     return {
       collected,
+      platformFees,
+      netAfterFees,
       expected,
       collectionRate,
       overdue,
@@ -245,7 +260,7 @@ export default function PerformanceOverview() {
       vacantUnits: Math.max(0, totalUnits - occupiedUnits),
       vacancyLoss,
       maintenanceExpenses,
-      netIncome: collected - maintenanceExpenses,
+      netIncome: netAfterFees - maintenanceExpenses,
       ageing,
     };
   }, [filteredInvoices, filteredProperties, filteredMaintenance, leases, bounds.months]);
@@ -451,8 +466,10 @@ export default function PerformanceOverview() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-6">
           <StatCard icon={Wallet} label="Rent Collected" value={formatNaira(metrics.collected)} state="success" />
+          <StatCard icon={Percent} label="Platform fees" value={formatNaira(metrics.platformFees)} state="warning" />
+          <StatCard icon={TrendingUp} label="Net after fees" value={formatNaira(metrics.netAfterFees)} state="success" />
           <StatCard icon={BarChart3} label="Rent Expected" value={formatNaira(metrics.expected)} state="info" />
           <StatCard icon={Percent} label="Collection Rate" value={`${metrics.collectionRate}%`} state={metrics.collectionRate >= 80 ? "success" : "warning"} />
           <StatCard icon={AlertTriangle} label="Outstanding & Overdue" value={formatNaira(metrics.overdue)} state={metrics.overdue > 0 ? "danger" : "neutral"} />

@@ -28,6 +28,7 @@ export default function ReceiptDetailDrawer({
   isOpen,
   onClose,
   onSendReceipt = null,
+  viewerRole = "tenant",
 }) {
   const navigate = useNavigate();
 
@@ -42,6 +43,20 @@ export default function ReceiptDetailDrawer({
   const amount = Number(receipt.amountNum ?? receipt.grand_total ?? receipt.amount ?? 0);
   const totalDue = Number(receipt.grand_total ?? receipt.amount ?? amount);
   const paidAmount = Number(receipt.paid_amount ?? amount);
+  const feeBps = Number(receipt.platform_fee_bps ?? receipt.platformFeeBps ?? 300);
+  const feePercentLabel = `${(feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2)}%`;
+  const feeAmount =
+    receipt.platform_fee_kobo !== undefined
+      ? Number(receipt.platform_fee_kobo) / 100
+      : receipt.lodale_fee !== undefined && Number(receipt.lodale_fee) > 0
+        ? Number(receipt.lodale_fee)
+        : Math.round((paidAmount * feeBps) / 10000);
+  const netAmount =
+    receipt.landlord_net_kobo !== undefined
+      ? Number(receipt.landlord_net_kobo) / 100
+      : Math.max(0, paidAmount - feeAmount);
+  const showLandlordBreakdown =
+    viewerRole === "landlord" || viewerRole === "manager" || viewerRole === "admin" || Boolean(onSendReceipt);
   const isPartPaid =
     String(receipt.status || "").toLowerCase().includes("part") ||
     (totalDue > 0 && paidAmount > 0 && paidAmount < totalDue);
@@ -144,7 +159,38 @@ export default function ReceiptDetailDrawer({
           <p className="text-xs text-[var(--lodale-ink-muted)] pt-1">
             {paidDate ? `${formatDate(paidDate)}${timeStr ? ` · ${timeStr}` : ""}` : "Date unavailable"}
           </p>
+          {!showLandlordBreakdown && (
+            <p className="text-xs font-semibold text-[var(--lodale-primary)] pt-1">
+              Paid securely through Lodale
+            </p>
+          )}
         </div>
+
+        {showLandlordBreakdown && (
+          <div
+            data-testid="landlord-fee-breakdown"
+            className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-4 space-y-2 text-sm"
+          >
+            <div className="flex justify-between gap-4">
+              <span className="text-[var(--lodale-ink-muted)]">Rent received</span>
+              <span className="font-semibold tabular-nums text-[var(--lodale-ink)]">
+                {formatNaira(paidAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4">
+              <span className="text-[var(--lodale-ink-muted)]">Lodale fee ({feePercentLabel})</span>
+              <span className="font-semibold tabular-nums text-[var(--lodale-warning)]">
+                -{formatNaira(feeAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 pt-2 border-t border-[var(--lodale-border)]">
+              <span className="font-semibold text-[var(--lodale-ink)]">You receive</span>
+              <span className="font-bold tabular-nums text-[var(--lodale-success)]">
+                {formatNaira(netAmount)}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Parties & Property */}
         <div className="divide-y divide-[var(--lodale-border)] rounded-[16px] border border-[var(--lodale-border)] px-4 text-sm">

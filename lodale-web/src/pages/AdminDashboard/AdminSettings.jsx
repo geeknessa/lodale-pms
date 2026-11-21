@@ -6,6 +6,7 @@ import {
   Check,
   CreditCard,
   FileText,
+  Percent,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -21,7 +22,9 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmDialog,
+  formatNaira,
   Input,
   Modal,
   PageHeader,
@@ -30,22 +33,47 @@ import {
   Switch,
 } from "../../components/ui";
 import {
+  approvePendingPlatformSetting,
+  DEFAULT_FEES_SETTING,
   getPlatformSettings,
   recordAuditLog,
   rollbackPlatformSetting,
   savePlatformSetting,
 } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 import AdminRecycleBin from "./AdminRecycleBin";
 
 const SECTIONS = [
   { id: "autoApproval", label: "Listing rules", icon: Sliders, risky: true },
   { id: "verification", label: "Verification", icon: ShieldCheck, risky: false },
+  { id: "fees", label: "Fees", icon: Percent, risky: true },
   { id: "paymentPartner", label: "Payment partner", icon: CreditCard, risky: true },
   { id: "templatesLegal", label: "Templates and legal", icon: FileText, risky: true },
   { id: "adminRoles", label: "Admin roles", icon: Users, risky: false },
   { id: "recycleBin", label: "Recycle Bin", icon: Trash2, risky: false },
 ];
+
+const FEE_LINE_TYPES = [
+  { id: "rent", label: "Rent" },
+  { id: "service_charge", label: "Service charge" },
+  { id: "deposit", label: "Caution deposit" },
+  { id: "late_fee", label: "Late fee" },
+  { id: "other", label: "Other charges" },
+];
+
+function renderDisclosurePreview(feeBps, template) {
+  const bps = Number(feeBps ?? 300);
+  const feePct = (bps / 100).toFixed(bps % 100 === 0 ? 0 : 2);
+  const exampleRent = 1_000_000;
+  const exampleFee = Math.round((exampleRent * bps) / 10000);
+  const exampleNet = exampleRent - exampleFee;
+  const tpl = template || DEFAULT_FEES_SETTING.disclosure_template;
+  return tpl
+    .replaceAll("{fee}", feePct)
+    .replaceAll("{example_fee}", formatNaira(exampleFee))
+    .replaceAll("{example_net}", formatNaira(exampleNet));
+}
 
 export default function AdminSettings() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,6 +124,27 @@ export default function AdminSettings() {
   useEffect(() => {
     if (IS_LIVE_MODE) {
       loadServerHealth(false);
+      apiClient("/admin/settings")
+        .then((rows) => {
+          if (!Array.isArray(rows)) return;
+          setSettings((prev) => {
+            const next = { ...prev };
+            for (const r of rows) {
+              next[r.section] = {
+                current: r.current_value || {},
+                versions: (r.versions || []).map((v, idx) => ({
+                  id: v.id || `ver-${idx}`,
+                  savedAt: v.savedAt || r.updated_at,
+                  data: v.value || v.data || {},
+                  status: "applied",
+                })),
+                pendingChange: r.pending_change || null,
+              };
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
     }
   }, []);
 
@@ -150,7 +199,40 @@ export default function AdminSettings() {
     }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (IS_LIVE_MODE) {
+      try {
+        const res = await apiClient(`/admin/settings/${tab}`, {
+          method: "PUT",
+          body: { value: currentSec.current },
+        });
+        setSettings((prev) => ({
+          ...prev,
+          [tab]: {
+            current: res.current_value || currentSec.current,
+            versions: (res.versions || []).map((v, idx) => ({
+              id: v.id || `ver-${idx}`,
+              savedAt: v.savedAt || new Date().toISOString(),
+              data: v.value || v.data || {},
+              status: "applied",
+            })),
+            pendingChange: res.pending_change || null,
+          },
+        }));
+        setSavedFlag(tab);
+        setDirty(false);
+        triggerToast(
+          res.requiresSecondAdmin || sectionMeta?.risky
+            ? "Change logged — awaiting second admin approval."
+            : "Platform setting saved.",
+          res.requiresSecondAdmin || sectionMeta?.risky ? "info" : "success"
+        );
+        return;
+      } catch (e) {
+        triggerToast(e.message || "Failed to save setting.", "error");
+        return;
+      }
+    }
     if (tab === "templatesLegal") {
       savePlatformSetting("notifications", settings.notifications?.current || {}, "Templates update", false);
       const next = savePlatformSetting("legal", settings.legal?.current || {}, "Legal update", true);
@@ -167,8 +249,63 @@ export default function AdminSettings() {
     );
   };
 
-  const handleRollback = (versionId) => {
+  const handleApprovePending = async () => {
+    if (IS_LIVE_MODE) {
+      try {
+        const res = await apiClient(`/admin/settings/${tab}`, {
+          method: "PUT",
+          body: { value: currentSec.pendingChange?.value || currentSec.current, approvePending: true },
+        });
+        setSettings((prev) => ({
+          ...prev,
+          [tab]: {
+            current: res.current_value || currentSec.current,
+            versions: (res.versions || []).map((v, idx) => ({
+              id: v.id || `ver-${idx}`,
+              savedAt: v.savedAt || new Date().toISOString(),
+              data: v.value || v.data || {},
+              status: "approved_by_2nd_admin",
+            })),
+            pendingChange: null,
+          },
+        }));
+        triggerToast("Second admin approval recorded and version incremented.", "success");
+        return;
+      } catch (e) {
+        triggerToast(e.message || "A second, different admin must approve this change.", "error");
+        return;
+      }
+    }
+    const next = approvePendingPlatformSetting(tab);
+    setSettings(next);
+    triggerToast("Second admin approval recorded and version incremented.", "success");
+  };
+
+  const handleRollback = async (versionId) => {
     const targetSec = tab === "templatesLegal" ? "legal" : tab;
+    if (IS_LIVE_MODE) {
+      try {
+        const res = await apiClient(`/admin/settings/${targetSec}/rollback`, { method: "POST" });
+        setSettings((prev) => ({
+          ...prev,
+          [targetSec]: {
+            current: res.current_value || {},
+            versions: (res.versions || []).map((v, idx) => ({
+              id: v.id || `ver-${idx}`,
+              savedAt: v.savedAt || new Date().toISOString(),
+              data: v.value || v.data || {},
+              status: "applied",
+            })),
+            pendingChange: null,
+          },
+        }));
+        triggerToast("Rolled back to previous version.", "info");
+        return;
+      } catch (e) {
+        triggerToast(e.message || "Rollback failed.", "error");
+        return;
+      }
+    }
     const next = rollbackPlatformSetting(targetSec, versionId);
     setSettings(next);
     triggerToast("Rolled back to selected version.", "info");
@@ -276,6 +413,112 @@ export default function AdminSettings() {
                       <Input id="as-nin" label="Max NIN Lookups / Day / Device" type="number" value={currentSec.current.maxNinLookupsPerDay || 3} onChange={(e) => updateDraftField("maxNinLookupsPerDay", Number(e.target.value))} />
                       <Input id="as-exp" label="Auto-expire unreviewed documents (days)" type="number" value={currentSec.current.docExpiryDays || 14} onChange={(e) => updateDraftField("docExpiryDays", Number(e.target.value))} />
                       <Switch checked={Boolean(currentSec.current.allowAlternativeId)} onChange={(v) => updateDraftField("allowAlternativeId", v)} label="Allow foreign-resident alternative ID" />
+                    </>
+                  )}
+                  {tab === "fees" && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-[var(--lodale-ink)]">Active Fee Policy</span>
+                          <Badge variant="info">Version {currentSec.current.version || 1}</Badge>
+                        </div>
+                        <span className="text-[var(--lodale-ink-muted)]">
+                          Any approved change increments the fee version and requires all landlords to re-accept the fee disclaimer on next action.
+                        </span>
+                      </div>
+
+                      {currentSec.pendingChange && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)] p-3.5 text-xs">
+                          <div>
+                            <p className="font-semibold text-[var(--lodale-warning)]">
+                              Pending change awaiting second admin approval
+                            </p>
+                            <p className="text-[var(--lodale-ink-muted)] mt-0.5">
+                              Proposed fee: {((Number(currentSec.pendingChange.value?.platform_fee_bps ?? 300)) / 100).toFixed(2)}% ({currentSec.pendingChange.value?.platform_fee_bps ?? 300} bps) · Bearer: {currentSec.pendingChange.value?.paystack_fee_bearer || "account"}
+                            </p>
+                          </div>
+                          <Button size="sm" variant="primary" onClick={handleApprovePending}>
+                            <Check className="h-3.5 w-3.5" /> Approve as 2nd Admin
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Input
+                          id="as-fee-pct"
+                          label="Platform Fee Percentage (%)"
+                          type="number"
+                          step="0.01"
+                          value={((Number(currentSec.current.platform_fee_bps ?? 300)) / 100).toString()}
+                          onChange={(e) => {
+                            const pct = Math.max(0, Math.min(100, Number(e.target.value || 0)));
+                            updateDraftField("platform_fee_bps", Math.round(pct * 100));
+                          }}
+                        />
+                        <Select
+                          id="as-fee-bearer"
+                          label="Paystack Processing Fee Bearer"
+                          value={currentSec.current.paystack_fee_bearer || "account"}
+                          onChange={(e) => updateDraftField("paystack_fee_bearer", e.target.value)}
+                          options={[
+                            { value: "account", label: "account — Lodale bears Paystack processing fee out of its share" },
+                            { value: "subaccount", label: "subaccount — Landlord subaccount bears Paystack processing fee" },
+                          ]}
+                        />
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-[var(--lodale-border)]">
+                        <p className="text-xs font-semibold text-[var(--lodale-ink)]">Fee-bearing invoice line types</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {FEE_LINE_TYPES.map((lt) => {
+                            const activeList = Array.isArray(currentSec.current.fee_line_types)
+                              ? currentSec.current.fee_line_types
+                              : ["rent"];
+                            const checked = activeList.includes(lt.id);
+                            return (
+                              <div key={lt.id} className="rounded-[10px] border border-[var(--lodale-border)] px-3 py-2">
+                                <Checkbox
+                                  checked={checked}
+                                  onChange={() => {
+                                    const nextList = checked
+                                      ? activeList.filter((x) => x !== lt.id)
+                                      : [...activeList, lt.id];
+                                    updateDraftField("fee_line_types", nextList);
+                                  }}
+                                  label={lt.label}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-[var(--lodale-border)]">
+                        <label htmlFor="as-fee-disclosure" className="block text-xs font-semibold text-[var(--lodale-ink)]">
+                          Landlord Fee Disclosure Template (pending legal review)
+                        </label>
+                        <textarea
+                          id="as-fee-disclosure"
+                          rows={4}
+                          value={currentSec.current.disclosure_template || DEFAULT_FEES_SETTING.disclosure_template}
+                          onChange={(e) => updateDraftField("disclosure_template", e.target.value)}
+                          className="w-full rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-bg)] p-3 text-xs text-[var(--lodale-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)]"
+                        />
+                        <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3 space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)]">
+                              Live Disclosure Preview
+                            </span>
+                            <Badge variant="neutral">Pending legal review</Badge>
+                          </div>
+                          <p className="text-xs text-[var(--lodale-ink)] whitespace-pre-line">
+                            {renderDisclosurePreview(
+                              currentSec.current.platform_fee_bps ?? 300,
+                              currentSec.current.disclosure_template
+                            )}
+                          </p>
+                        </div>
+                      </div>
                     </>
                   )}
                   {tab === "paymentPartner" && (

@@ -31,17 +31,32 @@ router.get(
       [landlordId]
     );
 
+    const { rows: ledgerRows } = await pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'earned' THEN fee_kobo ELSE -fee_kobo END), 0)::bigint AS net_fee_kobo
+       FROM platform_fee_ledger
+       WHERE landlord_id = $1`,
+      [landlordId]
+    );
+
     let expectedKobo = 0;
     let collectedKobo = 0;
+    let invoiceFeesKobo = 0;
     const ageing = { d0_7: 0, d8_30: 0, over30: 0 };
     const byProp = new Map();
     const nowMs = Date.now();
 
     for (const inv of invRows) {
       const amt = Number(inv.amount_kobo || 0);
-      const paid = Number(inv.paid_amount_kobo || (inv.status === "paid" ? amt : 0));
+      const isPaid = String(inv.status || "").toLowerCase() === "paid";
+      const paid = Number(inv.paid_amount_kobo || (isPaid ? amt : 0));
+      const invFee = isPaid
+        ? Number(inv.lodale_fee_kobo || Math.floor((paid * 300 + 5000) / 10000))
+        : 0;
+
       expectedKobo += amt;
       collectedKobo += paid;
+      invoiceFeesKobo += invFee;
 
       const outstanding = Math.max(0, amt - paid);
       if (outstanding > 0 && inv.due_date) {
@@ -53,24 +68,40 @@ router.get(
 
       const pid = inv.property_id || "unknown";
       if (!byProp.has(pid)) {
-        byProp.set(pid, { propertyId: pid, title: inv.property_title || "Property", expectedKobo: 0, collectedKobo: 0 });
+        byProp.set(pid, {
+          propertyId: pid,
+          title: inv.property_title || "Property",
+          expectedKobo: 0,
+          collectedKobo: 0,
+          platformFeesKobo: 0,
+          netAfterFeesKobo: 0,
+        });
       }
       const pEntry = byProp.get(pid);
       pEntry.expectedKobo += amt;
       pEntry.collectedKobo += paid;
+      pEntry.platformFeesKobo += invFee;
+      pEntry.netAfterFeesKobo += paid - invFee;
     }
 
+    const ledgerFeeKobo = Number(ledgerRows[0]?.net_fee_kobo || 0);
+    const platformFeesKobo = ledgerFeeKobo > 0 ? ledgerFeeKobo : invoiceFeesKobo;
+    const netAfterFeesKobo = Math.max(0, collectedKobo - platformFeesKobo);
     const expensesKobo = Number(maintRows[0]?.expenses_kobo || 0);
-    const netIncomeKobo = collectedKobo - expensesKobo;
+    const netIncomeKobo = netAfterFeesKobo - expensesKobo;
     const collectionRate = expectedKobo > 0 ? Math.round((collectedKobo / expectedKobo) * 100) : 0;
 
     res.json({
       expectedKobo,
       collectedKobo,
+      platformFeesKobo,
+      netAfterFeesKobo,
       expensesKobo,
       netIncomeKobo,
       expected: koboToNaira(expectedKobo),
       collected: koboToNaira(collectedKobo),
+      platformFees: koboToNaira(platformFeesKobo),
+      netAfterFees: koboToNaira(netAfterFeesKobo),
       expenses: koboToNaira(expensesKobo),
       netIncome: koboToNaira(netIncomeKobo),
       collectionRate,
@@ -83,10 +114,11 @@ router.get(
         ...p,
         expected: koboToNaira(p.expectedKobo),
         collected: koboToNaira(p.collectedKobo),
+        platformFees: koboToNaira(p.platformFeesKobo),
+        netAfterFees: koboToNaira(p.netAfterFeesKobo),
       })),
     });
   })
 );
 
 export default router;
-

@@ -162,7 +162,7 @@ export async function runMigrations(pool) {
         .join("\n");
       throw new Error(
         `Refusing to run migrations: ${drifted.length} already-applied migration(s) have checksum drift:\n${lines}\n` +
-          `Remediation: An applied migration file must NEVER be edited. Restore the drifted file(s) from git to match the recorded checksum, or move new changes into a new numbered migration.`
+        `Remediation: An applied migration file must NEVER be edited. Restore the drifted file(s) from git to match the recorded checksum, or move new changes into a new numbered migration.`
       );
     }
 
@@ -183,7 +183,7 @@ export async function runMigrations(pool) {
         ran++;
         console.log(`[migrate] Applied ${f}`);
       } catch (err) {
-        await client.query("ROLLBACK").catch(() => {});
+        await client.query("ROLLBACK").catch(() => { });
         throw new Error(`Migration ${f} failed: ${err.message}`, { cause: err });
       }
     }

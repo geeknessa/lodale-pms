@@ -24,7 +24,7 @@ export function calcBpsKobo(amountKobo, bps) {
   return Number((amt * rate + 5000n) / 10000n);
 }
 
-export function calcPlatformFeeKobo(amountKobo, feeBps = Number(process.env.LODALE_PLATFORM_FEE_BPS || 150)) {
+export function calcPlatformFeeKobo(amountKobo, feeBps = Number(process.env.LODALE_PLATFORM_FEE_BPS || 300)) {
   return calcBpsKobo(amountKobo, feeBps);
 }
 

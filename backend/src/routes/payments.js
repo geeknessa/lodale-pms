@@ -5,9 +5,11 @@ import { pool, withTransaction } from "../db/db.js";
 import { requireAuth, requireRole, requireVerified } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { calcPlatformFeeKobo } from "../utils/money.js";
+import { calculateFee, estimatePaystackProcessingFeeKobo } from "../utils/fees.js";
+import { getActiveFeeSettings, getInvoiceLinesForInvoices } from "../services/billingService.js";
 import { initializeTransaction, verifyTransaction } from "../services/paystackClient.js";
 import { applyPaymentSettlement } from "../services/paymentSettlementService.js";
+import { logWarn } from "../utils/logger.js";
 
 const router = express.Router();
 
@@ -26,8 +28,16 @@ router.post(
   asyncHandler(async (req, res) => {
     const { invoiceIds, channels, callbackUrl } = req.body;
 
+    // Reject any client attempt to request partial payment
+    if (req.body.partial || req.body.amount || req.body.amountKobo) {
+      return res.status(400).json({
+        error: "Online payments are always for whole invoices. Partial payment is not supported.",
+        code: "PARTIAL_PAYMENT_NOT_SUPPORTED",
+      });
+    }
+
     const { rows: invs } = await pool.query(
-      `SELECT id, landlord_id, tenant_id, amount_kobo, paid_amount_kobo, status
+      `SELECT id, landlord_id, tenant_id, invoice_type, amount_kobo, paid_amount_kobo, status, items, notes
        FROM rent_invoices
        WHERE id = ANY($1::uuid[])`,
       [invoiceIds]
@@ -37,7 +47,6 @@ router.post(
       return res.status(404).json({ error: "One or more invoices were not found." });
     }
 
-    let totalDueKobo = 0;
     const landlordIds = new Set();
     for (const inv of invs) {
       if (String(inv.tenant_id) !== String(req.user.id)) {
@@ -46,17 +55,63 @@ router.post(
       if (["paid", "void"].includes(String(inv.status).toLowerCase())) {
         return res.status(400).json({ error: "One or more selected invoices are already paid or void." });
       }
-      const due = Math.max(0, Number(inv.amount_kobo) - Number(inv.paid_amount_kobo || 0));
-      totalDueKobo += due;
+      if (Number(inv.paid_amount_kobo || 0) > 0) {
+        return res.status(400).json({ error: "Online payments must settle whole unpaid invoices." });
+      }
       landlordIds.add(String(inv.landlord_id));
     }
 
-    if (landlordIds.size !== 1 || totalDueKobo <= 0) {
-      return res.status(400).json({ error: "Invoices must share one landlord and have a positive balance." });
+    if (landlordIds.size !== 1) {
+      return res.status(400).json({ error: "Selected invoices must belong to the same landlord." });
     }
 
     const landlordId = [...landlordIds][0];
-    const platformFeeKobo = calcPlatformFeeKobo(totalDueKobo);
+
+    // Snapshot active fee settings AT THIS MOMENT
+    const feeSettings = await getActiveFeeSettings(pool);
+    const linesByInvoice = await getInvoiceLinesForInvoices(pool, invoiceIds);
+
+    const allLines = [];
+    for (const inv of invs) {
+      const dbLines = linesByInvoice.get(inv.id);
+      if (dbLines && dbLines.length > 0) {
+        allLines.push(...dbLines);
+      } else {
+        // Fallback to invoice_type & full amount_kobo from DB if invoice_lines rows were not populated
+        allLines.push({
+          invoiceId: inv.id,
+          lineType: String(inv.invoice_type || "rent").toLowerCase(),
+          description: inv.notes || "Invoice charge",
+          amountKobo: Number(inv.amount_kobo),
+        });
+      }
+    }
+
+    const feeCalc = calculateFee({
+      lines: allLines,
+      bps: feeSettings.platform_fee_bps,
+      lineTypes: feeSettings.fee_line_types,
+    });
+
+    if (feeCalc.totalKobo <= 0) {
+      return res.status(400).json({ error: "Total invoice amount must be greater than zero." });
+    }
+
+    const expectedProcessingFeeKobo = estimatePaystackProcessingFeeKobo(feeCalc.totalKobo);
+    const feeBelowProcessingCost =
+      feeSettings.paystack_fee_bearer === "account" && feeCalc.feeKobo < expectedProcessingFeeKobo;
+
+    if (feeBelowProcessingCost) {
+      logWarn("payments.fee_below_processing_cost", {
+        landlordId,
+        tenantId: req.user.id,
+        totalKobo: feeCalc.totalKobo,
+        platformFeeKobo: feeCalc.feeKobo,
+        expectedProcessingFeeKobo,
+        bearer: feeSettings.paystack_fee_bearer,
+      });
+    }
+
     const reference = `LDL-PSK-${Date.now()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
     const { rows: payoutRows } = await pool.query(
@@ -67,10 +122,10 @@ router.post(
     );
     const subaccount = payoutRows[0]?.paystack_subaccount_code || null;
 
-    // ADDITION 2: Production requires landlord subaccount; non-production falls back with split_skipped=true
     if (!subaccount && process.env.NODE_ENV === "production") {
       return res.status(400).json({
-        error: "This landlord has not configured a payout account yet. Please contact the landlord to add a payout bank account before paying.",
+        error:
+          "This landlord has not configured a verified payout account yet. Please ask the landlord to add their payout account in Settings > Fees and payouts.",
         code: "PAYOUT_ACCOUNT_REQUIRED",
       });
     }
@@ -79,34 +134,55 @@ router.post(
 
     const psData = await initializeTransaction({
       email: req.user.email,
-      amountKobo: totalDueKobo,
+      amountKobo: feeCalc.totalKobo,
       reference,
       callbackUrl: callbackUrl || process.env.PAYSTACK_CALLBACK_URL || "http://localhost:5173/payments/callback",
-      metadata: { invoiceIds, tenantId: req.user.id, landlordId },
+      metadata: {
+        invoiceIds,
+        tenantId: req.user.id,
+        landlordId,
+        feeSettingsVersion: feeSettings.version,
+        platformFeeBps: feeSettings.platform_fee_bps,
+        platformFeeKobo: feeCalc.feeKobo,
+        landlordNetKobo: feeCalc.netKobo,
+      },
       channels,
       subaccount,
-      transactionCharge: subaccount ? platformFeeKobo : undefined,
+      transactionCharge: subaccount ? feeCalc.feeKobo : undefined,
+      bearer: feeSettings.paystack_fee_bearer,
     });
 
     await pool.query(
       `INSERT INTO payment_transactions (
-         reference, tenant_id, landlord_id, invoice_ids, amount_kobo, platform_fee_kobo,
+         reference, tenant_id, landlord_id, invoice_ids, amount_kobo,
+         platform_fee_bps, fee_basis_kobo, platform_fee_kobo, landlord_net_kobo,
+         fee_settings_version, paystack_fee_bearer, fee_below_processing_cost,
          channel, provider, access_code, authorization_url, split_skipped, status, metadata
        )
-       VALUES ($1, $2, $3, $4::uuid[], $5, $6, $7, $8, $9, $10, $11, 'pending', $12)`,
+       VALUES ($1, $2, $3, $4::uuid[], $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending', $18)`,
       [
         reference,
         req.user.id,
         landlordId,
         invoiceIds,
-        totalDueKobo,
-        platformFeeKobo,
+        feeCalc.totalKobo,
+        feeSettings.platform_fee_bps,
+        feeCalc.basisKobo,
+        feeCalc.feeKobo,
+        feeCalc.netKobo,
+        feeSettings.version,
+        feeSettings.paystack_fee_bearer,
+        feeBelowProcessingCost,
         (channels && channels[0]) || "card",
         process.env.PAYMENTS_PROVIDER || "paystack",
         psData.access_code,
         psData.authorization_url,
         splitSkipped,
-        JSON.stringify({ invoiceIds }),
+        JSON.stringify({
+          invoiceIds,
+          lineBreakdowns: feeCalc.lineBreakdowns,
+          expectedProcessingFeeKobo,
+        }),
       ]
     );
 
@@ -114,13 +190,19 @@ router.post(
       reference,
       authorizationUrl: psData.authorization_url,
       accessCode: psData.access_code,
-      amountKobo: totalDueKobo,
+      amountKobo: feeCalc.totalKobo,
+      feeBasisKobo: feeCalc.basisKobo,
+      platformFeeBps: feeSettings.platform_fee_bps,
+      platformFeeKobo: feeCalc.feeKobo,
+      landlordNetKobo: feeCalc.netKobo,
+      feeSettingsVersion: feeSettings.version,
+      paystackFeeBearer: feeSettings.paystack_fee_bearer,
+      feeBelowProcessingCost,
       splitSkipped,
     });
   })
 );
 
-// ADDITION 1: Verify with Paystack if still pending and run idempotent settlement
 router.get(
   "/:reference/status",
   requireAuth,
@@ -141,6 +223,15 @@ router.get(
     if (txn.status === "pending" || txn.status === "initiated") {
       const verified = await verifyTransaction(reference).catch(() => null);
       if (verified && verified.status === "success") {
+        const paystackFeeKobo = verified.fees !== undefined ? Number(verified.fees) : null;
+        const reportedSubaccountShareKobo =
+          verified.split?.shares?.subaccounts?.[0]?.amount ??
+          verified.subaccount_share ??
+          null;
+        const reportedPlatformShareKobo =
+          verified.split?.shares?.integration ??
+          null;
+
         const settled = await withTransaction((tx) =>
           applyPaymentSettlement(tx, {
             reference,
@@ -148,6 +239,9 @@ router.get(
             currency: verified.currency || "NGN",
             channel: verified.channel || "paystack",
             providerRef: String(verified.id || verified.reference || ""),
+            paystackFeeKobo,
+            reportedSubaccountShareKobo,
+            reportedPlatformShareKobo,
           })
         );
         return res.json({
@@ -155,6 +249,7 @@ router.get(
           status: settled.status,
           receiptId: settled.receipt?.id || null,
           receiptNumber: settled.receipt?.receipt_number || null,
+          breakdown: settled.breakdown || null,
         });
       }
       if (verified && ["failed", "abandoned"].includes(String(verified.status).toLowerCase())) {
@@ -206,4 +301,3 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export default router;
-

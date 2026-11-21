@@ -1,7 +1,7 @@
 import express from "express";
-import { pool, withTransaction } from "../db/db.js";
+import { withTransaction } from "../db/db.js";
 import { verifyWebhookSignature } from "../services/paystackClient.js";
-import { applyPaymentSettlement } from "../services/paymentSettlementService.js";
+import { applyPaymentSettlement, reverseFeeForRefund } from "../services/paymentSettlementService.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const router = express.Router();
@@ -21,7 +21,7 @@ router.post(
     const eventType = String(payload.event || "");
     const data = payload.data || {};
     const eventId = `${data.id || data.reference || "evt"}:${eventType}`;
-    const reference = data.reference || null;
+    const reference = data.reference || data.transaction_reference || null;
 
     await withTransaction(async (tx) => {
       const { rowCount } = await tx.query(
@@ -36,18 +36,31 @@ router.post(
       }
 
       if (eventType === "charge.success" && reference) {
+        const paystackFeeKobo = data.fees !== undefined ? Number(data.fees) : null;
+        const reportedSubaccountShareKobo =
+          data.split?.shares?.subaccounts?.[0]?.amount ??
+          data.subaccount_share ??
+          null;
+        const reportedPlatformShareKobo =
+          data.split?.shares?.integration ??
+          null;
+
         await applyPaymentSettlement(tx, {
           reference,
           amountKobo: Number(data.amount || 0),
           currency: data.currency || "NGN",
           channel: data.channel || "paystack",
           providerRef: String(data.id || reference),
+          paystackFeeKobo,
+          reportedSubaccountShareKobo,
+          reportedPlatformShareKobo,
         });
       } else if (eventType === "refund.processed" && reference) {
-        await tx.query(
-          `UPDATE payment_transactions SET status = 'refunded', refund_status = 'processed', updated_at = NOW() WHERE reference = $1`,
-          [reference]
-        );
+        await reverseFeeForRefund(tx, {
+          reference,
+          refundAmountKobo: data.amount !== undefined ? Number(data.amount) : null,
+          reason: data.customer_note || data.merchant_note || "Paystack refund.processed",
+        });
       } else if (eventType === "charge.dispute.create" && reference) {
         await tx.query(
           `UPDATE payment_transactions SET disputed = TRUE, updated_at = NOW() WHERE reference = $1`,
@@ -61,4 +74,3 @@ router.post(
 );
 
 export default router;
-

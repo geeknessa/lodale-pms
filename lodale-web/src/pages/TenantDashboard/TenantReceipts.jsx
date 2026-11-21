@@ -537,6 +537,7 @@ export default function TenantReceipts() {
         receipt={selectedReceipt}
         isOpen={Boolean(selectedReceipt)}
         onClose={() => setSelectedReceipt(null)}
+        viewerRole="tenant"
       />
     </div>
   );

@@ -54,13 +54,30 @@ export function verifyWebhookSignature(rawBody, signatureHeader) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export async function initializeTransaction({ email, amountKobo, reference, callbackUrl, metadata, channels, subaccount, transactionCharge }) {
+export async function initializeTransaction({
+  email,
+  amountKobo,
+  reference,
+  callbackUrl,
+  metadata,
+  channels,
+  subaccount,
+  transactionCharge,
+  bearer = "account",
+}) {
   const provider = (process.env.PAYMENTS_PROVIDER || (getSecretKey() ? "paystack" : "fake")).toLowerCase();
   if (provider === "fake" || !getSecretKey()) {
     return {
       authorization_url: `/dev/pay/${reference}`,
       access_code: `fake_ac_${reference.slice(-8)}`,
       reference,
+      requestPayload: {
+        email,
+        amount: Number(amountKobo),
+        subaccount: subaccount || undefined,
+        transaction_charge: subaccount ? Number(transactionCharge || 0) : undefined,
+        bearer: subaccount ? bearer : undefined,
+      },
     };
   }
 
@@ -76,6 +93,7 @@ export async function initializeTransaction({ email, amountKobo, reference, call
   if (subaccount) {
     body.subaccount = subaccount;
     body.transaction_charge = Number(transactionCharge || 0);
+    body.bearer = bearer === "subaccount" ? "subaccount" : "account";
   }
 
   return paystackFetch("/transaction/initialize", {

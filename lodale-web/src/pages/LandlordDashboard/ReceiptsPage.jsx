@@ -191,9 +191,24 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         ...inv,
         receiptNumber,
         verificationCode: code,
-        methodDisplay: inv.payment_method || "Bank Transfer",
+        methodDisplay: inv.payment_method || "Paystack",
         paidDate: date,
         recordedBy: recordedByLabel(inv),
+        feeNum:
+          inv.platform_fee_kobo !== undefined
+            ? Number(inv.platform_fee_kobo) / 100
+            : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
+              ? Number(inv.lodale_fee)
+              : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000),
+        netNum:
+          inv.landlord_net_kobo !== undefined
+            ? Number(inv.landlord_net_kobo) / 100
+            : inv.amountNum -
+              (inv.platform_fee_kobo !== undefined
+                ? Number(inv.platform_fee_kobo) / 100
+                : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
+                  ? Number(inv.lodale_fee)
+                  : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000)),
       };
     });
   }, [enrichedInvoices]);
@@ -616,14 +631,11 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
           columns={[
             { key: "receiptNumber", label: "Number", sortable: true },
             { key: "tenantDisplay", label: "Tenant", sortable: true },
-            { key: "amountNum", label: "Amount", numeric: true, sortable: true, render: (r) => formatNaira(r.amountNum) },
+            { key: "amountNum", label: "Rent received", numeric: true, sortable: true, render: (r) => formatNaira(r.amountNum) },
+            { key: "feeNum", label: "Lodale fee (3%)", numeric: true, render: (r) => `-${formatNaira(r.feeNum ?? 0)}` },
+            { key: "netNum", label: "You receive", numeric: true, render: (r) => formatNaira(r.netNum ?? r.amountNum) },
             { key: "methodDisplay", label: "Method" },
             { key: "paidDate", label: "Date", render: (r) => (r.paidDate ? formatDate(r.paidDate) : "—") },
-            {
-              key: "recordedBy",
-              label: "Recorded By",
-              render: (r) => <Badge variant="neutral">{r.recordedBy}</Badge>,
-            },
           ]}
           rowActions={(r) => (
             <Button size="sm" variant="ghost" onClick={() => setSelectedReceipt(r)}>
@@ -857,6 +869,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         receipt={selectedReceipt}
         isOpen={Boolean(selectedReceipt)}
         onClose={() => setSelectedReceipt(null)}
+        viewerRole={managerMode ? "manager" : "landlord"}
         onSendReceipt={(rec) => {
           triggerToast(`Receipt ${rec?.receiptNumber || ""} sent to ${rec?.tenantDisplay || "tenant"}.`, "success");
         }}

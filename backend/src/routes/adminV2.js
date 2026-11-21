@@ -7,11 +7,13 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { audit } from "../utils/audit.js";
 import { createSignedFileToken } from "../services/storageService.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { reverseFeeForRefund } from "../services/paymentSettlementService.js";
+import { createRefund } from "../services/paystackClient.js";
 
 const router = express.Router();
 router.use(requireAuth, requireRole("admin"));
 
-const RISKY_SECTIONS = new Set(["payment_partner", "listing_rules", "legal"]);
+const RISKY_SECTIONS = new Set(["payment_partner", "listing_rules", "legal", "fees"]);
 
 // Verification queue (alternative ID)
 router.get(
@@ -118,7 +120,7 @@ router.patch(
   })
 );
 
-// Transactions list & audited CSV export
+// Transactions list, Platform Fee Revenue summary, Refunds, & audited CSV export
 router.get(
   "/transactions",
   asyncHandler(async (_req, res) => {
@@ -130,6 +132,124 @@ router.get(
        ORDER BY pt.created_at DESC LIMIT 200`
     );
     res.json(rows);
+  })
+);
+
+router.get(
+  "/revenue",
+  asyncHandler(async (_req, res) => {
+    const { rows: totals } = await pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'earned' THEN fee_kobo ELSE -fee_kobo END), 0)::bigint AS total_fee_kobo,
+         COALESCE(SUM(CASE
+           WHEN date_trunc('month', created_at) = date_trunc('month', NOW())
+           THEN (CASE WHEN status = 'earned' THEN fee_kobo ELSE -fee_kobo END)
+           ELSE 0
+         END), 0)::bigint AS this_month_fee_kobo
+       FROM platform_fee_ledger`
+    );
+
+    const { rows: byLandlord } = await pool.query(
+      `SELECT
+         l.landlord_id,
+         u.first_name || ' ' || u.last_name AS landlord_name,
+         u.email AS landlord_email,
+         COALESCE(SUM(CASE WHEN l.status = 'earned' THEN l.fee_kobo ELSE -l.fee_kobo END), 0)::bigint AS fee_kobo,
+         COUNT(*) FILTER (WHERE l.status = 'earned')::int AS payment_count
+       FROM platform_fee_ledger l
+       JOIN users u ON u.id = l.landlord_id
+       GROUP BY l.landlord_id, u.first_name, u.last_name, u.email
+       ORDER BY fee_kobo DESC`
+    );
+
+    const { rows: ledgerEntries } = await pool.query(
+      `SELECT
+         l.*,
+         pt.reference,
+         pt.amount_kobo AS payment_amount_kobo,
+         pt.landlord_net_kobo,
+         pt.platform_fee_bps,
+         pt.fee_below_processing_cost,
+         u.first_name || ' ' || u.last_name AS landlord_name
+       FROM platform_fee_ledger l
+       JOIN payment_transactions pt ON pt.id = l.payment_id
+       JOIN users u ON u.id = l.landlord_id
+       ORDER BY l.created_at DESC
+       LIMIT 200`
+    );
+
+    const { rows: belowCost } = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM payment_transactions WHERE fee_below_processing_cost = TRUE`
+    );
+
+    res.json({
+      totalFeeKobo: Number(totals[0]?.total_fee_kobo || 0),
+      thisMonthFeeKobo: Number(totals[0]?.this_month_fee_kobo || 0),
+      belowProcessingCostCount: Number(belowCost[0]?.cnt || 0),
+      byLandlord: byLandlord.map((r) => ({
+        ...r,
+        feeKobo: Number(r.fee_kobo || 0),
+      })),
+      ledgerEntries: ledgerEntries.map((e) => ({
+        ...e,
+        fee_kobo: Number(e.fee_kobo || 0),
+        payment_amount_kobo: Number(e.payment_amount_kobo || 0),
+        landlord_net_kobo: Number(e.landlord_net_kobo || 0),
+      })),
+    });
+  })
+);
+
+router.post(
+  "/transactions/export-csv",
+  asyncHandler(async (req, res) => {
+    await audit.record(pool, {
+      actorId: req.user.id,
+      actorName: req.user.name,
+      actorRole: "admin",
+      action: "Export platform fee & payments CSV",
+      target: "payment_transactions",
+    });
+    res.json({ ok: true, audited: true });
+  })
+);
+
+router.post(
+  "/transactions/:id/refund",
+  validate({
+    body: z.object({
+      amountKobo: z.number().int().positive().optional(),
+      reason: z.string().min(3),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { amountKobo, reason } = req.body;
+    const result = await withTransaction(async (tx) => {
+      const { rows } = await tx.query(`SELECT * FROM payment_transactions WHERE id = $1 FOR UPDATE`, [req.params.id]);
+      if (rows.length === 0) {
+        const err = new Error("Payment transaction not found.");
+        err.statusCode = 404;
+        throw err;
+      }
+      const txn = rows[0];
+      const refundKobo = amountKobo ? Number(amountKobo) : Number(txn.amount_kobo);
+      await createRefund({ transactionReference: txn.reference, amountKobo: refundKobo }).catch(() => null);
+      const rev = await reverseFeeForRefund(tx, {
+        transactionId: txn.id,
+        refundAmountKobo: refundKobo,
+        reason,
+      });
+      await audit.record(tx, {
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: "admin",
+        action: "Refund payment & reverse platform fee",
+        target: txn.reference,
+        reason,
+      });
+      return rev;
+    });
+    res.json(result);
   })
 );
 
@@ -175,13 +295,25 @@ router.put(
           err.statusCode = 403;
           throw err;
         }
-        const nextVal = existing.pending_change.value;
+        const nextVal = { ...(existing.pending_change.value || {}) };
+        if (section === "fees") {
+          nextVal.version = Number(existing.current_value?.version || 1) + 1;
+          nextVal.effective_from = new Date().toISOString();
+        }
         const versions = [...(existing.versions || []), { value: existing.current_value, savedAt: new Date().toISOString() }];
         const { rows: up } = await tx.query(
           `UPDATE platform_settings SET current_value = $1, versions = $2, pending_change = NULL, updated_at = NOW() WHERE section = $3 RETURNING *`,
           [JSON.stringify(nextVal), JSON.stringify(versions), section]
         );
-        await audit.record(tx, { actorId: req.user.id, actorName: req.user.name, actorRole: "admin", action: "Approve settings change", target: section });
+        await audit.record(tx, {
+          actorId: req.user.id,
+          actorName: req.user.name,
+          actorRole: "admin",
+          action: "Approve settings change",
+          target: section,
+          beforeState: existing.current_value,
+          afterState: nextVal,
+        });
         return up[0];
       }
 
@@ -222,9 +354,14 @@ router.post(
       }
       const versions = [...rows[0].versions];
       const prev = versions.pop();
+      const restoredValue = { ...(prev.value || {}) };
+      if (req.params.section === "fees") {
+        restoredValue.version = Number(rows[0].current_value?.version || 1) + 1;
+        restoredValue.effective_from = new Date().toISOString();
+      }
       const { rows: up } = await tx.query(
-        `UPDATE platform_settings SET current_value = $1, versions = $2, updated_at = NOW() WHERE section = $3 RETURNING *`,
-        [JSON.stringify(prev.value), JSON.stringify(versions), req.params.section]
+        `UPDATE platform_settings SET current_value = $1, versions = $2, pending_change = NULL, updated_at = NOW() WHERE section = $3 RETURNING *`,
+        [JSON.stringify(restoredValue), JSON.stringify(versions), req.params.section]
       );
       await audit.record(tx, { actorId: req.user.id, actorName: req.user.name, actorRole: "admin", action: "Rollback platform settings", target: req.params.section });
       return up[0];
