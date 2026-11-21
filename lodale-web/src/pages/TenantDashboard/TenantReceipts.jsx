@@ -285,11 +285,11 @@ export default function TenantReceipts() {
     <div className="space-y-6">
       <PageHeader
         title="Payment History"
-        description="Pay rent invoices and download QR-verified receipts."
+        description="Pay rent invoices securely through Lodale and download QR-verified receipts."
         actions={
           toPay.length > 0 && (
             <Button onClick={() => openPayFlow()}>
-              <CreditCard className="h-4 w-4" /> Pay now
+              <CreditCard className="h-4 w-4" /> Pay securely through Lodale
             </Button>
           )
         }
@@ -371,7 +371,7 @@ export default function TenantReceipts() {
             ]}
             rowActions={(i) => (
               <div className="inline-flex gap-1">
-                <Button size="sm" onClick={() => openPayFlow(i.id)}>Pay now</Button>
+                <Button size="sm" onClick={() => openPayFlow(i.id)}>Pay securely through Lodale</Button>
                 <Button size="sm" variant="ghost" onClick={() => setDisputeTarget(i)} aria-label="Dispute invoice">
                   <Flag className="h-3.5 w-3.5 text-[var(--lodale-warning)]" />
                 </Button>
@@ -438,7 +438,7 @@ export default function TenantReceipts() {
           ) : payStep === "method" ? (
             <>
               <Button variant="secondary" onClick={() => setPayStep("select")}>Back</Button>
-              <Button loading={paying} onClick={handleConfirmPayment}>Confirm & Pay</Button>
+              <Button loading={paying} onClick={handleConfirmPayment}>Pay securely through Lodale</Button>
             </>
           ) : (
             <Button onClick={() => setPayOpen(false)}>Done</Button>

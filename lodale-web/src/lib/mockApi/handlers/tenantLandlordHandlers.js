@@ -785,7 +785,8 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
           lease_id: lease.id,
           amount: invTotal,
           subtotal: invTotal,
-          lodaleFee: Math.round(invTotal * 0.015),
+          lodaleFee: Math.round((rentPart * 300) / 10000),
+          platform_fee_bps: 300,
           grandTotal: invTotal,
           paid_amount: 0,
           paidAmount: 0,
@@ -989,7 +990,8 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       lease_id: body.leaseId || null,
       amount,
       subtotal: Number(body.subtotal || amount),
-      lodaleFee: Number(body.lodaleFee || Math.round(amount * 0.015)),
+      lodaleFee: Number(body.lodaleFee || Math.round((amount * 300) / 10000)),
+      platform_fee_bps: 300,
       grandTotal: amount,
       paid_amount: 0,
       paidAmount: 0,
@@ -1024,6 +1026,18 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     return newInv;
   }
 
+  if (
+    method === "POST" &&
+    (path.match(/^\/rent\/invoices\/([^/]+)\/offline-payment$/) ||
+      path.match(/^\/rent\/receipts\/([^/]+)\/confirm$/))
+  ) {
+    throw new MockHttpError(
+      410,
+      "All rent and tenancy fees must be paid through Lodale. Offline or cash payment recording is disabled.",
+      { code: "OFFLINE_PAYMENTS_DISABLED" }
+    );
+  }
+
   const payMatch = path.match(/^\/rent\/pay\/([^/]+)$/);
   if (method === "POST" && payMatch) {
     requireAuth(options, store);
@@ -1032,6 +1046,9 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     if (!inv) throw new MockHttpError(404, "Invoice not found.");
 
     const amountPaid = Number(body.amount || inv.balance || inv.amount);
+    const isRent = String(inv.line_type || inv.invoice_type || "rent").toLowerCase() === "rent";
+    const feeNaira = isRent ? Math.round((amountPaid * 300) / 10000) : 0;
+    const netNaira = amountPaid - feeNaira;
     inv.paid_amount = Number(inv.paid_amount || 0) + amountPaid;
     inv.paidAmount = inv.paid_amount;
     inv.balance = Math.max(0, Number(inv.amount) - inv.paid_amount);
@@ -1040,6 +1057,10 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
     inv.paid_at = ts;
     inv.payment_method = body.paymentMethod || "Paystack";
     inv.payment_reference = body.paymentReference || `PAY-${now().toString(36).toUpperCase()}`;
+    inv.platform_fee_bps = 300;
+    inv.platform_fee_kobo = feeNaira * 100;
+    inv.landlord_net_kobo = netNaira * 100;
+    inv.lodale_fee = feeNaira;
 
     const seq = store.receipts.length + 1;
     const receipt = {
@@ -1052,25 +1073,54 @@ export function handleTenantLandlordRoute(method, path, query, options, store) {
       landlord_id: inv.landlord_id,
       property_id: inv.property_id,
       propertyName: inv.property_name,
+      line_type: inv.line_type || "rent",
       amount: amountPaid,
+      fee: feeNaira,
+      net: netNaira,
+      platform_fee_bps: 300,
+      platform_fee_kobo: feeNaira * 100,
+      landlord_net_kobo: netNaira * 100,
       date: inv.paid_at,
       method: inv.payment_method,
+      payment_method: inv.payment_method,
       reference: inv.payment_reference,
     };
     store.receipts.unshift(receipt);
+    const txnId = nextId("txn");
     store.transactions.unshift({
-      id: nextId("txn"),
+      id: txnId,
       reference: inv.payment_reference,
       payerName: inv.tenant_name,
       recipientName: "Deji Adeyemi",
+      landlord_id: inv.landlord_id,
       propertyName: inv.property_name,
       amount: amountPaid,
-      fee: Math.round(amountPaid * 0.015),
+      fee: feeNaira,
+      net: netNaira,
+      platform_fee_bps: 300,
+      platform_fee_kobo: feeNaira * 100,
+      landlord_net_kobo: netNaira * 100,
       method: inv.payment_method,
       status: "completed",
       refundApprovals: [],
       createdAt: inv.paid_at,
     });
+    if (feeNaira > 0) {
+      if (!Array.isArray(store.platformFeeLedger)) store.platformFeeLedger = [];
+      store.platformFeeLedger.unshift({
+        id: nextId("pfl"),
+        payment_id: txnId,
+        receipt_id: receipt.id,
+        invoice_id: inv.id,
+        landlord_id: inv.landlord_id,
+        fee_kobo: feeNaira * 100,
+        fee: feeNaira,
+        status: "earned",
+        created_at: inv.paid_at,
+        reversed_at: null,
+        reason: "Platform fee earned on settled rent payment",
+      });
+    }
 
     let nextStore = cancelJobsForEntityInStore(store, inv.id);
     nextStore = notifyInStore(

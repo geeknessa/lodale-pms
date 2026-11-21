@@ -62,85 +62,27 @@ router.post(
   })
 );
 
-// Offline cash/transfer payment recorded by landlord/manager -> pending tenant confirmation
+// Offline cash/transfer payment recording is disabled: all rent and tenancy fees must be paid through Lodale
 router.post(
   "/invoices/:id/offline-payment",
   requireAuth,
-  requireRole("landlord", "manager"),
-  resolveScope,
-  requirePermission("manage_invoices"),
-  validate({
-    params: idParamSchema,
-    body: z.object({
-      amountKobo: z.number().int().positive(),
-      paymentMethod: z.enum(["cash", "transfer", "bank_transfer"]).default("transfer"),
-      reference: z.string().optional(),
-      notes: z.string().optional(),
-    }),
-  }),
-  asyncHandler(async (req, res) => {
-    const receipt = await withTransaction(async (tx) => {
-      const { rows } = await tx.query(`SELECT * FROM rent_invoices WHERE id = $1 FOR UPDATE`, [req.params.id]);
-      if (rows.length === 0) {
-        const err = new Error("Invoice not found");
-        err.statusCode = 404;
-        throw err;
-      }
-      const inv = rows[0];
-      if (String(inv.landlord_id) !== String(req.scope.landlordId)) {
-        const err = new Error("Forbidden");
-        err.statusCode = 403;
-        throw err;
-      }
-
-      const nextPaid = Number(inv.paid_amount_kobo || 0) + req.body.amountKobo;
-      const nextStatus = nextPaid >= Number(inv.amount_kobo) ? "paid" : "part-paid";
-      await tx.query(
-        `UPDATE rent_invoices SET paid_amount_kobo = $1, status = $2::text, paid_at = CASE WHEN $2::text = 'paid' THEN NOW() ELSE paid_at END, updated_at = NOW() WHERE id = $3`,
-        [nextPaid, nextStatus, inv.id]
-      );
-
-      const receiptNumber = await nextReceiptNumber(tx, inv.landlord_id);
-      const verificationCode = generateVerificationCode();
-      const { rows: rRows } = await tx.query(
-        `INSERT INTO receipts (
-           id, receipt_number, verification_code, invoice_id, tenant_id, landlord_id,
-           amount_kobo, payment_method, recorded_by, confirmation_status, paid_at, created_at
-         )
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 'pending_tenant_confirmation', NOW(), NOW())
-         RETURNING *`,
-        [receiptNumber, verificationCode, inv.id, inv.tenant_id, inv.landlord_id, req.body.amountKobo, req.body.paymentMethod, req.user.id]
-      );
-
-      await dispatchNotification(
-        {
-          userId: inv.tenant_id,
-          type: "offline_payment_confirm",
-          title: `Confirm offline payment (${receiptNumber})`,
-          body: `Your landlord recorded a ${req.body.paymentMethod} payment of ₦${(req.body.amountKobo / 100).toLocaleString()}.`,
-          link: "/dashboard/tenant/receipts",
-        },
-        tx
-      );
-      return rRows[0];
+  (_req, res) => {
+    return res.status(410).json({
+      error: "All rent and tenancy fees must be paid through Lodale. Offline or cash payment recording is disabled.",
+      code: "OFFLINE_PAYMENTS_DISABLED",
     });
-    res.status(201).json(receipt);
-  })
+  }
 );
 
 router.post(
   "/receipts/:id/confirm",
   requireAuth,
-  requireRole("tenant"),
-  validate({ params: idParamSchema, body: z.object({ decision: z.enum(["confirmed", "disputed"]) }) }),
-  asyncHandler(async (req, res) => {
-    const { rows } = await pool.query(
-      `UPDATE receipts SET confirmation_status = $1 WHERE id = $2 AND tenant_id = $3 RETURNING *`,
-      [req.body.decision, req.params.id, req.user.id]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: "Receipt not found." });
-    res.json(rows[0]);
-  })
+  (_req, res) => {
+    return res.status(410).json({
+      error: "All rent and tenancy fees must be paid through Lodale. Offline payment confirmation is disabled.",
+      code: "OFFLINE_PAYMENTS_DISABLED",
+    });
+  }
 );
 
 // Dedicated Virtual Account (behind PAYSTACK_DVA_ENABLED)
@@ -161,19 +103,15 @@ router.get(
   })
 );
 
-// Legacy pay endpoint: blocked unless PAYMENTS_PROVIDER=fake AND NODE_ENV !== production
+// Direct / offline invoice payment endpoint is disabled: all payments go through /api/payments/initialize
 router.post(
   "/pay/:invoiceId",
   requireAuth,
-  validate({ params: invoiceIdParamSchema, body: recordPaymentSchema }),
-  (req, res, next) => {
-    if (process.env.NODE_ENV === "production" || (process.env.PAYMENTS_PROVIDER || "fake").toLowerCase() !== "fake") {
-      return res.status(403).json({
-        error: "Direct invoice payment is disabled. Use /api/payments/initialize via Paystack.",
-        code: "LEGACY_PAY_DISABLED",
-      });
-    }
-    return recordPayment(req, res, next);
+  (_req, res) => {
+    return res.status(410).json({
+      error: "All rent and tenancy fees must be paid through Lodale checkout (/api/payments/initialize). Direct or offline payment recording is disabled.",
+      code: "OFFLINE_PAYMENTS_DISABLED",
+    });
   }
 );
 

@@ -226,11 +226,87 @@ export function handleAdminRoute(method, path, options, store) {
     return store.transactions;
   }
 
+  if (method === "GET" && path === "/admin/revenue") {
+    const ledger = Array.isArray(store.platformFeeLedger) ? store.platformFeeLedger : [];
+    const now = new Date();
+    const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    let totalEarnedKobo = 0;
+    let totalReversedKobo = 0;
+    let thisMonthEarnedKobo = 0;
+    let thisMonthReversedKobo = 0;
+    const byLandlordMap = new Map();
+
+    for (const row of ledger) {
+      const kobo = Number(row.fee_kobo ?? Math.round(Number(row.fee || 0) * 100));
+      const ym = String(row.created_at || "").slice(0, 7);
+      const ll = store.users.find((u) => String(u.id) === String(row.landlord_id));
+      const llName = ll?.full_name || "Landlord";
+      if (!byLandlordMap.has(row.landlord_id)) {
+        byLandlordMap.set(row.landlord_id, {
+          landlord_id: row.landlord_id,
+          landlord_name: llName,
+          landlord_email: ll?.email || "",
+          earned_kobo: 0,
+          reversed_kobo: 0,
+          net_fee_kobo: 0,
+          net_fee: 0,
+        });
+      }
+      const entry = byLandlordMap.get(row.landlord_id);
+      if (row.status === "reversed") {
+        totalReversedKobo += kobo;
+        if (ym === curYm) thisMonthReversedKobo += kobo;
+        entry.reversed_kobo += kobo;
+      } else {
+        totalEarnedKobo += kobo;
+        if (ym === curYm) thisMonthEarnedKobo += kobo;
+        entry.earned_kobo += kobo;
+      }
+      entry.net_fee_kobo = entry.earned_kobo - entry.reversed_kobo;
+      entry.net_fee = entry.net_fee_kobo / 100;
+    }
+
+    const totalNetFeeKobo = totalEarnedKobo - totalReversedKobo;
+    const thisMonthNetFeeKobo = thisMonthEarnedKobo - thisMonthReversedKobo;
+    return {
+      totalEarnedKobo,
+      totalReversedKobo,
+      totalNetFeeKobo,
+      totalNetFee: totalNetFeeKobo / 100,
+      thisMonthEarnedKobo,
+      thisMonthReversedKobo,
+      thisMonthNetFeeKobo,
+      thisMonthNetFee: thisMonthNetFeeKobo / 100,
+      byLandlord: Array.from(byLandlordMap.values()),
+    };
+  }
+
+  if (method === "POST" && path === "/admin/transactions/export-csv") {
+    appendAudit(store, user, "TRANSACTIONS_EXPORTED_CSV", `count=${store.transactions.length}`);
+    saveDemoStore(store);
+    return { ok: true, count: store.transactions.length };
+  }
+
   const txnRefundMatch = path.match(/^\/admin\/transactions\/([^/]+)\/refund$/);
   if (method === "POST" && txnRefundMatch) {
     const txn = store.transactions.find((t) => t.id === decodeURIComponent(txnRefundMatch[1]));
     if (!txn) throw new MockHttpError(404, "Transaction not found.");
     txn.status = "refunded";
+    if (!Array.isArray(store.platformFeeLedger)) store.platformFeeLedger = [];
+    const feeKobo = Number(txn.platform_fee_kobo ?? Math.round(Number(txn.fee || 0) * 100));
+    if (feeKobo > 0) {
+      store.platformFeeLedger.unshift({
+        id: nextId("pfl"),
+        payment_id: txn.id,
+        landlord_id: txn.landlord_id || "usr-landlord-deji",
+        fee_kobo: feeKobo,
+        fee: feeKobo / 100,
+        status: "reversed",
+        created_at: new Date().toISOString(),
+        reversed_at: new Date().toISOString(),
+        reason: body.reason || "Admin refund reversal",
+      });
+    }
     appendAudit(store, user, "TRANSACTION_REFUNDED", txn.reference, body.reason);
     saveDemoStore(store);
     return txn;

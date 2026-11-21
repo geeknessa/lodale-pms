@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   Ban,
   CheckCircle2,
-  CreditCard,
   Download,
   FileSpreadsheet,
   Plus,
@@ -113,15 +112,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [genItems, setGenItems] = useState([{ description: "Annual Rent", amount: "" }]);
   const [genPreview, setGenPreview] = useState(false);
   const [genSubmitting, setGenSubmitting] = useState(false);
-
-  // Record payment modal
-  const [payTarget, setPayTarget] = useState(null);
-  const [payAmount, setPayAmount] = useState("");
-  const [payMode, setPayMode] = useState("full");
-  const [payMethod, setPayMethod] = useState("Bank Transfer");
-  const [payRef, setPayRef] = useState("");
-  const [payProof, setPayProof] = useState("");
-  const [paySubmitting, setPaySubmitting] = useState(false);
 
   // Void confirm
   const [voidTarget, setVoidTarget] = useState(null);
@@ -309,9 +299,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
           }
         }
         setTab("invoices");
-        setPayTarget(inv);
-        setPayMode("full");
-        setPayAmount(String(inv.amountNum));
         return;
       }
       setDeepLinkNotice("This item is no longer available");
@@ -331,9 +318,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
     if (inv) {
       setDeepLinkNotice("");
       setTab("invoices");
-      setPayTarget(inv);
-      setPayMode("full");
-      setPayAmount(String(inv.amountNum));
       return;
     }
     setDeepLinkNotice("This item is no longer available");
@@ -383,36 +367,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
     }
   };
 
-  const handleRecordPayment = async (e) => {
-    e.preventDefault();
-    if (!payTarget) return;
-    const amt = payMode === "full" ? payTarget.amountNum : Number(payAmount || 0);
-    if (amt <= 0) {
-      triggerToast("Enter a valid payment amount.", "error");
-      return;
-    }
-    setPaySubmitting(true);
-    try {
-      await rentService.recordPayment(payTarget.id, {
-        amount: amt,
-        partial: payMode === "partial",
-        paymentMethod: payMethod,
-        paymentReference: payRef || `REF-${Date.now()}`,
-        paymentProofUrl: payProof || undefined,
-      });
-      triggerToast("Payment recorded and receipt issued.", "success");
-      setPayTarget(null);
-      setPayAmount("");
-      setPayRef("");
-      setPayProof("");
-      loadData();
-    } catch (errPay) {
-      triggerToast(errorMessage(errPay, "Unable to record payment."), "error");
-    } finally {
-      setPaySubmitting(false);
-    }
-  };
-
   const handleVoid = () => {
     if (!voidTarget) return;
     setVoidedMap((prev) => ({
@@ -443,7 +397,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
     <div className="space-y-6">
       <PageHeader
         title="Invoices & Receipts"
-        description="Issue invoices, record full or partial payments, and verify sequential QR receipts."
+        description="Issue invoices, track payments made through Lodale, and verify sequential QR receipts."
         actions={
           <div className="flex flex-wrap items-center gap-2 no-print">
             <Button variant="secondary" onClick={handleExportCsv}>
@@ -458,11 +412,9 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
         }
       />
 
-      {managerMode && (
-        <p className="text-xs text-[var(--lodale-ink-muted)]">
-          Online payments always go to the landlord&apos;s payout account.
-        </p>
-      )}
+      <p className="text-xs text-[var(--lodale-ink-muted)]" data-testid="all-rent-paid-through-lodale">
+        All rent is paid through Lodale.{managerMode ? " Online payments always go to the landlord's payout account." : ""}
+      </p>
 
       <Tabs
         value={tab}
@@ -587,20 +539,11 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
               { key: "status", label: "Status", render: (i) => <StatusChip status={i.statusMeta.status} label={i.statusMeta.label} /> },
             ]}
             rowActions={(inv) => (
-              <div className="inline-flex flex-wrap gap-1 justify-end">
+              <div className="inline-flex flex-wrap items-center gap-1.5 justify-end">
                 {inv.statusMeta.label !== "Paid" && inv.statusMeta.label !== "Void" && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setPayTarget(inv);
-                      setPayAmount(String(inv.amountNum));
-                      setPayMode("full");
-                    }}
-                  >
-                    <CreditCard className="h-3.5 w-3.5" />
-                    Record Payment
-                  </Button>
+                  <span className="text-[11px] font-medium text-[var(--lodale-ink-muted)] px-2">
+                    All rent is paid through Lodale
+                  </span>
                 )}
                 <Button size="sm" variant="ghost" onClick={() => triggerToast(`Invoice ${inv.displayNumber} resent.`, "info")} aria-label="Resend">
                   <Send className="h-3.5 w-3.5" />
@@ -778,58 +721,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
             <Input id="gen-note" label="Note" value={genNote} onChange={(e) => setGenNote(e.target.value)} placeholder="Optional payment instructions" />
           </div>
         )}
-      </Modal>
-
-      {/* Record Payment Modal */}
-      <Modal
-        isOpen={Boolean(payTarget)}
-        onClose={() => setPayTarget(null)}
-        title={`Record Payment · ${payTarget?.displayNumber || ""}`}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setPayTarget(null)}>Cancel</Button>
-            <Button loading={paySubmitting} onClick={handleRecordPayment}>Save Payment</Button>
-          </>
-        }
-      >
-        <form onSubmit={handleRecordPayment} className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              id="pay-mode"
-              label="Payment Type"
-              value={payMode}
-              onChange={(e) => {
-                setPayMode(e.target.value);
-                if (e.target.value === "full" && payTarget) setPayAmount(String(payTarget.amountNum));
-              }}
-              options={[
-                { value: "full", label: "Full Payment" },
-                { value: "partial", label: "Partial Payment" },
-              ]}
-            />
-            <Input
-              id="pay-amt"
-              label="Amount (NGN)"
-              type="number"
-              disabled={payMode === "full"}
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-            />
-          </div>
-          <Select
-            id="pay-method"
-            label="Payment Method"
-            value={payMethod}
-            onChange={(e) => setPayMethod(e.target.value)}
-            options={[
-              { value: "Bank Transfer", label: "Bank Transfer" },
-              { value: "Cash", label: "Cash (Recorded by landlord)" },
-              { value: "Card / Paystack", label: "Card / Paystack" },
-            ]}
-          />
-          <Input id="pay-ref" label="Reference" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="Transfer or receipt reference" />
-          <Input id="pay-proof" label="Proof Upload (filename or URL)" type="file" onChange={(e) => setPayProof(e.target.files?.[0]?.name || "")} />
-        </form>
       </Modal>
 
       {/* Void ConfirmDialog */}

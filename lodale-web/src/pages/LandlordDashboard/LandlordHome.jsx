@@ -176,6 +176,11 @@ export default function LandlordHome() {
 
   const firstName = toTitleCase(profile?.first_name || "Landlord");
   const isManualReview = String(profile?.id_verification_status || "").toLowerCase() === "pending";
+  const hasPayoutAccount = Boolean(
+    profile?.bank_account_number ||
+    profile?.payout_account_number ||
+    profile?.paystack_subaccount_code
+  );
   const inReviewProps = useMemo(
     () => properties.filter((p) => ["pending", "pending_review", "in_review"].includes(String(p.status).toLowerCase())),
     [properties]
@@ -393,6 +398,35 @@ export default function LandlordHome() {
                 ? `${inReviewProps[0].title || "Your listing"} is in review. It goes live once approved.`
                 : `${inReviewProps.map((p) => p.title).filter(Boolean).join(", ") || `${inReviewProps.length} listings`} are in review. They go live once approved.`}
             </p>
+          </div>
+        </Card>
+      )}
+
+      {!hasPayoutAccount && (
+        <Card
+          data-testid="add-payout-account-banner"
+          className="border-[var(--lodale-warning)]/40 bg-[var(--lodale-warning-soft)]"
+          padding="p-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Wallet className="h-5 w-5 text-[var(--lodale-warning)] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-[var(--lodale-ink)]">
+                  Add your payout account to receive rent
+                </p>
+                <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+                  Configure your bank account in Settings &gt; Fees and payouts so rent settlements are automatically split and transferred to you.
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => navigate("/dashboard/landlord/settings?tab=payouts")}
+              data-testid="add-payout-account-btn"
+            >
+              Fees and payouts
+            </Button>
           </div>
         </Card>
       )}

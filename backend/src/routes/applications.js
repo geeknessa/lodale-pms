@@ -15,6 +15,7 @@ import { requireAuth, requirePermission, requireRole, requireVerified, resolveSc
 import { pool, withTransaction } from "../db/db.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { checkLandlordPayoutAccount } from "../controllers/rentController.js";
 
 const router = express.Router();
 
@@ -233,6 +234,16 @@ router.patch(
       if (String(app.landlord_id) !== String(req.scope.landlordId)) {
         const err = new Error("Forbidden");
         err.statusCode = 403;
+        throw err;
+      }
+
+      const payoutCheck = await checkLandlordPayoutAccount(tx, app.landlord_id);
+      if (!payoutCheck.configured && process.env.NODE_ENV === "production") {
+        const err = new Error(
+          "You must add and verify a payout bank account in Settings > Fees and payouts before approving an application or sending an offer."
+        );
+        err.statusCode = 400;
+        err.code = "PAYOUT_ACCOUNT_REQUIRED";
         throw err;
       }
 

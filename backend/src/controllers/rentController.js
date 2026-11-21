@@ -213,12 +213,47 @@ export const getInvoiceByApplication = async (req, res) => {
   }
 };
 
+export async function checkLandlordPayoutAccount(client, landlordId) {
+  const { rows: paRows } = await client.query(
+    `SELECT id, paystack_subaccount_code, account_number
+     FROM payout_accounts
+     WHERE landlord_id = $1 AND deleted_at IS NULL
+     LIMIT 1`,
+    [landlordId]
+  );
+  if (paRows.length > 0 && (paRows[0].account_number || paRows[0].paystack_subaccount_code)) {
+    return { configured: true };
+  }
+  const { rows: lpRows } = await client.query(
+    `SELECT paystack_subaccount_code, payout_account_number
+     FROM landlord_profiles
+     WHERE user_id = $1
+     LIMIT 1`,
+    [landlordId]
+  );
+  if (lpRows.length > 0 && (lpRows[0].paystack_subaccount_code || lpRows[0].payout_account_number)) {
+    return { configured: true };
+  }
+  return { configured: false };
+}
+
 // @desc    Create a custom invoice (landlord only) - supports pre-lease applications and post-lease
 // @route   POST /api/rent/invoice
 export const createInvoice = async (req, res) => {
   const client = await pool.connect();
   try {
-    const landlordId = req.user.id;
+    const landlordId = req.scope?.landlordId || req.user.id;
+    const payoutCheck = await checkLandlordPayoutAccount(client, landlordId);
+    if (!payoutCheck.configured && process.env.NODE_ENV === 'production') {
+      return res.status(400).json({
+        error: 'You must add and verify a payout bank account in Settings > Fees and payouts before issuing an invoice.',
+        code: 'PAYOUT_ACCOUNT_REQUIRED',
+      });
+    }
+    const payoutWarning = !payoutCheck.configured;
+    const payoutWarningMessage = payoutWarning
+      ? 'No verified payout account configured; split settlement will be skipped until a payout account is added in Settings > Fees and payouts.'
+      : null;
     const {
       applicationId,
       leaseId,
@@ -433,7 +468,10 @@ export const createInvoice = async (req, res) => {
       }
 
       await client.query('COMMIT');
-      return res.status(201).json(formatInvoiceRow(savedInvoice));
+      return res.status(201).json({
+        ...formatInvoiceRow(savedInvoice),
+        ...(payoutWarning ? { payoutWarning: true, payoutWarningMessage } : {}),
+      });
     }
 
     // Case 2: Lease-based Invoice
@@ -518,7 +556,10 @@ export const createInvoice = async (req, res) => {
       );
 
       await client.query('COMMIT');
-      return res.status(201).json(formatInvoiceRow(createdInvoice));
+      return res.status(201).json({
+        ...formatInvoiceRow(createdInvoice),
+        ...(payoutWarning ? { payoutWarning: true, payoutWarningMessage } : {}),
+      });
     }
 
     await client.query('ROLLBACK');

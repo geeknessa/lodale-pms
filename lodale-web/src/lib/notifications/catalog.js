@@ -29,8 +29,7 @@ function moneyLink(role, p) {
     Boolean(p?.receiptId) ||
     evKey.includes("receipt") ||
     evKey.includes("payment_succeeded") ||
-    evKey.includes("payment_received") ||
-    evKey.includes("offline_payment_confirmed");
+    evKey.includes("payment_received");
 
   const typedOpenId = isReceiptEvent
     ? (p.receiptId || p.invoiceId ? `receipt:${p.receiptId || p.invoiceId}` : null)
@@ -151,9 +150,6 @@ export const NOTIFICATION_CATALOG = {
   move_in_payment_received: ev("receipts", "Move-in paid: {{propertyName}}", "{{tenantName}} paid {{amountLabel}} for {{propertyName}}.", moneyLink, { channels: ["in_app", "email", "sms"] }),
   payment_failed: ev("receipts", "Payment failed: {{propertyName}}", "Payment of {{amountLabel}} failed: {{reason}}.", moneyLink, { priority: "high" }),
   payment_pending_confirmation: ev("receipts", "Payment pending: {{propertyName}}", "Payment of {{amountLabel}} for {{propertyName}} awaits confirmation.", moneyLink),
-  offline_payment_recorded: ev("receipts", "Confirm offline payment", "{{actorName}} recorded {{amountLabel}} offline payment for {{propertyName}}.", moneyLink, { priority: "high" }),
-  offline_payment_confirmed: ev("receipts", "Offline payment confirmed", "{{tenantName}} confirmed {{amountLabel}} offline payment for {{propertyName}}.", moneyLink),
-  offline_payment_disputed: ev("receipts", "Offline payment disputed", "{{tenantName}} disputed {{amountLabel}} payment record at {{propertyName}}.", moneyLink, { priority: "urgent" }),
   receipt_issued: ev("receipts", "Receipt issued: {{receiptNumber}}", "Official receipt {{receiptNumber}} ({{amountLabel}}) is ready.", moneyLink),
   partial_payment_received: ev("receipts", "Partial payment: {{propertyName}}", "{{tenantName}} paid {{amountLabel}} toward {{invoiceNumber}}.", moneyLink),
   invoice_voided: ev("receipts", "Invoice voided: {{invoiceNumber}}", "Invoice {{invoiceNumber}} for {{propertyName}} has been voided.", moneyLink),

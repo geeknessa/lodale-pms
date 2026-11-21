@@ -13,11 +13,8 @@ import {
   FilterBar,
   formatDate,
   formatNaira,
-  Input,
   Modal,
   PageHeader,
-  PreviewTag,
-  Select,
   SkeletonCard,
   SkeletonTable,
   StatCard,
@@ -31,7 +28,6 @@ import { rentService } from "../../services/rentService";
 import { maintenanceService } from "../../services/maintenanceService";
 import { ratingService } from "../../services/ratingService";
 import { reminderService } from "../../services/reminderService";
-import { requestTenantPaymentConfirmation } from "../../services/mock/tenantConfirmationMock";
 import { triggerToast } from "../../context/ToastContext";
 
 function rentStatusOf(invoices) {
@@ -59,15 +55,6 @@ export default function Tenants({ managerMode = false } = {}) {
   const [drawerTenant, setDrawerTenant] = useState(null);
   const [drawerTab, setDrawerTab] = useState("overview");
   const [drawerReviews, setDrawerReviews] = useState([]);
-
-  const [payModalTenant, setPayModalTenant] = useState(null);
-  const [payAmount, setPayAmount] = useState("");
-  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [payMethod, setPayMethod] = useState("cash");
-  const [payRef, setPayRef] = useState("");
-  const [payProof, setPayProof] = useState("");
-  const [payNote, setPayNote] = useState("");
-  const [savingPay, setSavingPay] = useState(false);
 
   const [endTarget, setEndTarget] = useState(null);
   const [ending, setEnding] = useState(false);
@@ -168,43 +155,6 @@ export default function Tenants({ managerMode = false } = {}) {
     setSelectedIds([]);
   };
 
-  const handleRecordPayment = async (e) => {
-    e.preventDefault();
-    if (!payModalTenant) return;
-    setSavingPay(true);
-    try {
-      const targetInv = payModalTenant.invoices.find((i) => String(i.status).toLowerCase() !== "paid");
-      if (targetInv) {
-        await rentService.recordPayment(targetInv.id, {
-          amount: Number(payAmount),
-          payment_date: payDate,
-          payment_method: payMethod,
-          reference_number: payRef,
-          notes: payNote,
-        });
-      }
-      await requestTenantPaymentConfirmation({
-        leaseId: payModalTenant.id,
-        invoiceId: targetInv?.id,
-        amount: payAmount,
-        method: payMethod,
-        reference: payRef,
-        note: payNote,
-      });
-      triggerToast("Payment recorded and confirmation sent to tenant.", "success");
-      setPayModalTenant(null);
-      setPayAmount("");
-      setPayRef("");
-      setPayProof("");
-      setPayNote("");
-      loadData();
-    } catch (errPay) {
-      triggerToast(errorMessage(errPay, "Could not record payment."), "error");
-    } finally {
-      setSavingPay(false);
-    }
-  };
-
   const handleEndTenancy = async () => {
     if (!endTarget) return;
     setEnding(true);
@@ -224,7 +174,7 @@ export default function Tenants({ managerMode = false } = {}) {
     <div className="space-y-6">
       <PageHeader
         title="Tenants"
-        description="Track active leases, rent balances, reminders, and manual payment records."
+        description="Track active leases, rent balances, reminders, and Lodale payment history."
         actions={
           selectedIds.length > 0 && (
             <Button onClick={sendBulkReminders}>
@@ -234,6 +184,10 @@ export default function Tenants({ managerMode = false } = {}) {
           )
         }
       />
+
+      <p className="text-xs text-[var(--lodale-ink-muted)]" data-testid="tenants-all-rent-through-lodale">
+        All rent is paid through Lodale.
+      </p>
 
       {loading ? (
         <div className="space-y-4">
@@ -318,10 +272,10 @@ export default function Tenants({ managerMode = false } = {}) {
                 },
               ]}
               rowActions={(r) => (
-                <div className="inline-flex flex-wrap justify-end gap-1">
-                  <Button size="sm" variant="secondary" onClick={() => { setPayModalTenant(r); setPayAmount(String(r.balance || "")); }}>
-                    Record payment
-                  </Button>
+                <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  <span className="text-[11px] font-medium text-[var(--lodale-ink-muted)] px-2">
+                    All rent is paid through Lodale
+                  </span>
                   <Button size="sm" variant="ghost" onClick={() => setMoreTenant(r)}>
                     More
                   </Button>
@@ -423,40 +377,6 @@ export default function Tenants({ managerMode = false } = {}) {
           </div>
         )}
       </Drawer>
-
-      {/* Record Payment Modal */}
-      <Modal
-        isOpen={Boolean(payModalTenant)}
-        onClose={() => setPayModalTenant(null)}
-        title="Record Manual Payment"
-        description={payModalTenant ? `For ${payModalTenant.name}` : ""}
-      >
-        <form onSubmit={handleRecordPayment} className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-[var(--lodale-ink-muted)]">Includes tenant confirmation request</span>
-            <PreviewTag />
-          </div>
-          <Input id="pay-amt" label="Amount (₦)" type="number" required value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
-          <Input id="pay-date" label="Payment Date" type="date" required value={payDate} onChange={(e) => setPayDate(e.target.value)} />
-          <Select
-            id="pay-method"
-            label="Method"
-            value={payMethod}
-            onChange={(e) => setPayMethod(e.target.value)}
-            options={[
-              { value: "cash", label: "Cash" },
-              { value: "transfer", label: "Bank Transfer" },
-            ]}
-          />
-          <Input id="pay-ref" label="Reference" value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="TRF-123456" />
-          <Input id="pay-proof" label="Proof URL (optional)" value={payProof} onChange={(e) => setPayProof(e.target.value)} placeholder="https://..." />
-          <Input id="pay-note" label="Note" multiline rows={2} value={payNote} onChange={(e) => setPayNote(e.target.value)} />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setPayModalTenant(null)}>Cancel</Button>
-            <Button type="submit" loading={savingPay}>Save Payment</Button>
-          </div>
-        </form>
-      </Modal>
 
       <Modal
         isOpen={Boolean(moreTenant)}

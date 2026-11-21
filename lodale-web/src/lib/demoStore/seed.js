@@ -999,37 +999,59 @@ export function seedDemoData() {
   ];
 
   // 14+ Invoices (paid, due soon [5 days], 2 overdue, 1 part-paid, 1 scheduled for Babajide)
-  const makeInvoice = (idx, { tenantId, tenantName, landlordId = "usr-landlord-deji", propertyId, propertyName, unitName, amount, paidAmount = 0, status, dueOffset, issueOffset, description, appId = null }) => ({
-    id: `inv-${String(idx).padStart(3, "0")}`,
-    invoiceNumber: `INV-2026-${String(1000 + idx)}`,
-    invoice_number: `INV-2026-${String(1000 + idx)}`,
-    tenant_id: tenantId,
-    tenantId,
-    tenant_name: tenantName,
-    landlord_id: landlordId,
-    landlordId,
-    property_id: propertyId,
-    propertyId,
-    property_name: propertyName,
-    propertyName,
-    unit_name: unitName,
-    application_id: appId,
-    amount,
-    subtotal: amount,
-    lodaleFee: Math.round(amount * 0.015),
-    grandTotal: amount,
-    paid_amount: paidAmount,
-    paidAmount,
-    balance: Math.max(0, amount - paidAmount),
-    status,
-    dueDate: dateOnly(dueOffset),
-    due_date: dateOnly(dueOffset),
-    issueDate: dateOnly(issueOffset),
-    issue_date: dateOnly(issueOffset),
-    paid_at: status === "paid" ? daysFromNow(dueOffset - 1) : null,
-    description,
-    created_at: daysFromNow(issueOffset),
-  });
+  const makeInvoice = (idx, { tenantId, tenantName, landlordId = "usr-landlord-deji", propertyId, propertyName, unitName, amount, paidAmount = 0, status, dueOffset, issueOffset, description, appId = null, lineType = "rent" }) => {
+    const feeBps = 300;
+    const isFeeBearing = lineType === "rent";
+    const fullFeeNaira = isFeeBearing ? Math.round((amount * feeBps) / 10000) : 0;
+    const paidFeeNaira = isFeeBearing ? Math.round((paidAmount * feeBps) / 10000) : 0;
+    const paidNetNaira = Math.max(0, paidAmount - paidFeeNaira);
+    return {
+      id: `inv-${String(idx).padStart(3, "0")}`,
+      invoiceNumber: `INV-2026-${String(1000 + idx)}`,
+      invoice_number: `INV-2026-${String(1000 + idx)}`,
+      tenant_id: tenantId,
+      tenantId,
+      tenant_name: tenantName,
+      landlord_id: landlordId,
+      landlordId,
+      property_id: propertyId,
+      propertyId,
+      property_name: propertyName,
+      propertyName,
+      unit_name: unitName,
+      application_id: appId,
+      invoice_type: lineType,
+      line_type: lineType,
+      amount,
+      subtotal: amount,
+      lodaleFee: fullFeeNaira,
+      lodale_fee: paidAmount > 0 ? paidFeeNaira : fullFeeNaira,
+      platform_fee_bps: feeBps,
+      platform_fee_kobo: paidFeeNaira * 100,
+      landlord_net_kobo: paidNetNaira * 100,
+      grandTotal: amount,
+      paid_amount: paidAmount,
+      paidAmount,
+      balance: Math.max(0, amount - paidAmount),
+      status,
+      payment_method: paidAmount > 0 ? "Paystack" : null,
+      dueDate: dateOnly(dueOffset),
+      due_date: dateOnly(dueOffset),
+      issueDate: dateOnly(issueOffset),
+      issue_date: dateOnly(issueOffset),
+      paid_at: status === "paid" || paidAmount > 0 ? daysFromNow(dueOffset - 1) : null,
+      description,
+      items: [
+        {
+          line_type: lineType,
+          description,
+          amount,
+          amount_kobo: amount * 100,
+        },
+      ],
+      created_at: daysFromNow(issueOffset),
+    };
+  };
 
   const invoices = [
     // Overdue #1: Babajide Q3 quarterly rent overdue 12 days (₦350,000)
@@ -1160,6 +1182,7 @@ export function seedDemoData() {
       dueOffset: -305,
       issueOffset: -315,
       description: "Refundable Caution Deposit — Katampe Heights Unit B1",
+      lineType: "deposit",
     }),
     makeInvoice(10, {
       tenantId: "usr-tenant-funke",
@@ -1257,23 +1280,52 @@ export function seedDemoData() {
     }),
   ];
 
-  // Receipts ONLY for paid/part-paid invoices with exact matching amounts
+  // Receipts ONLY for paid/part-paid invoices with exact matching amounts (all paid through Lodale Paystack)
   const receipts = invoices
     .filter((inv) => Number(inv.paid_amount) > 0)
-    .map((inv, idx) => ({
-      id: `rcp-${idx + 1}`,
-      receiptNumber: `RCP-2026-${String(idx + 1).padStart(4, "0")}`,
-      code: `LD-${String(100001 + idx)}`,
-      invoice_id: inv.id,
-      tenant_id: inv.tenant_id,
-      tenantName: inv.tenant_name,
-      landlord_id: inv.landlord_id,
-      property_id: inv.property_id,
-      propertyName: inv.property_name,
-      amount: Number(inv.paid_amount),
-      date: inv.paid_at || inv.issue_date,
-      method: idx % 2 === 0 ? "Bank Transfer" : "Paystack",
-      reference: `PAY-NG-${202600 + idx}`,
+    .map((inv, idx) => {
+      const paidAmt = Number(inv.paid_amount);
+      const isRent = String(inv.line_type || "rent").toLowerCase() === "rent";
+      const fee = isRent ? Math.round((paidAmt * 300) / 10000) : 0;
+      const net = paidAmt - fee;
+      return {
+        id: `rcp-${idx + 1}`,
+        receiptNumber: `RCP-2026-${String(idx + 1).padStart(4, "0")}`,
+        code: `LD-${String(100001 + idx)}`,
+        invoice_id: inv.id,
+        tenant_id: inv.tenant_id,
+        tenantName: inv.tenant_name,
+        landlord_id: inv.landlord_id,
+        property_id: inv.property_id,
+        propertyName: inv.property_name,
+        line_type: inv.line_type || "rent",
+        amount: paidAmt,
+        fee,
+        net,
+        platform_fee_bps: 300,
+        platform_fee_kobo: fee * 100,
+        landlord_net_kobo: net * 100,
+        date: inv.paid_at || inv.issue_date,
+        method: "Paystack",
+        payment_method: "Paystack",
+        reference: `PAY-NG-${202600 + idx}`,
+      };
+    });
+
+  const platformFeeLedger = receipts
+    .filter((r) => Number(r.fee) > 0)
+    .map((r, idx) => ({
+      id: `pfl-${idx + 1}`,
+      payment_id: `txn-${idx + 1}`,
+      receipt_id: r.id,
+      invoice_id: r.invoice_id,
+      landlord_id: r.landlord_id,
+      fee_kobo: r.platform_fee_kobo,
+      fee: r.fee,
+      status: "earned",
+      created_at: r.date,
+      reversed_at: null,
+      reason: "Platform fee earned on settled rent payment",
     }));
 
   // 7 Applications spread across the pipeline
@@ -2120,6 +2172,8 @@ export function seedDemoData() {
   const transactions = [
     ...receipts.map((r, idx) => {
       const ll = users.find((u) => u.id === r.landlord_id);
+      const feeNaira = Number(r.fee ?? Math.round((r.amount * 300) / 10000));
+      const netNaira = r.amount - feeNaira;
       return {
         id: `txn-${idx + 1}`,
         reference: r.reference,
@@ -2127,11 +2181,17 @@ export function seedDemoData() {
         payer: r.tenantName,
         payerName: r.tenantName,
         landlord: ll?.full_name || "Deji Adeyemi",
+        landlord_id: r.landlord_id,
         recipientName: ll?.full_name || "Deji Adeyemi",
         propertyName: r.propertyName,
         amount: r.amount,
-        fee: Math.round(r.amount * 0.015),
-        method: r.method,
+        fee: feeNaira,
+        net: netNaira,
+        platform_fee_bps: 300,
+        platform_fee_kobo: feeNaira * 100,
+        landlord_net_kobo: netNaira * 100,
+        fee_below_processing_cost: false,
+        method: "Paystack",
         status: "success",
         disputed: idx === 2,
         disputeReason: idx === 2 ? "Duplicate bank alert reported by tenant" : null,
@@ -2147,10 +2207,15 @@ export function seedDemoData() {
       payer: "Emeka Okafor",
       payerName: "Emeka Okafor",
       landlord: "Deji Adeyemi",
+      landlord_id: "usr-landlord-deji",
       recipientName: "Deji Adeyemi",
       propertyName: "Gwagwalada Court",
       amount: 150000,
-      fee: 2250,
+      fee: 4500,
+      net: 145500,
+      platform_fee_bps: 300,
+      platform_fee_kobo: 450000,
+      landlord_net_kobo: 14550000,
       method: "Paystack",
       status: "failed",
       disputed: false,
@@ -2166,10 +2231,15 @@ export function seedDemoData() {
       payer: "Babajide Adeyemi",
       payerName: "Babajide Adeyemi",
       landlord: "Deji Adeyemi",
+      landlord_id: "usr-landlord-deji",
       recipientName: "Deji Adeyemi",
       propertyName: "Katampe Heights",
       amount: 350000,
-      fee: 5250,
+      fee: 10500,
+      net: 339500,
+      platform_fee_bps: 300,
+      platform_fee_kobo: 1050000,
+      landlord_net_kobo: 33950000,
       method: "Paystack",
       status: "failed",
       disputed: false,
@@ -2199,7 +2269,22 @@ export function seedDemoData() {
       versions: [],
     },
     fees: {
-      current: { platformFeePct: 1.5, note: "1.5% platform processing fee." },
+      value: {
+        version: 1,
+        platform_fee_bps: 300,
+        platformFeePct: 3,
+        fee_line_types: ["rent"],
+        paystack_fee_bearer: "account",
+      },
+      current: {
+        version: 1,
+        platform_fee_bps: 300,
+        platformFeePct: 3,
+        fee_line_types: ["rent"],
+        paystack_fee_bearer: "account",
+        note: "3% platform fee deducted from landlord rent payouts (pending legal review).",
+      },
+      history: [],
       versions: [],
     },
     notifications: {
@@ -2207,7 +2292,12 @@ export function seedDemoData() {
       versions: [],
     },
     legal: {
-      current: { termsVersion: "v3.0", privacyVersion: "v3.0", noticeDaysDefault: 30 },
+      current: {
+        termsVersion: "v3.1",
+        privacyVersion: "v3.1",
+        noticeDaysDefault: 30,
+        feeClauseNote: "All rent and tenancy fees must be paid through Lodale. 3% platform fee applies to rent collected (pending legal review).",
+      },
       versions: [],
     },
     adminRoles: {
@@ -2296,6 +2386,8 @@ export function seedDemoData() {
     landlordTenants,
     invoices,
     receipts,
+    platformFeeLedger,
+    landlordFeeAcknowledgements: [],
     applications,
     applicationDrafts,
     maintenance,

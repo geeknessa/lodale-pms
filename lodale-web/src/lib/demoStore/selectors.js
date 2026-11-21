@@ -86,6 +86,8 @@ export function getLandlordKpis(store, landlordId, propertyIds = null) {
     (r) => String(r.landlord_id) === String(landlordId) && (!propertyIds || propIdSet.has(r.property_id))
   );
   const totalCollected = receipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+  const totalPlatformFees = receipts.reduce((sum, r) => sum + Number(r.fee ?? Math.round((Number(r.amount || 0) * 300) / 10000)), 0);
+  const totalNetAfterFees = Math.max(0, totalCollected - totalPlatformFees);
 
   const thirtyDaysAgo = demoNow() - 30 * 86400000;
   const monthRentReceived = receipts
@@ -133,6 +135,8 @@ export function getLandlordKpis(store, landlordId, propertyIds = null) {
     tenantCount: tenants.length,
     monthRentReceived,
     totalCollected,
+    totalPlatformFees,
+    totalNetAfterFees,
     overdueCount,
     pendingMaintenanceCount,
     pendingAppsCount,

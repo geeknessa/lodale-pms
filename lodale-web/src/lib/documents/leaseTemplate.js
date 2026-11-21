@@ -28,6 +28,11 @@ export function buildLeaseDocumentModel(lease) {
             title: "3. Covenants & House Rules",
             text: lease.custom_clauses || "The Tenant shall keep the interior in good repair and observe estate quiet hours.",
           },
+          {
+            id: "cl-default-4",
+            title: "4. Platform Payment Exclusivity & Fees (Pending Legal Review)",
+            text: "All rent, service charges and other sums payable under this agreement shall be paid only through the Lodale platform. Payment outside the platform is not recognised by Lodale. Lodale deducts a 3% platform fee from rent collected before payout to the Landlord (pending legal review).",
+          },
         ];
 
   const code = lease.verification_code || `AGR-${String(lease.id || "").toUpperCase()}`;

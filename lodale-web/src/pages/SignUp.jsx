@@ -600,15 +600,26 @@ export default function SignUp({ inviteContext = null }) {
                 <h1 className="font-display text-2xl font-bold capitalize">{role} Details</h1>
 
                 {role === "landlord" && (
-                  <Input
-                    id="su-propcount"
-                    label="Approximate number of properties (optional)"
-                    type="number"
-                    min="1"
-                    value={propertyCount}
-                    onChange={(e) => setPropertyCount(e.target.value)}
-                    placeholder="e.g. 3"
-                  />
+                  <div className="space-y-4">
+                    <Input
+                      id="su-propcount"
+                      label="Approximate number of properties (optional)"
+                      type="number"
+                      min="1"
+                      value={propertyCount}
+                      onChange={(e) => setPropertyCount(e.target.value)}
+                      placeholder="e.g. 3"
+                    />
+                    <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3.5 text-xs space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[var(--lodale-ink)]">Platform Fee &amp; Payment Policy</span>
+                        <Badge variant="warning">Pending legal review</Badge>
+                      </div>
+                      <p className="text-[var(--lodale-ink-muted)]">
+                        Lodale deducts a 3% platform fee from every rent payment collected through Lodale before payout to your bank account. All rent and tenancy fees must be paid through Lodale.
+                      </p>
+                    </div>
+                  </div>
                 )}
 
                 {role === "manager" && (
