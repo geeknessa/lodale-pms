@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -72,7 +72,8 @@ function isExpiringWithin60Days(lease) {
 
 export default function DocumentsPage({ managerMode = false } = {}) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledOpenRef = useRef("");
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -145,24 +146,47 @@ export default function DocumentsPage({ managerMode = false } = {}) {
 
   const enrichedLeases = useMemo(
     () =>
-      leases.map((l) => ({
-        ...l,
-        propertyUnit: [l.property_title || "Property", l.unit_name || l.unit_number].filter(Boolean).join(" · "),
-        tenantDisplay: l.tenant_name || "Tenant",
-        statusMeta: leaseStatusMeta(l),
-        expiringSoon: isExpiringWithin60Days(l),
-      })),
+      leases.map((l) => {
+        const cleanTenant = String(l.tenant_name || l.tenantName || "Tenant")
+          .replace(/\bundefined\b/gi, "")
+          .replace(/\s+/g, " ")
+          .trim() || "Tenant";
+        const propName = l.property_title || l.property_name || l.propertyName || "Property";
+        return {
+          ...l,
+          propertyUnit: [propName, l.unit_name || l.unit_number].filter(Boolean).join(" · "),
+          tenantDisplay: cleanTenant,
+          statusMeta: leaseStatusMeta(l),
+          expiringSoon: isExpiringWithin60Days(l),
+        };
+      }),
     [leases]
   );
 
   const openId = searchParams.get("open");
   useEffect(() => {
-    if (!openId || enrichedLeases.length === 0) return;
-    const match = enrichedLeases.find((l) => String(l.id) === String(openId) || String(l.application_id) === String(openId));
-    if (match && selectedLease?.id !== match.id) {
+    if (!openId) {
+      handledOpenRef.current = "";
+      return;
+    }
+    if (enrichedLeases.length === 0 || handledOpenRef.current === openId) return;
+    const match = enrichedLeases.find(
+      (l) => String(l.id) === String(openId) || String(l.application_id) === String(openId)
+    );
+    if (match) {
+      handledOpenRef.current = openId;
       setSelectedLease(match);
     }
-  }, [openId, enrichedLeases, selectedLease?.id]);
+  }, [openId, enrichedLeases]);
+
+  const closeLeaseDrawer = useCallback(() => {
+    setSelectedLease(null);
+    if (searchParams.get("open")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("open");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const visibleDocs = useMemo(
     () => otherDocs.filter((d) => (showRecycle ? d.deleted : !d.deleted)),
@@ -510,7 +534,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
       {/* Lease Detail Drawer */}
       <Drawer
         isOpen={Boolean(selectedLease)}
-        onClose={() => setSelectedLease(null)}
+        onClose={closeLeaseDrawer}
         title={selectedLease?.propertyUnit || "Lease Agreement"}
         description={`Tenant: ${selectedLease?.tenantDisplay || "—"}`}
         footer={

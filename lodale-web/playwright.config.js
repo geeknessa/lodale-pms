@@ -17,10 +17,10 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: `npx vite --mode mock --port ${DEFAULT_MOCK_PORT}`,
-        url: `http://localhost:${DEFAULT_MOCK_PORT}`,
-        reuseExistingServer: false,
-        timeout: 60000,
-      },
+      command: `npx vite --mode mock --port ${DEFAULT_MOCK_PORT}`,
+      url: `http://localhost:${DEFAULT_MOCK_PORT}`,
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
 });
 
