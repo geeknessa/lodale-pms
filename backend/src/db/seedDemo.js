@@ -116,15 +116,98 @@ export async function seedDemoData(dbPool = pool) {
         [ids.katampe, ids.babajide, ids.deji]
       );
       lease = lRows[0];
-      const invs = await generateInvoicesForLease(tx, lease);
-      if (invs.length > 0) {
-        // Mark first installment paid with sequential receipt
-        await tx.query(`UPDATE rent_invoices SET paid_amount_kobo = amount_kobo, status = 'paid', paid_at = NOW() WHERE id = $1`, [invs[0].id]);
+    }
+
+    const existingInvs = await generateInvoicesForLease(tx, lease);
+    const { rows: allLeaseInvs } = await tx.query(
+      `SELECT * FROM rent_invoices WHERE lease_id = $1 ORDER BY due_date ASC`,
+      [lease.id]
+    );
+    const invs = allLeaseInvs.length > 0 ? allLeaseInvs : existingInvs;
+    if (invs.length > 0) {
+      // Ensure first installment is marked paid with sequential receipt, payment_transaction, and platform_fee_ledger row (3% fee = 300 bps)
+      const paidInv = invs[0];
+      const amtKobo = Number(paidInv.amount_kobo);
+      const feeBps = 300;
+      const feeKobo = Math.floor((amtKobo * feeBps + 5000) / 10000);
+      const netKobo = amtKobo - feeKobo;
+
+      await tx.query(
+        `UPDATE rent_invoices SET paid_amount_kobo = amount_kobo, lodale_fee_kobo = $1, lodale_fee = $2, status = 'paid', paid_at = COALESCE(paid_at, NOW()) WHERE id = $3`,
+        [feeKobo, feeKobo / 100, paidInv.id]
+      );
+
+      const seedRef = `LDL-SEED-${String(paidInv.id).slice(0, 8).toUpperCase()}`;
+      const { rows: ptRows } = await tx.query(
+        `INSERT INTO payment_transactions (
+           id, reference, tenant_id, landlord_id, invoice_ids, amount_kobo,
+           platform_fee_bps, fee_basis_kobo, platform_fee_kobo, landlord_net_kobo,
+           fee_settings_version, paystack_fee_bearer, channel, provider, provider_ref,
+           split_skipped, status, verified_at, created_at, updated_at
+         )
+         VALUES (
+           gen_random_uuid(), $1, $2, $3, ARRAY[$4::uuid], $5,
+           $6, $5, $7, $8,
+           1, 'account', 'paystack', 'paystack', $1,
+           FALSE, 'success', NOW(), NOW(), NOW()
+         )
+         ON CONFLICT (reference) DO UPDATE
+           SET platform_fee_bps = EXCLUDED.platform_fee_bps,
+               fee_basis_kobo = EXCLUDED.fee_basis_kobo,
+               platform_fee_kobo = EXCLUDED.platform_fee_kobo,
+               landlord_net_kobo = EXCLUDED.landlord_net_kobo,
+               status = 'success'
+         RETURNING id`,
+        [seedRef, ids.babajide, ids.deji, paidInv.id, amtKobo, feeBps, feeKobo, netKobo]
+      );
+      const txnId = ptRows[0].id;
+
+      const { rows: existingLedger } = await tx.query(
+        `SELECT id FROM platform_fee_ledger WHERE payment_id = $1 AND status = 'earned' LIMIT 1`,
+        [txnId]
+      );
+      if (existingLedger.length === 0) {
+        await tx.query(
+          `INSERT INTO platform_fee_ledger (id, payment_id, landlord_id, fee_kobo, status, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'earned', NOW())`,
+          [txnId, ids.deji, feeKobo]
+        );
+      }
+
+      const { rows: exRcp } = await tx.query(
+        `SELECT id FROM receipts WHERE invoice_id = $1 LIMIT 1`,
+        [paidInv.id]
+      );
+      if (exRcp.length > 0) {
+        await tx.query(
+          `UPDATE receipts
+              SET transaction_id = $1,
+                  platform_fee_bps = $2,
+                  fee_basis_kobo = $3,
+                  platform_fee_kobo = $4,
+                  landlord_net_kobo = $5,
+                  fee_settings_version = 1,
+                  payment_method = 'paystack',
+                  confirmation_status = 'confirmed'
+            WHERE id = $6`,
+          [txnId, feeBps, amtKobo, feeKobo, netKobo, exRcp[0].id]
+        );
+      } else {
         const rNum = await nextReceiptNumber(tx, ids.deji);
         await tx.query(
-          `INSERT INTO receipts (id, receipt_number, verification_code, invoice_id, tenant_id, landlord_id, amount_kobo, payment_method, confirmation_status, paid_at, created_at)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'paystack', 'confirmed', NOW(), NOW())`,
-          [rNum, generateVerificationCode(), invs[0].id, ids.babajide, ids.deji, invs[0].amount_kobo]
+          `INSERT INTO receipts (
+             id, receipt_number, verification_code, invoice_id, transaction_id,
+             tenant_id, landlord_id, amount_kobo, platform_fee_bps, fee_basis_kobo,
+             platform_fee_kobo, landlord_net_kobo, fee_settings_version,
+             payment_method, confirmation_status, paid_at, created_at
+           )
+           VALUES (
+             gen_random_uuid(), $1, $2, $3, $4,
+             $5, $6, $7, $8, $7,
+             $9, $10, 1,
+             'paystack', 'confirmed', NOW(), NOW()
+           )`,
+          [rNum, generateVerificationCode(), paidInv.id, txnId, ids.babajide, ids.deji, amtKobo, feeBps, feeKobo, netKobo]
         );
       }
     }

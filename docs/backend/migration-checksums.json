@@ -14,6 +14,7 @@
     "010_nullable_legacy_profile_cols.sql": "fd1db67364969abe7156591b99d2324409474915acec4dc84f2e6d32893c5a6f",
     "011_normalize_receipts_legacy_cols.sql": "82b394e978a427b57b3741647909776e3cfafe5220ea5d020780942cb631abe9",
     "012_property_images_table.sql": "bf5da9bf0e03a5a46999a9b12ec35686868578b5455f8bfd009821971da8d963",
-    "013_property_images_storage_url.sql": "a82dadf5f5eb24433815b239a98d52fcadc576d010cd8cf54e30ad75a662c433"
+    "013_property_images_storage_url.sql": "a82dadf5f5eb24433815b239a98d52fcadc576d010cd8cf54e30ad75a662c433",
+    "014_platform_fee_and_disclosure.sql": "54fbe9182895a0090d157f7ce342055ec97223420af6cb2e72ca7e581ac21f90"
   }
 }

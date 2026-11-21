@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import pg from "pg";
+import { calculateFee } from "../utils/fees.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
@@ -84,6 +85,64 @@ export async function verifyDatabase(pool) {
       if (mismatch[0].n > 0) {
         failures.push(`Money mismatch in ${tbl}: ${mismatch[0].n} row(s) where ${koboCol} != ${numCol} * 100`);
       }
+    }
+  }
+
+  // 6. Platform fee consistency on payment_transactions and platform_fee_ledger (when 014 is applied)
+  const { rows: hasLedger } = await pool.query(
+    `SELECT to_regclass('public.platform_fee_ledger') IS NOT NULL AS has_ledger`
+  );
+  if (hasLedger[0]?.has_ledger) {
+    const { rows: successTxns } = await pool.query(
+      `SELECT id, reference, invoice_ids, amount_kobo, platform_fee_bps, fee_basis_kobo, platform_fee_kobo, landlord_net_kobo
+       FROM payment_transactions
+       WHERE status = 'success'`
+    );
+
+    let expectedEarnedFeeSum = 0n;
+    for (const txn of successTxns) {
+      const amt = BigInt(txn.amount_kobo || 0);
+      const fee = BigInt(txn.platform_fee_kobo || 0);
+      const net = BigInt(txn.landlord_net_kobo || 0);
+      if (net !== amt - fee) {
+        failures.push(
+          `Payment ${txn.reference} net mismatch: landlord_net_kobo (${net}) != amount_kobo (${amt}) - platform_fee_kobo (${fee})`
+        );
+      }
+
+      if (Array.isArray(txn.invoice_ids) && txn.invoice_ids.length > 0) {
+        const { rows: lines } = await pool.query(
+          `SELECT COALESCE(line_type, LOWER(type::text), 'rent') AS line_type, amount_kobo
+           FROM invoice_lines
+           WHERE invoice_id = ANY($1::uuid[])`,
+          [txn.invoice_ids]
+        );
+        if (lines.length > 0) {
+          const recomputed = calculateFee({
+            lines,
+            bps: Number(txn.platform_fee_bps ?? 300),
+            lineTypes: ["rent"],
+          });
+          if (Number(fee) !== recomputed.feeKobo) {
+            failures.push(
+              `Payment ${txn.reference} recomputed fee mismatch: recorded=${fee}, recomputed=${recomputed.feeKobo}`
+            );
+          }
+        }
+      }
+      expectedEarnedFeeSum += fee;
+    }
+
+    const { rows: ledgerSums } = await pool.query(
+      `SELECT COALESCE(SUM(fee_kobo), 0)::bigint AS earned_sum
+       FROM platform_fee_ledger
+       WHERE status = 'earned'`
+    );
+    const ledgerEarned = BigInt(ledgerSums[0]?.earned_sum || 0);
+    if (ledgerEarned !== expectedEarnedFeeSum) {
+      failures.push(
+        `Platform fee ledger earned sum (${ledgerEarned}) != successful payments platform_fee_kobo sum (${expectedEarnedFeeSum})`
+      );
     }
   }
 
