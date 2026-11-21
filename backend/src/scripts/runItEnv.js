@@ -1,4 +1,5 @@
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import dotenv from "dotenv";
@@ -68,8 +69,52 @@ const scriptMap = {
   status: ["src/db/migrate.js", "status"],
   verify: ["src/db/verify.js"],
   seed: ["src/db/seedDemo.js"],
+  "admin:create": ["src/scripts/createAdmin.js"],
   setup: null,
+  "reset-empty": null,
 };
+
+async function resetItDatabaseEmpty() {
+  if (itDbName !== "lodale_it") {
+    throw new Error(`[it-env] Refusing to truncate non-scratch database "${itDbName}".`);
+  }
+  const pool = new pg.Pool({ connectionString: itDatabaseUrl });
+  try {
+    const { rows } = await pool.query(
+      `SELECT tablename FROM pg_tables
+       WHERE schemaname = 'public'
+         AND tablename NOT IN ('schema_migrations', 'platform_settings')`
+    );
+    if (rows.length > 0) {
+      const quoted = rows.map((r) => `"${r.tablename.replace(/"/g, '""')}"`).join(", ");
+      await pool.query(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`);
+    }
+    await pool.query(
+      `INSERT INTO platform_settings (section, current_value, versions, pending_change, updated_at)
+       VALUES (
+         'fees',
+         '{"version":1,"platform_fee_bps":300,"fee_line_types":["rent"],"paystack_fee_bearer":"account","disclosure_template":"Lodale charges a 3% platform fee on rent collected through Lodale. The tenant pays the invoice amount; the 3% fee is deducted from the landlord payout."}'::jsonb,
+         '[]'::jsonb,
+         NULL,
+         NOW()
+       )
+       ON CONFLICT (section) DO UPDATE
+       SET current_value = EXCLUDED.current_value,
+           versions = '[]'::jsonb,
+           pending_change = NULL,
+           updated_at = NOW()`
+    ).catch(() => {});
+  } finally {
+    await pool.end();
+  }
+  const outboxDir = path.join(BACKEND_ROOT, ".data", "outbox");
+  if (fs.existsSync(outboxDir)) {
+    for (const file of fs.readdirSync(outboxDir)) {
+      fs.rmSync(path.join(outboxDir, file), { force: true });
+    }
+  }
+  console.log(`[it-env] Integration database "${itDbName}" reset to empty (no demo data) and outbox cleared.`);
+}
 
 async function runNodeScript(args) {
   return new Promise((resolve, reject) => {
@@ -90,6 +135,9 @@ if (mode === "setup") {
   await runNodeScript(scriptMap.seed);
   await runNodeScript(scriptMap.verify);
   console.log(`[it-env] Integration database "${itDbName}" is migrated, seeded, and verified.`);
+} else if (mode === "reset-empty") {
+  await runNodeScript(scriptMap.migrate);
+  await resetItDatabaseEmpty();
 } else {
   const args = scriptMap[mode] || process.argv.slice(2);
   await runNodeScript(args);

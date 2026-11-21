@@ -9,6 +9,8 @@
     "dev": "nodemon src/server.js",
     "dev:it": "node src/scripts/runItEnv.js server",
     "db:setup:it": "node src/scripts/runItEnv.js setup",
+    "db:reset-empty:it": "node src/scripts/runItEnv.js reset-empty",
+    "admin:create:it": "node src/scripts/runItEnv.js admin:create",
     "db:migrate:it": "node src/scripts/runItEnv.js migrate",
     "db:seed:it": "node src/scripts/runItEnv.js seed",
     "db:verify:it": "node src/scripts/runItEnv.js verify",
