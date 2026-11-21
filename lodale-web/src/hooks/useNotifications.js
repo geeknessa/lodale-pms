@@ -66,6 +66,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const prevIdsRef = useRef(new Set());
+  const initializedRef = useRef(false);
   const toastTimerRef = useRef(null);
   const onNewRef = useRef(onNewNotification);
   onNewRef.current = onNewNotification;
@@ -92,7 +93,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
       setCategoryCounts(counts);
 
       const prevIds = prevIdsRef.current;
-      if (prevIds.size > 0) {
+      if (initializedRef.current) {
         const freshList = list.filter((n) => !prevIds.has(n.id) && !n.is_read && !n.deletedAt);
         if (freshList.length > 0) {
           const first = freshList[0];
@@ -105,6 +106,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
         }
       }
       prevIdsRef.current = new Set(list.map((n) => n.id));
+      initializedRef.current = true;
     } catch {
       // silent poll failure
     }
@@ -123,6 +125,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
       setNotifications([]);
       setCategoryCounts(EMPTY_COUNTS);
       prevIdsRef.current = new Set();
+      initializedRef.current = false;
       return;
     }
     setLoading(true);
@@ -141,7 +144,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
       if (!IS_MOCK_MODE) return;
       import("../lib/notifications/scheduler")
         .then((m) => m.runDueJobs?.())
-        .catch(() => {});
+        .catch(() => { });
     };
 
     const onVisibility = () => {
@@ -180,7 +183,7 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
       }
 
       onStorage = (e) => {
-        if (!e.key || e.key === "lodale_demo_store_v1") {
+        if (!e.key || e.key === "lodale_demo_v1") {
           fetchNotifications();
         }
       };

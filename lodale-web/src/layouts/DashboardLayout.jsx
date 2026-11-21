@@ -157,9 +157,13 @@ export default function DashboardLayout({ role = "landlord" }) {
       if (bellPulseTimerRef.current) clearTimeout(bellPulseTimerRef.current);
       bellPulseTimerRef.current = setTimeout(() => setBellPulsing(false), 10_000);
 
+      const activeUserId =
+        profile?.id ||
+        (typeof sessionStorage !== "undefined" ? sessionStorage.getItem("db_user_id") : null) ||
+        (typeof localStorage !== "undefined" ? localStorage.getItem("db_user_id") : null);
       playNotificationSound({
         urgent: isUrgentNotification(n),
-        userId: profile?.id,
+        userId: activeUserId,
         actorId: n?.actorId || n?.actor_id,
       });
     },
@@ -206,12 +210,12 @@ export default function DashboardLayout({ role = "landlord" }) {
     const isInvoiceType = type.includes("invoice") || type.includes("rent");
     const openQ = notif.entity_id
       ? `?open=${encodeURIComponent(
-          isReceiptType
-            ? `receipt:${notif.entity_id}`
-            : isInvoiceType
-              ? `invoice:${notif.entity_id}`
-              : notif.entity_id
-        )}`
+        isReceiptType
+          ? `receipt:${notif.entity_id}`
+          : isInvoiceType
+            ? `invoice:${notif.entity_id}`
+            : notif.entity_id
+      )}`
       : "";
     if (role === "landlord" || role === "manager") {
       if (type.includes("application")) navigate(`/dashboard/${role}/applications${openQ}`);

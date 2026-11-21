@@ -96,7 +96,8 @@ test.describe("Notifications, Outbox, and Demo Clock", () => {
     await expect(landlordPage.getByRole("button", { name: "View all" })).toBeVisible();
 
     // Click newest notification -> deep links to /dashboard/landlord/applications?open=...
-    const firstNotifBtn = landlordPage.locator("div.max-h-72 button").first();
+    const notifDialog = landlordPage.getByRole("dialog", { name: "Notifications panel" });
+    const firstNotifBtn = notifDialog.getByRole("button", { name: /New application:/i }).first();
     await firstNotifBtn.click();
     await landlordPage.waitForURL(/\/dashboard\/landlord\/applications\?open=/, { timeout: 10000 });
 
@@ -148,6 +149,165 @@ test.describe("Notifications, Outbox, and Demo Clock", () => {
     });
     await landlordPage.goto("/dashboard/landlord/notifications", { waitUntil: "domcontentloaded" });
     await expect(landlordPage.getByRole("button", { name: /Load more/i })).toBeVisible({ timeout: 10000 });
+
+    await context.close();
+  });
+
+  test("Pulsing indicators, reduced motion, sound toggle, receipt drawer, and typed invoice/receipt deep links", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+
+    // Stub AudioContext before navigation to verify sound preference behavior
+    await page.addInitScript(() => {
+      window.__audioBeepCount = 0;
+      class StubAudioContext {
+        constructor() {
+          this.currentTime = 0;
+          this.state = "running";
+          this.destination = {};
+        }
+        createOscillator() {
+          return {
+            type: "sine",
+            frequency: { setValueAtTime() {} },
+            connect() {},
+            start() {
+              window.__audioBeepCount += 1;
+            },
+            stop() {},
+          };
+        }
+        createGain() {
+          return {
+            gain: {
+              setValueAtTime() {},
+              exponentialRampToValueAtTime() {},
+            },
+            connect() {},
+          };
+        }
+        resume() {
+          return Promise.resolve();
+        }
+        close() {
+          return Promise.resolve();
+        }
+      }
+      window.AudioContext = StubAudioContext;
+      window.webkitAudioContext = StubAudioContext;
+    });
+
+    // 1. Login as Tenant (Babajide) who has invoices & receipts
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: /Demo accounts/i }).click();
+    await page.getByRole("button", { name: "Tenant (Babajide)" }).click();
+    await page.waitForURL(/\/dashboard\/tenant\/home/, { timeout: 20000 });
+
+    // Enable sound preference in Settings -> Notifications tab
+    await page.goto("/dashboard/tenant/settings", { waitUntil: "domcontentloaded" });
+    await page.getByRole("button", { name: "Notifications", exact: true }).click();
+    const soundSwitch = page.getByRole("switch", { name: /Play a sound for new notifications/i });
+    await expect(soundSwitch).toBeVisible({ timeout: 10000 });
+    await expect(soundSwitch).toHaveAttribute("aria-checked", "false");
+    await soundSwitch.click();
+    await expect(soundSwitch).toHaveAttribute("aria-checked", "true");
+
+    // Return to home, wait for initial dashboard & notifications load to settle, perform a user gesture, then inject a fresh unread notification
+    await page.goto("/dashboard/tenant/home", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: /Good /i })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('button[aria-label^="Notifications ("]')).toBeVisible({ timeout: 10000 });
+    await page.mouse.click(20, 20);
+
+    await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem("lodale_demo_v1") || "{}");
+      const nowIso = new Date().toISOString();
+      store.notifications = [
+        {
+          id: "notif-pulse-test-1",
+          user_id: "usr-tenant-babajide",
+          recipientId: "usr-tenant-babajide",
+          actorId: "usr-landlord-deji",
+          category: "maintenance",
+          type: "maintenance",
+          priority: "urgent",
+          title: "Urgent maintenance update",
+          body: "Plumber scheduled for today.",
+          message: "Plumber scheduled for today.",
+          is_read: false,
+          createdAt: nowIso,
+          created_at: nowIso,
+        },
+        ...(store.notifications || []),
+      ];
+      localStorage.setItem("lodale_demo_v1", JSON.stringify(store));
+      if (typeof BroadcastChannel !== "undefined") {
+        const ch = new BroadcastChannel("lodale_demo_sync");
+        ch.postMessage({ type: "updated" });
+        setTimeout(() => ch.close(), 200);
+      }
+    });
+
+    // Pulsing dot should appear live within 3s without refresh
+    const pulseDot = page.locator('aside [data-attention-pulse="true"]').first();
+    await expect(pulseDot).toBeVisible({ timeout: 4000 });
+
+    // AudioContext stub should have been invoked (after user gesture)
+    await expect
+      .poll(async () => page.evaluate(() => window.__audioBeepCount || 0), { timeout: 4000 })
+      .toBeGreaterThanOrEqual(1);
+
+    // Verify prefers-reduced-motion disables animation on ::after
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const animName = await pulseDot.evaluate((el) => getComputedStyle(el, "::after").animationName);
+    expect(animName).toBe("none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    // Mark all read -> pulsing dots disappear
+    await page.locator('button:has(svg.lucide-bell)').first().click();
+    const markAllBtn = page.getByRole("button", { name: /Mark all read/i });
+    if (await markAllBtn.isVisible()) {
+      await markAllBtn.click();
+    }
+    await expect(page.locator('aside [data-attention-pulse="true"]')).toHaveCount(0, { timeout: 5000 });
+
+    // 2. Inspect Receipt Drawer and typed deep links on /dashboard/tenant/receipts
+    const ids = await page.evaluate(() => {
+      const store = JSON.parse(localStorage.getItem("lodale_demo_v1") || "{}");
+      const myInvs = (store.invoices || []).filter((i) => i.tenant_id === "usr-tenant-babajide");
+      const paidInv = myInvs.find((i) => String(i.status || "").toLowerCase() === "paid");
+      const unpaidInv = myInvs.find((i) => String(i.status || "").toLowerCase() !== "paid");
+      return { paidId: paidInv?.id || null, unpaidId: unpaidInv?.id || null };
+    });
+
+    if (ids.paidId) {
+      await page.goto(`/dashboard/tenant/receipts?open=receipt:${encodeURIComponent(ids.paidId)}`, {
+        waitUntil: "domcontentloaded",
+      });
+      const drawer = page.getByTestId("receipt-detail-drawer");
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+      await expect(drawer.getByText(/PAID/i).first()).toBeVisible();
+      await expect(drawer.getByText(/Naira Only/i)).toBeVisible();
+      await expect(drawer.getByText(/Payment reference/i)).toBeVisible();
+      await expect(drawer.getByText(/Balance after payment/i)).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("button", { name: /Download PDF/i })).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("button", { name: /Copy code/i })).toBeVisible();
+      await expect(page.getByRole("dialog").getByRole("link", { name: /Verify link/i })).toBeVisible();
+    }
+
+    if (ids.unpaidId) {
+      await page.goto(`/dashboard/tenant/receipts?open=invoice:${encodeURIComponent(ids.unpaidId)}`, {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.getByRole("heading", { name: /Pay Invoices/i })).toBeVisible({ timeout: 10000 });
+    }
+
+    // Unknown ID deep link shows friendly notice
+    await page.goto("/dashboard/tenant/receipts?open=invoice:nonexistent-999", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page.getByText("This item is no longer available").first()).toBeVisible({ timeout: 10000 });
 
     await context.close();
   });

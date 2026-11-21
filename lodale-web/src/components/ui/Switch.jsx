@@ -1,4 +1,4 @@
-export default function Switch({ id, checked = false, onChange, label, disabled = false }) {
+export default function Switch({ id, checked = false, onChange, label, disabled = false, "aria-label": ariaLabel }) {
   return (
     <label
       htmlFor={id}
@@ -9,6 +9,7 @@ export default function Switch({ id, checked = false, onChange, label, disabled 
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel || (typeof label === "string" ? label : undefined)}
         disabled={disabled}
         onClick={() => onChange?.(!checked)}
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--lodale-bg)] ${

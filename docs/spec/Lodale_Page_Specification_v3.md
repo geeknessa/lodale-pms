@@ -1666,3 +1666,21 @@ When you have answered these, the next step would be turning each page into a sc
 - **Notifications Page (`/dashboard/{role}/notifications` & `/admin/notifications`):** All/Unread tabs, category chips, search, bulk select/mark-read/delete, `"You're all caught up"` empty state, pagination (`Load more`), and deep links (`?open=<id>`).
 - **Settings > Notifications:** `categories x channels` matrix (`In-App`, `Email`, `SMS`, `WhatsApp`), quiet hours (`21:00–07:00`), chat digest toggle, locked `payments`/`security`/`receipts` In-App rows, and `"Send me a test notification"`.
 - **Mock-Only Developer Surfaces:** `/dev/outbox` (simulated Email/SMS/WhatsApp delivery log with Clear & filters) and **Demo Tools** in the account menu (`+1h`, `+1d`, `+48h`, `+72h`, Jump to date, Run scheduled jobs now, Open outbox, Reset demo data).
+
+
+---
+
+## Runtime Modes, Reset, Pulsing Attention & Typed Receipt Deep Links (Update)
+
+- **Explicit Data Modes (`VITE_DATA_MODE=mock|live`):**
+  - Mock mode displays a dev-only `MOCK data` chip and enables the Demo Accounts panel + `/dev/outbox`.
+  - Live mode checks `GET /api/health` on startup (`LiveServerGate`), shows a full-page retry screen if unreachable (no silent fallback to mock), hides Demo Accounts and `/dev/outbox`, and initializes real Paystack checkout via `POST /api/payments/initialize` when `VITE_PAYMENTS_PROVIDER=paystack`.
+- **Browser & Database Reset:**
+  - Public route `/reset` and avatar menu `"Sign out and clear this device"` clear `localStorage`, `sessionStorage`, IndexedDB, caches, service workers, and cookies, then return to `/login`.
+  - Backend dev-only CLI `npm run db:reset:dev -- --confirm=<dbName>` (backs up via `pg_dump`, archives `uploads/`, truncates all public tables except `schema_migrations`) and `npm run admin:create`.
+- **Pulsing Attention Indicators & Optional Sound:**
+  - Unread counts beside sidebar items (including collapsed icons, Finance parent/child, mobile hamburger, and tenant mobile bottom tabs) render a pulsing ring dot (`lodale-pulse-dot`, urgent in danger red) honoring `prefers-reduced-motion: reduce`.
+  - Notification bell pulses for 10 seconds on new alerts, announces via `aria-live="polite"`, and supports an opt-in Web Audio sound toggle in Settings (`NotificationPreferencesPanel`).
+- **Receipt Detail Drawer & Typed Deep Links:**
+  - `ReceiptDetailDrawer` displays receipt number, `PAID`/`PART PAID` badge, amount in figures & words (`amountInWords`), date/time, parties, property/unit, invoice lines, period, real payment channel (`DEV` chip only for dev channels), reference, balance after payment, actions (`Download PDF`, `Print`, `Copy code`, `Verify link`), and QR code below details.
+  - Typed deep links `?open=invoice:<id>` and `?open=receipt:<id>` route cleanly to pay modal or receipt drawer, or show `"This item is no longer available"` for unknown IDs.
