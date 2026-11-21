@@ -5,7 +5,7 @@ import { dispatchNotification, resolveNotificationsForEntity } from '../services
 // @route   POST /api/applications
 // @access  Private (Tenant)
 export const applyForProperty = async (req, res) => {
-  const { 
+  const {
     propertyId,
     unitId = null,
     notes,
@@ -137,7 +137,7 @@ export const applyForProperty = async (req, res) => {
     } catch (notifErr) {
       console.error('Failed to create landlord application notification:', notifErr);
     }
-    
+
     res.status(201).json({ success: true, application: newApp.rows[0] });
   } catch (error) {
     if (error.code === '23505') {
@@ -206,7 +206,7 @@ export const getMyApplications = async (req, res) => {
        ORDER BY a.created_at DESC`,
       [tenantId]
     );
-    
+
     const formattedApps = apps.rows.map(app => {
       const d = new Date(app.date);
       const isToday = new Date().toDateString() === d.toDateString();
@@ -301,7 +301,7 @@ export const getLandlordApplications = async (req, res) => {
        ORDER BY a.created_at DESC`,
       [landlordId, allowedProps]
     );
-    
+
     const formattedApps = apps.rows.map((app) => {
       let activeLease = null;
       if (app.active_lease_property_title) {

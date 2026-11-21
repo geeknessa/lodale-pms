@@ -290,11 +290,10 @@ export default function TenantMaintenance() {
             key={chip.id}
             type="button"
             onClick={() => setStatusFilter(chip.id)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${
-              statusFilter === chip.id
-                ? "bg-[var(--lodale-primary)] text-white border-[var(--lodale-primary)]"
-                : "bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] border-[var(--lodale-border)] hover:text-[var(--lodale-ink)]"
-            }`}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer transition-colors ${statusFilter === chip.id
+              ? "bg-[var(--lodale-primary)] text-white border-[var(--lodale-primary)]"
+              : "bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] border-[var(--lodale-border)] hover:text-[var(--lodale-ink)]"
+              }`}
           >
             {chip.label}
           </button>

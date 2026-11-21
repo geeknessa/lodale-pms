@@ -69,8 +69,8 @@ export const propertyController = {
     const formatted = properties.map(p => {
       const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
       let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch(e) {}
-      
+      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
+
       const actualCoverImage = p.cover_image || p.fetched_cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
 
       const formattedProp = {
@@ -106,10 +106,10 @@ export const propertyController = {
       const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
       const blocks = Array.isArray(p.fetched_blocks) && p.fetched_blocks.length > 0 && p.fetched_blocks[0] !== null ? p.fetched_blocks : [];
       const units = Array.isArray(p.fetched_units) && p.fetched_units.length > 0 && p.fetched_units[0] !== null ? p.fetched_units : [];
-      
+
       let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch(e) {}
-      
+      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
+
       const actualCoverImage = p.cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
 
       return {
@@ -150,8 +150,8 @@ export const propertyController = {
     const units = Array.isArray(property.fetched_units) && property.fetched_units.length > 0 && property.fetched_units[0] !== null ? property.fetched_units : [];
 
     let parsedImages = [];
-    try { parsedImages = typeof property.images === 'string' ? JSON.parse(property.images) : (property.images || []); } catch(e) {}
-    
+    try { parsedImages = typeof property.images === 'string' ? JSON.parse(property.images) : (property.images || []); } catch (e) { }
+
     const actualCoverImage = property.cover_image || property.fetched_cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
 
     const formatted = {
@@ -186,12 +186,12 @@ export const propertyController = {
   }),
 
   createProperty: asyncHandler(async (req, res) => {
-    const { 
-      title, description, address_line1, address, city, state, rent_amount, 
-      bedrooms, bathrooms, property_type, amenities, 
+    const {
+      title, description, address_line1, address, city, state, rent_amount,
+      bedrooms, bathrooms, property_type, amenities,
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
       rules, images, photos, cover_image, blocks, units,
-      is_occupied, tenant_name, tenant_contact, lease_start_date, available_from 
+      is_occupied, tenant_name, tenant_contact, lease_start_date, available_from
     } = req.body;
 
     const finalAddress = address_line1 || address || '';
@@ -211,9 +211,9 @@ export const propertyController = {
     const sanitizedPropertyType = (property_type || 'single_house').toString().trim().toLowerCase().replace(/\s+/g, '_');
 
     const property = await PropertyModel.createProperty({
-      effectiveLandlordId, title, slug, description, sanitizedPropertyType, 
-      address_line1: finalAddress, city, state, bedrooms, bathrooms, rent_amount: finalRentAmount, 
-      status: 'pending_review', 
+      effectiveLandlordId, title, slug, description, sanitizedPropertyType,
+      address_line1: finalAddress, city, state, bedrooms, bathrooms, rent_amount: finalRentAmount,
+      status: 'pending_review',
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
       rules, images: finalImages, cover_image: cover_image || finalImages[0] || null, blocks, units,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
@@ -277,9 +277,9 @@ export const propertyController = {
           });
         }
       } else {
-        runSavedSearchAlerts().catch(() => {});
+        runSavedSearchAlerts().catch(() => { });
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     res.status(201).json({
       ...property,
@@ -308,7 +308,7 @@ export const propertyController = {
 
     const data = req.body;
     delete data.status;
-    
+
     // Quick sanitization of price from rent string to number if needed, but only if rent_amount isn't explicitly provided
     if (data.price && (data.rent_amount === undefined || data.rent_amount === null || data.rent_amount === "")) {
       const firstPart = String(data.price).split('-')[0].replace(/[^0-9.]/g, "");
@@ -319,15 +319,15 @@ export const propertyController = {
     if (!updated) {
       return res.status(404).json({ error: 'Property not found' });
     }
-    
+
     // Fetch associated data to return a fully populated property object
     const amenities = await PropertyModel.getAmenities(updated.id);
     const blocks = await PropertyModel.getBlocks(updated.id);
     const units = await PropertyModel.getUnits(updated.id);
-    
+
     let parsedImages = [];
-    try { parsedImages = typeof updated.images === 'string' ? JSON.parse(updated.images) : (updated.images || []); } catch(e) {}
-    
+    try { parsedImages = typeof updated.images === 'string' ? JSON.parse(updated.images) : (updated.images || []); } catch (e) { }
+
     const coverImage = await PropertyModel.getCoverImage(updated.id);
     const actualCoverImage = updated.cover_image || coverImage || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
 
@@ -361,7 +361,7 @@ export const propertyController = {
   updatePropertyStatus: asyncHandler(async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
-    
+
     if (!status) {
       return res.status(400).json({ error: 'Status is required' });
     }
@@ -403,14 +403,14 @@ export const propertyController = {
         // Safe fallback if listing_approval_queue table row is not present
       }
     }
-    
+
     res.json({ message: `Property status updated to ${normalizedStatus}`, property: updated });
   }),
 
   requestPropertyDeletion: asyncHandler(async (req, res) => {
     const { id } = req.params;
     const { reason } = req.body;
-    
+
     if (!reason) {
       return res.status(400).json({ error: 'Deletion reason is required' });
     }
@@ -427,7 +427,7 @@ export const propertyController = {
     if (!updated) {
       return res.status(400).json({ error: 'Property not found or is currently occupied.' });
     }
-    
+
     try {
       const admins = await pool.query("SELECT id FROM users WHERE primary_role = 'admin' OR LOWER(email) = 'admin'");
       for (const admin of admins.rows) {
@@ -437,7 +437,7 @@ export const propertyController = {
           [admin.id, 'Property Deletion Requested', `Landlord requested deletion for "${existingProperty.title || 'property'}". Reason: ${reason}`, 'warning']
         );
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     res.json({ message: 'Property deletion requested. Pending admin approval.', property: updated });
   }),
@@ -472,7 +472,7 @@ export const propertyController = {
           [admin.id, 'Property Suspension Requested', `Landlord requested suspension for "${existingProperty.title || 'property'}". Reason: ${reason}`, 'warning']
         );
       }
-    } catch (_e) {}
+    } catch (_e) { }
 
     res.json({ message: 'Property suspension requested. Pending admin approval.', property: updated });
   }),
@@ -488,7 +488,7 @@ export const propertyController = {
            VALUES ($1, $2, $3, $4)`,
           [existing.landlord_id, 'Property Deletion Approved', `Your request to delete "${existing.title || 'listing'}" has been approved.`, 'info']
         );
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ message: 'Property deletion approved and removed successfully.', result });
   }),
@@ -503,7 +503,7 @@ export const propertyController = {
            VALUES ($1, $2, $3, $4)`,
           [updated.landlord_id, 'Property Deletion Request Rejected', `Your request to delete "${updated.title || 'listing'}" was rejected by admin.`, 'warning']
         );
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ message: 'Property deletion request rejected.', property: updated });
   }),
@@ -518,7 +518,7 @@ export const propertyController = {
            VALUES ($1, $2, $3, $4)`,
           [updated.landlord_id, 'Property Suspension Approved', `Your request to suspend "${updated.title || 'listing'}" has been approved.`, 'info']
         );
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ message: 'Property suspension approved.', property: updated });
   }),
@@ -533,7 +533,7 @@ export const propertyController = {
            VALUES ($1, $2, $3, $4)`,
           [updated.landlord_id, 'Property Suspension Request Rejected', `Your request to suspend "${updated.title || 'listing'}" was rejected by admin.`, 'warning']
         );
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ message: 'Property suspension request rejected.', property: updated });
   }),
@@ -547,14 +547,14 @@ export const propertyController = {
   getSavedProperties: asyncHandler(async (req, res) => {
     const userId = req.user.id;
     const properties = await PropertyModel.getSavedProperties(userId);
-    
+
     const formatted = await Promise.all(properties.map(async p => {
       const amenities = await PropertyModel.getAmenities(p.id);
       const landlord = await UserModel.findById(p.landlord_id);
-      
+
       let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch(e) {}
-      
+      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
+
       const actualCoverImage = p.cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
 
       return {
@@ -564,9 +564,9 @@ export const propertyController = {
         cover_image: actualCoverImage,
         price: `₦${Number(p.rent_amount).toLocaleString()}${String(p.rent_period || '').toLowerCase().includes('month') ? '/mo' : '/yr'}`,
         location: `${p.address_line1}, ${p.city}`,
-        landlord: landlord ? { 
-          id: landlord.id, 
-          name: `${landlord.first_name || ''} ${landlord.last_name || ''}`.trim() || 'Verified Landlord' 
+        landlord: landlord ? {
+          id: landlord.id,
+          name: `${landlord.first_name || ''} ${landlord.last_name || ''}`.trim() || 'Verified Landlord'
         } : null
       };
     }));
@@ -577,7 +577,7 @@ export const propertyController = {
   saveProperty: asyncHandler(async (req, res) => {
     const userId = req.user.id;
     const { id: propertyId } = req.params;
-    
+
     await PropertyModel.saveProperty(userId, propertyId);
     res.json({ success: true, message: 'Property saved' });
   }),
@@ -585,7 +585,7 @@ export const propertyController = {
   unsaveProperty: asyncHandler(async (req, res) => {
     const userId = req.user.id;
     const { id: propertyId } = req.params;
-    
+
     await PropertyModel.unsaveProperty(userId, propertyId);
     res.json({ success: true, message: 'Property removed from saved' });
   })

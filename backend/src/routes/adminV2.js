@@ -184,7 +184,7 @@ router.patch(
          SET queue_status = $1, rejection_reason = COALESCE($2, rejection_reason), reviewed_at = NOW()
          WHERE property_id = $3`,
         [normalized === "approved" || normalized === "active_vacant" ? "approved" : normalized, reason || null, prop.id]
-      ).catch(() => {});
+      ).catch(() => { });
       await resolveNotificationsForEntity(tx, "property", prop.id);
       if (prop.landlord_id) {
         await dispatchNotification(
@@ -215,7 +215,7 @@ router.patch(
       return prop;
     });
     if (["approved", "active_vacant"].includes(normalized)) {
-      runSavedSearchAlerts().catch(() => {});
+      runSavedSearchAlerts().catch(() => { });
     }
     res.json({ ok: true, property: updated });
   })

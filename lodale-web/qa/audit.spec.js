@@ -82,7 +82,7 @@ test("Lodale full role/route/viewport/theme QA audit", async ({ browser }) => {
             document.documentElement.classList.toggle("dark", t === "dark");
           }, theme);
 
-          await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
+          await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => { });
           await page.waitForTimeout(200);
 
           const auditMetrics = await page.evaluate(() => {

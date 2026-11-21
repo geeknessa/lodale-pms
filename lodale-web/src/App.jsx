@@ -232,162 +232,162 @@ export default function App() {
                 <ScrollToTop />
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
-                  <Route path="/" element={<Navigate to="/explore" replace />} />
-                  <Route path="/explore" element={<GuestDashboard />} />
-                  <Route path="/listings/:id" element={<ListingDetailView />} />
-                  <Route path="/how-it-works" element={<Navigate to="/explore#how-it-works" replace />} />
-                  <Route path="/about" element={<Navigate to="/explore" replace />} />
-                  <Route path="/login" element={<Login />} />
-                  <Route path="/reset" element={<ResetPage />} />
-                  <Route path="/forgot-password" element={<ForgotPassword />} />
-                  <Route path="/reset-password" element={<ResetPassword />} />
-                  <Route path="/signup" element={<SignUp />} />
-                  <Route path="/verify" element={<Navigate to="/signup" replace />} />
-                  <Route path="/verify/:code" element={<VerifyReceiptPage />} />
-                  <Route path="/invite/admin/:token" element={<AdminInvitePage />} />
-                  <Route path="/invite/:token" element={<InvitePage />} />
-                  <Route path="/payments/callback" element={<PaymentCallbackPage />} />
-                  <Route path="/guarantor/:token" element={<GuarantorPage />} />
-                  <Route path="/documents/lease/:id/print" element={<LeasePrintPage />} />
-                  <Route path="/documents/receipt/:id/print" element={<ReceiptPrintPage />} />
-                  <Route path="/login/admin" element={<Login />} />
-                  <Route path="/admin/login" element={<Navigate to="/login/admin" replace />} />
-                  <Route path="/access-denied" element={<AccessDenied />} />
-                  <Route
-                    path="/fee-disclosure"
-                    element={
-                      <RequireRole roles={["landlord", "admin"]}>
-                        <FeeDisclosurePage />
-                      </RequireRole>
-                    }
-                  />
-                  {import.meta.env.DEV && DevUiGallery && (
-                    <Route path="/dev/ui" element={<DevUiGallery />} />
-                  )}
-                  {IS_MOCK_MODE && <Route path="/dev/outbox" element={<OutboxPage />} />}
+                    <Route path="/" element={<Navigate to="/explore" replace />} />
+                    <Route path="/explore" element={<GuestDashboard />} />
+                    <Route path="/listings/:id" element={<ListingDetailView />} />
+                    <Route path="/how-it-works" element={<Navigate to="/explore#how-it-works" replace />} />
+                    <Route path="/about" element={<Navigate to="/explore" replace />} />
+                    <Route path="/login" element={<Login />} />
+                    <Route path="/reset" element={<ResetPage />} />
+                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                    <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/signup" element={<SignUp />} />
+                    <Route path="/verify" element={<Navigate to="/signup" replace />} />
+                    <Route path="/verify/:code" element={<VerifyReceiptPage />} />
+                    <Route path="/invite/admin/:token" element={<AdminInvitePage />} />
+                    <Route path="/invite/:token" element={<InvitePage />} />
+                    <Route path="/payments/callback" element={<PaymentCallbackPage />} />
+                    <Route path="/guarantor/:token" element={<GuarantorPage />} />
+                    <Route path="/documents/lease/:id/print" element={<LeasePrintPage />} />
+                    <Route path="/documents/receipt/:id/print" element={<ReceiptPrintPage />} />
+                    <Route path="/login/admin" element={<Login />} />
+                    <Route path="/admin/login" element={<Navigate to="/login/admin" replace />} />
+                    <Route path="/access-denied" element={<AccessDenied />} />
+                    <Route
+                      path="/fee-disclosure"
+                      element={
+                        <RequireRole roles={["landlord", "admin"]}>
+                          <FeeDisclosurePage />
+                        </RequireRole>
+                      }
+                    />
+                    {import.meta.env.DEV && DevUiGallery && (
+                      <Route path="/dev/ui" element={<DevUiGallery />} />
+                    )}
+                    {IS_MOCK_MODE && <Route path="/dev/outbox" element={<OutboxPage />} />}
 
-                  {/* Protected Routes */}
-                  <Route
-                    path="/admin"
-                    element={
-                      <RequireRole roles={["admin"]}>
-                        <DashboardLayout role="admin" />
-                      </RequireRole>
-                    }
-                  >
-                    <Route index element={<Navigate to="overview" replace />} />
-                    <Route path="dashboard" element={<Navigate to="/admin/overview" replace />} />
-                    <Route path="overview" element={<AdminOverview />} />
-                    <Route path="users" element={<AdminUsers />} />
-                    <Route path="listings" element={<AdminListings />} />
-                    <Route path="requests" element={<Navigate to="/admin/listings?tab=flagged" replace />} />
-                    <Route path="reviews" element={<AdminReviews />} />
-                    <Route path="support" element={<AdminSupportChat />} />
-                    <Route path="recycle-bin" element={<Navigate to="/admin/platform-settings?tab=recycle-bin" replace />} />
-                    <Route path="payments" element={<AdminPayments />} />
-                    <Route path="audit" element={<AdminAuditLog />} />
-                    <Route path="audit-log" element={<AdminAuditLog />} />
-                    <Route path="platform-settings" element={<AdminSettings />} />
-                    <Route path="settings" element={<AdminSettings />} />
-                    <Route path="profile" element={<AdminProfile />} />
-                    <Route path="notifications" element={<NotificationsPage />} />
-                    <Route path="*" element={<Navigate to="overview" replace />} />
-                  </Route>
-                  <Route path="/dashboard/admin" element={<Navigate to="/admin/overview" replace />} />
-                  <Route
-                    path="/apply/:listingId"
-                    element={
-                      <RequireRole roles={["tenant", "admin"]}>
-                        <Application />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
-                    path="/add-property"
-                    element={
-                      <RequireRole roles={["landlord", "admin"]}>
-                        <PropertyForm isStandalone={true} />
-                      </RequireRole>
-                    }
-                  />
-                  <Route
-                    path="/dashboard/landlord"
-                    element={
-                      <RequireRole roles={["landlord", "admin"]}>
-                        <DashboardLayout role="landlord" />
-                      </RequireRole>
-                    }
-                  >
-                    <Route index element={<Navigate to="home" replace />} />
-                    <Route path="home" element={<LandlordHome />} />
-                    <Route path="properties" element={<LandlordProperties />} />
-                    <Route path="tenants" element={<LandlordTenants />} />
-                    <Route path="applications" element={<LandlordApplications />} />
-                    <Route path="maintenance" element={<LandlordMaintenance />} />
-                    <Route path="chat" element={<LandlordChat />} />
-                    <Route path="settings" element={<LandlordSettings />} />
-                    <Route path="finance/overview" element={<LandlordPerformance />} />
-                    <Route path="finance/performance" element={<LandlordPerformance />} />
-                    <Route path="finance/receipts" element={<LandlordReceipts />} />
-                    <Route path="documents" element={<LandlordDocuments />} />
-                    <Route path="managers" element={<LandlordManagers />} />
-                    <Route path="managers/:id" element={<LandlordManagerDetail />} />
-                    <Route path="profile" element={<LandlordProfile />} />
-                    <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
-                    <Route path="properties/:id" element={<LandlordPropertyDetail />} />
-                    <Route path="properties/:id/edit" element={<PropertyForm isStandalone={false} />} />
-                    <Route path="notifications" element={<NotificationsPage />} />
-                  </Route>
-                  <Route
-                    path="/dashboard/manager"
-                    element={
-                      <RequireRole roles={["manager", "admin"]}>
-                        <DashboardLayout role="manager" />
-                      </RequireRole>
-                    }
-                  >
-                    <Route index element={<Navigate to="home" replace />} />
-                    <Route path="home" element={<ManagerHome />} />
-                    <Route path="properties" element={<LandlordProperties managerMode />} />
-                    <Route path="properties/:id" element={<LandlordPropertyDetail managerMode />} />
-                    <Route path="tenants" element={<LandlordTenants managerMode />} />
-                    <Route path="applications" element={<LandlordApplications managerMode />} />
-                    <Route path="maintenance" element={<LandlordMaintenance managerMode />} />
-                    <Route path="finance/overview" element={<ManagerFinanceOverview />} />
-                    <Route path="finance/performance" element={<ManagerFinanceOverview />} />
-                    <Route path="finance/receipts" element={<LandlordReceipts managerMode />} />
-                    <Route path="documents" element={<LandlordDocuments managerMode />} />
-                    <Route path="chat" element={<LandlordChat managerMode />} />
-                    <Route path="settings" element={<ManagerSettings />} />
-                    <Route path="profile" element={<ManagerProfile />} />
-                    <Route path="notifications" element={<NotificationsPage />} />
-                    <Route path="*" element={<Navigate to="home" replace />} />
-                  </Route>
-                  <Route
-                    path="/dashboard/tenant"
-                    element={
-                      <RequireRole roles={["tenant", "admin"]}>
-                        <DashboardLayout role="tenant" />
-                      </RequireRole>
-                    }
-                  >
-                    <Route index element={<Navigate to="home" replace />} />
-                    <Route path="home" element={<TenantHome />} />
-                    <Route path="search" element={<TenantSearch />} />
-                    <Route path="applications" element={<TenantApplications />} />
-                    <Route path="applications/:id" element={<TenantOfferPage />} />
-                    <Route path="documents" element={<TenantDocuments />} />
-                    <Route path="maintenance" element={<TenantMaintenance />} />
-                    <Route path="chat" element={<TenantChat />} />
-                    <Route path="receipts" element={<TenantReceipts />} />
-                    <Route path="settings" element={<TenantSettings />} />
-                    <Route path="profile" element={<TenantProfile />} />
-                    <Route path="notifications" element={<NotificationsPage />} />
-                    <Route path="*" element={<Navigate to="home" replace />} />
-                  </Route>
-                  <Route path="*" element={<NotFoundPage />} />
-                </Routes>
-              </Suspense>
+                    {/* Protected Routes */}
+                    <Route
+                      path="/admin"
+                      element={
+                        <RequireRole roles={["admin"]}>
+                          <DashboardLayout role="admin" />
+                        </RequireRole>
+                      }
+                    >
+                      <Route index element={<Navigate to="overview" replace />} />
+                      <Route path="dashboard" element={<Navigate to="/admin/overview" replace />} />
+                      <Route path="overview" element={<AdminOverview />} />
+                      <Route path="users" element={<AdminUsers />} />
+                      <Route path="listings" element={<AdminListings />} />
+                      <Route path="requests" element={<Navigate to="/admin/listings?tab=flagged" replace />} />
+                      <Route path="reviews" element={<AdminReviews />} />
+                      <Route path="support" element={<AdminSupportChat />} />
+                      <Route path="recycle-bin" element={<Navigate to="/admin/platform-settings?tab=recycle-bin" replace />} />
+                      <Route path="payments" element={<AdminPayments />} />
+                      <Route path="audit" element={<AdminAuditLog />} />
+                      <Route path="audit-log" element={<AdminAuditLog />} />
+                      <Route path="platform-settings" element={<AdminSettings />} />
+                      <Route path="settings" element={<AdminSettings />} />
+                      <Route path="profile" element={<AdminProfile />} />
+                      <Route path="notifications" element={<NotificationsPage />} />
+                      <Route path="*" element={<Navigate to="overview" replace />} />
+                    </Route>
+                    <Route path="/dashboard/admin" element={<Navigate to="/admin/overview" replace />} />
+                    <Route
+                      path="/apply/:listingId"
+                      element={
+                        <RequireRole roles={["tenant", "admin"]}>
+                          <Application />
+                        </RequireRole>
+                      }
+                    />
+                    <Route
+                      path="/add-property"
+                      element={
+                        <RequireRole roles={["landlord", "admin"]}>
+                          <PropertyForm isStandalone={true} />
+                        </RequireRole>
+                      }
+                    />
+                    <Route
+                      path="/dashboard/landlord"
+                      element={
+                        <RequireRole roles={["landlord", "admin"]}>
+                          <DashboardLayout role="landlord" />
+                        </RequireRole>
+                      }
+                    >
+                      <Route index element={<Navigate to="home" replace />} />
+                      <Route path="home" element={<LandlordHome />} />
+                      <Route path="properties" element={<LandlordProperties />} />
+                      <Route path="tenants" element={<LandlordTenants />} />
+                      <Route path="applications" element={<LandlordApplications />} />
+                      <Route path="maintenance" element={<LandlordMaintenance />} />
+                      <Route path="chat" element={<LandlordChat />} />
+                      <Route path="settings" element={<LandlordSettings />} />
+                      <Route path="finance/overview" element={<LandlordPerformance />} />
+                      <Route path="finance/performance" element={<LandlordPerformance />} />
+                      <Route path="finance/receipts" element={<LandlordReceipts />} />
+                      <Route path="documents" element={<LandlordDocuments />} />
+                      <Route path="managers" element={<LandlordManagers />} />
+                      <Route path="managers/:id" element={<LandlordManagerDetail />} />
+                      <Route path="profile" element={<LandlordProfile />} />
+                      <Route path="add-property" element={<PropertyForm isStandalone={false} />} />
+                      <Route path="properties/:id" element={<LandlordPropertyDetail />} />
+                      <Route path="properties/:id/edit" element={<PropertyForm isStandalone={false} />} />
+                      <Route path="notifications" element={<NotificationsPage />} />
+                    </Route>
+                    <Route
+                      path="/dashboard/manager"
+                      element={
+                        <RequireRole roles={["manager", "admin"]}>
+                          <DashboardLayout role="manager" />
+                        </RequireRole>
+                      }
+                    >
+                      <Route index element={<Navigate to="home" replace />} />
+                      <Route path="home" element={<ManagerHome />} />
+                      <Route path="properties" element={<LandlordProperties managerMode />} />
+                      <Route path="properties/:id" element={<LandlordPropertyDetail managerMode />} />
+                      <Route path="tenants" element={<LandlordTenants managerMode />} />
+                      <Route path="applications" element={<LandlordApplications managerMode />} />
+                      <Route path="maintenance" element={<LandlordMaintenance managerMode />} />
+                      <Route path="finance/overview" element={<ManagerFinanceOverview />} />
+                      <Route path="finance/performance" element={<ManagerFinanceOverview />} />
+                      <Route path="finance/receipts" element={<LandlordReceipts managerMode />} />
+                      <Route path="documents" element={<LandlordDocuments managerMode />} />
+                      <Route path="chat" element={<LandlordChat managerMode />} />
+                      <Route path="settings" element={<ManagerSettings />} />
+                      <Route path="profile" element={<ManagerProfile />} />
+                      <Route path="notifications" element={<NotificationsPage />} />
+                      <Route path="*" element={<Navigate to="home" replace />} />
+                    </Route>
+                    <Route
+                      path="/dashboard/tenant"
+                      element={
+                        <RequireRole roles={["tenant", "admin"]}>
+                          <DashboardLayout role="tenant" />
+                        </RequireRole>
+                      }
+                    >
+                      <Route index element={<Navigate to="home" replace />} />
+                      <Route path="home" element={<TenantHome />} />
+                      <Route path="search" element={<TenantSearch />} />
+                      <Route path="applications" element={<TenantApplications />} />
+                      <Route path="applications/:id" element={<TenantOfferPage />} />
+                      <Route path="documents" element={<TenantDocuments />} />
+                      <Route path="maintenance" element={<TenantMaintenance />} />
+                      <Route path="chat" element={<TenantChat />} />
+                      <Route path="receipts" element={<TenantReceipts />} />
+                      <Route path="settings" element={<TenantSettings />} />
+                      <Route path="profile" element={<TenantProfile />} />
+                      <Route path="notifications" element={<NotificationsPage />} />
+                      <Route path="*" element={<Navigate to="home" replace />} />
+                    </Route>
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                </Suspense>
               </LiveServerGate>
             </ErrorBoundary>
           </BrowserRouter>

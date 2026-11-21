@@ -63,7 +63,7 @@ export const PropertyModel = {
         (SELECT storage_url FROM property_images pi WHERE pi.property_id = p.id AND pi.is_cover = TRUE LIMIT 1) as fetched_cover_image,
         (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
        FROM properties p 
-       WHERE p.id::text = $1 OR p.slug = $1`, 
+       WHERE p.id::text = $1 OR p.slug = $1`,
       [idOrSlug]
     );
     return res.rows[0] || null;
@@ -81,22 +81,22 @@ export const PropertyModel = {
       return res.rows[0]?.storage_url || null;
     } catch (e) {
       // Table might not exist yet
-      return null; 
+      return null;
     }
   },
 
   async createProperty(data) {
-    const { 
-      effectiveLandlordId, title, slug, description, sanitizedPropertyType, 
-      address_line1, city, state, bedrooms, bathrooms, rent_amount, status, 
+    const {
+      effectiveLandlordId, title, slug, description, sanitizedPropertyType,
+      address_line1, city, state, bedrooms, bathrooms, rent_amount, status,
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
       rules, images, cover_image, blocks = [], units = [],
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
       minimum_income_required, requires_guarantor,
-      verification_score = null, approval_type = null, risk_level = null, 
+      verification_score = null, approval_type = null, risk_level = null,
       verification_results = null, approved_at = null, auto_approve_at = null
     } = data;
-    
+
     const safeLeaseStart = (lease_start_date && typeof lease_start_date === 'string' && lease_start_date.trim() !== "") ? lease_start_date : null;
     const safeAvailableFrom = (available_from && typeof available_from === 'string' && available_from.trim() !== "") ? available_from : null;
 
@@ -241,7 +241,7 @@ export const PropertyModel = {
   async addAmenity(propertyId, amenity) {
     await pool.query('INSERT INTO property_amenities (property_id, amenity) VALUES ($1, $2)', [propertyId, amenity]);
   },
-  
+
   async queueForApproval(propertyId, landlordId, queueStatus = 'queued') {
     try {
       const reviewedAt = queueStatus === 'approved' ? new Date().toISOString() : null;
@@ -249,7 +249,7 @@ export const PropertyModel = {
         INSERT INTO listing_approval_queue (property_id, submitted_by, queue_status, reviewed_at)
         VALUES ($1, $2, $3, $4)
       `, [propertyId, landlordId, queueStatus, reviewedAt]);
-    } catch(e) {
+    } catch (e) {
       console.warn('listing_approval_queue table might not exist yet.');
     }
   },
@@ -264,7 +264,7 @@ export const PropertyModel = {
   },
 
   async updateProperty(id, data) {
-    const { 
+    const {
       title, description, rent_amount, price, beds, bedrooms, baths, bathrooms,
       address_line1, city, state, property_type, cover_image, rules, images, amenities,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
@@ -282,14 +282,14 @@ export const PropertyModel = {
       const parsed = parseFloat(cleaned);
       return isNaN(parsed) ? null : parsed;
     };
-    
+
     // Convert undefined to null for COALESCE to work properly
     // Convert formatted price / rent strings safely without throwing NaN
     const rawRent = rent_amount !== undefined ? rent_amount : price;
     const safeRent = parseNumeric(rawRent);
     const safeBeds = parseNumeric(beds !== undefined ? beds : bedrooms);
     const safeBaths = parseNumeric(baths !== undefined ? baths : bathrooms);
-    
+
     const safeLeaseStart = (lease_start_date && typeof lease_start_date === 'string' && lease_start_date.trim() !== "") ? lease_start_date : null;
     const safeAvailableFrom = (available_from && typeof available_from === 'string' && available_from.trim() !== "") ? available_from : null;
 
@@ -357,16 +357,16 @@ export const PropertyModel = {
       WHERE id = $23
       RETURNING *
     `, [
-      title || null, 
-      description || null, 
-      safeRent, 
-      safeBeds, 
-      safeBaths, 
-      address_line1 || null, 
-      city || null, 
-      state || null, 
-      property_type || null, 
-      safeCoverImage, 
+      title || null,
+      description || null,
+      safeRent,
+      safeBeds,
+      safeBaths,
+      address_line1 || null,
+      city || null,
+      state || null,
+      property_type || null,
+      safeCoverImage,
       rules || null,
       safeImages,
       is_occupied !== undefined ? is_occupied : null,
@@ -383,7 +383,7 @@ export const PropertyModel = {
       shouldClearCover,
       shouldClearImages
     ]);
-    
+
     // Update Amenities safely: only overwrite if non-empty array provided OR explicit clear requested
     if (data.clear_amenities === true) {
       await pool.query('DELETE FROM property_amenities WHERE property_id = $1', [id]);
@@ -395,7 +395,7 @@ export const PropertyModel = {
         }
       }
     }
-    
+
     return res.rows[0];
   },
 

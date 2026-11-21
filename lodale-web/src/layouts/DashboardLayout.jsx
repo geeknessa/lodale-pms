@@ -253,9 +253,9 @@ export default function DashboardLayout({ role = "landlord" }) {
     if (!IS_MOCK_MODE && location.pathname) {
       import("../lib/apiClient")
         .then(({ apiClient }) =>
-          apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } }).catch(() => {})
+          apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } }).catch(() => { })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [location.pathname]);
 

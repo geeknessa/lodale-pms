@@ -124,8 +124,8 @@ export async function dispatchNotification(
       ch === "email"
         ? process.env.EMAIL_PROVIDER
         : ch === "sms"
-        ? process.env.SMS_PROVIDER
-        : process.env.WHATSAPP_PROVIDER;
+          ? process.env.SMS_PROVIDER
+          : process.env.WHATSAPP_PROVIDER;
 
     if (!providerEnv || providerEnv === "outbox" || process.env.NODE_ENV !== "production") {
       const file = writeOutbox(ch, { to: ch === "email" ? email : phone, userId, type, title, body, link, metadata });

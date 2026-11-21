@@ -211,7 +211,7 @@ router.post(
             `UPDATE manager_access SET status = 'REMOVED'::"ManagerAccessStatus", removed_at = NOW(), updated_at = NOW()
              WHERE landlord_id = $1 AND LOWER(invited_email) = LOWER($2) AND deleted_at IS NULL`,
             [inv.inviter_id, inv.email]
-          ).catch(() => {});
+          ).catch(() => { });
         }
         await dispatchNotification(
           {
