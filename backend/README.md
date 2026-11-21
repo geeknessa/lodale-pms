@@ -26,8 +26,10 @@ npm run admin:create   # create/update an admin account (reads ADMIN_EMAIL/ADMIN
 
 ### Running
 ```bash
-npm run dev            # start API server in watch mode
+npm run dev            # start API server in watch mode (port 5050, uses DATABASE_URL from .env)
 npm start              # start API server
+npm run db:setup:it    # create, migrate, seed, and verify scratch database "lodale_it" (keeps lodale_dev clean)
+npm run dev:it         # start second API instance on port 5051 against "lodale_it" (CORS includes http://localhost:5174)
 npm run worker         # start background job worker (advisory-locked)
 npm run paystack:test-webhook  # send locally signed charge.success webhook
 ```

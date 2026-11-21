@@ -71,7 +71,7 @@ const apiLimiter = rateLimit({
 app.use('/api/', apiLimiter);
 
 // Allowed origins for CORS (supports localhost/127.0.0.1 on any port in dev, plus explicit origins)
-const allowedOrigins = (process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000')
+const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_ORIGIN || process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:3000')
   .split(',')
   .map(o => o.trim().replace(/\/$/, ''));
 

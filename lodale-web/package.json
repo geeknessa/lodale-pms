@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:it": "node scripts/devIt.mjs",
     "server": "node --watch --env-file=../backend/.env ../backend/src/server.js",
     "build": "vite build",
     "lint": "oxlint",

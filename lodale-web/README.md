@@ -39,6 +39,7 @@ React 19 + Vite + Tailwind v4 frontend for the Lodale property management platfo
 Set `VITE_DATA_MODE` in `lodale-web/.env.development` (or `.env`):
 - `VITE_DATA_MODE=mock` — Runs the entire app in-browser against `localStorage` (`lodale_demo_v1`) via `src/lib/mockApi/`.
 - `VITE_DATA_MODE=live` — Connects `apiClient` to the Express backend (`VITE_API_BASE_URL`, default `http://localhost:5050/api`), verifies `GET /api/health` on boot (showing a full-page retry screen if unreachable with no mock fallback), and hides the Demo Accounts panel.
+- **Integration test instance (`lodale_it` on port 5174 -> 5051):** Run `npm --prefix ../backend run db:setup:it` and `npm --prefix ../backend run dev:it` in one terminal, then `npm run dev:it` in `lodale-web/` to launch Vite on `http://localhost:5174` with `VITE_DATA_MODE=live` and `VITE_API_BASE_URL=http://localhost:5051/api` without touching `lodale_dev`.
 - **Never** put `PAYSTACK_SECRET_KEY` in any `lodale-web/.env*` file. Only `VITE_PAYSTACK_PUBLIC_KEY` belongs in the frontend.
 - **Erase browser data:** Visit `/reset` in your browser or open the top-right avatar menu and click **Sign out and clear this device**. This clears `localStorage`, `sessionStorage`, IndexedDB, caches, service workers, and cookies, then returns to `/login`.
 
