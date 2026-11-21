@@ -114,8 +114,8 @@ process.on('unhandledRejection', (reason) => {
 });
 
 // Initialize Database and Services
-initDb();
 if (process.env.NODE_ENV !== 'test') {
+  initDb();
   autoApprovalService.startAutoApprovalWorker(10000);
 }
 

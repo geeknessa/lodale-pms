@@ -10,7 +10,7 @@ process.env.NODE_ENV = "test";
 process.env.PAYSTACK_SECRET_KEY = ""; // force fake/test webhook secret
 if (process.env.DATABASE_URL) {
   const u = new URL(process.env.DATABASE_URL);
-  u.pathname = "/lodale_test";
+  u.pathname = `/${process.env.TEST_DB_NAME || "lodale_test"}`;
   process.env.DATABASE_URL = u.toString();
 }
 
