@@ -9,6 +9,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 export const MIGRATIONS_DIR = path.join(__dirname, "migrations");
+export const CHECKSUM_LOCKFILE = path.resolve(__dirname, "../../../docs/backend/migration-checksums.json");
+
+const RED = "\x1b[31m";
+const GREEN = "\x1b[32m";
+const YELLOW = "\x1b[33m";
+const RESET = "\x1b[0m";
 
 function stripPsqlMetaCommands(sql) {
   return sql
@@ -17,7 +23,7 @@ function stripPsqlMetaCommands(sql) {
     .join("\n");
 }
 
-function sha256(text) {
+export function sha256(text) {
   return crypto.createHash("sha256").update(String(text).replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
@@ -27,6 +33,44 @@ export function listMigrationFiles() {
     .readdirSync(MIGRATIONS_DIR)
     .filter((f) => /^\d+_.*\.sql$/i.test(f))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+export function verifyLockfileDrift() {
+  if (!fs.existsSync(CHECKSUM_LOCKFILE)) return { ok: true, drifted: [] };
+  const raw = JSON.parse(fs.readFileSync(CHECKSUM_LOCKFILE, "utf8"));
+  const locked = raw?.migrations || {};
+  const files = listMigrationFiles();
+  const drifted = [];
+
+  for (const [fname, expectedHash] of Object.entries(locked)) {
+    const fpath = path.join(MIGRATIONS_DIR, fname);
+    if (!fs.existsSync(fpath)) {
+      drifted.push({ filename: fname, reason: "missing_file", expectedChecksum: expectedHash, currentChecksum: null });
+      continue;
+    }
+    const currentHash = sha256(fs.readFileSync(fpath, "utf8"));
+    if (currentHash !== expectedHash) {
+      drifted.push({
+        filename: fname,
+        reason: "lockfile_mismatch",
+        expectedChecksum: expectedHash,
+        currentChecksum: currentHash,
+      });
+    }
+  }
+
+  for (const f of files) {
+    if (!locked[f]) {
+      drifted.push({
+        filename: f,
+        reason: "unregistered_in_lockfile",
+        expectedChecksum: null,
+        currentChecksum: sha256(fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8")),
+      });
+    }
+  }
+
+  return { ok: drifted.length === 0, drifted };
 }
 
 export async function ensureMigrationsTable(client) {
@@ -78,6 +122,8 @@ export async function getMigrationStatus(pool) {
         filename: f,
         applied: Boolean(rec),
         appliedAt: rec?.applied_at || null,
+        recordedChecksum: rec?.checksum || null,
+        currentChecksum: hash,
         checksumMatch: rec ? rec.checksum === hash : null,
       };
     });
@@ -92,20 +138,40 @@ export async function runMigrations(pool) {
     await ensureMigrationsTable(client);
     const files = listMigrationFiles();
     await seedBaselineIfPrepopulated(client, files);
-    const { rows } = await client.query("SELECT filename, checksum FROM schema_migrations");
+    const { rows } = await client.query("SELECT filename, checksum FROM schema_migrations ORDER BY filename");
     const appliedMap = new Map(rows.map((r) => [r.filename, r.checksum]));
+
+    // Pre-flight check: refuse to run any migrations if ANY already-applied migration has drifted
+    const drifted = [];
+    for (const f of files) {
+      if (!appliedMap.has(f)) continue;
+      const raw = fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8");
+      const hash = sha256(raw);
+      const recorded = appliedMap.get(f);
+      if (recorded !== hash) {
+        drifted.push({ filename: f, recordedChecksum: recorded, currentChecksum: hash });
+      }
+    }
+
+    if (drifted.length > 0) {
+      const lines = drifted
+        .map(
+          (d) =>
+            `  - ${d.filename}\n      recorded in DB: ${d.recordedChecksum}\n      current file:   ${d.currentChecksum}`
+        )
+        .join("\n");
+      throw new Error(
+        `Refusing to run migrations: ${drifted.length} already-applied migration(s) have checksum drift:\n${lines}\n` +
+          `Remediation: An applied migration file must NEVER be edited. Restore the drifted file(s) from git to match the recorded checksum, or move new changes into a new numbered migration.`
+      );
+    }
 
     let ran = 0;
     for (const f of files) {
+      if (appliedMap.has(f)) continue;
+
       const raw = fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8");
       const hash = sha256(raw);
-      if (appliedMap.has(f)) {
-        if (appliedMap.get(f) !== hash) {
-          throw new Error(`Checksum mismatch on already-applied migration ${f}`);
-        }
-        continue;
-      }
-
       const sql = stripPsqlMetaCommands(raw);
       console.log(`[migrate] Applying ${f}...`);
       await client.query("BEGIN");
@@ -128,7 +194,24 @@ export async function runMigrations(pool) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const cmd = process.argv[2] || "migrate";
+  const args = process.argv.slice(2);
+  const failOnDrift = args.includes("--fail-on-drift");
+  const cmd = args.find((a) => !a.startsWith("--")) || (failOnDrift ? "status" : "migrate");
+
+  // Always check lockfile drift when --fail-on-drift is passed
+  if (failOnDrift) {
+    const lockCheck = verifyLockfileDrift();
+    if (!lockCheck.ok) {
+      console.error(`${RED}[migrate] DRIFT DETECTED against docs/backend/migration-checksums.json:${RESET}`);
+      for (const d of lockCheck.drifted) {
+        console.error(
+          `${RED}  - ${d.filename} (${d.reason}): expected=${d.expectedChecksum || "N/A"}, current=${d.currentChecksum || "N/A"}${RESET}`
+        );
+      }
+      process.exit(1);
+    }
+  }
+
   const dbUrl = process.env.DATABASE_URL;
   if (!dbUrl) {
     console.error("DATABASE_URL is required");
@@ -138,27 +221,46 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (cmd === "status") {
       const list = await getMigrationStatus(pool);
+      const mismatched = list.filter((x) => x.checksumMatch === false);
       for (const item of list) {
-        console.log(`${item.applied ? "[APPLIED]" : "[PENDING]"} ${item.filename}${item.checksumMatch === false ? " (CHECKSUM MISMATCH!)" : ""}`);
+        if (!item.applied) {
+          console.log(`${YELLOW}[PENDING]${RESET} ${item.filename} (sha256: ${item.currentChecksum.slice(0, 12)}...)`);
+        } else if (item.checksumMatch) {
+          console.log(`${GREEN}[APPLIED]${RESET} ${item.filename} (checksum: OK · ${item.currentChecksum.slice(0, 12)}...)`);
+        } else {
+          console.error(
+            `${RED}[APPLIED] ${item.filename} (CHECKSUM MISMATCH: recorded=${item.recordedChecksum.slice(0, 12)}... vs file=${item.currentChecksum.slice(0, 12)}...)${RESET}`
+          );
+        }
       }
       const pending = list.filter((x) => !x.applied).length;
-      console.log(`Total: ${list.length}, Pending: ${pending}`);
+      console.log(`Total: ${list.length}, Pending: ${pending}, Checksum mismatches: ${mismatched.length}`);
+      if (mismatched.length > 0) {
+        console.error(
+          `${RED}[db:status] ERROR: ${mismatched.length} applied migration(s) failed checksum verification: ${mismatched
+            .map((m) => m.filename)
+            .join(", ")}. Applied migrations are immutable — restore the original file(s) from git.${RESET}`
+        );
+        process.exit(1);
+      }
     } else if (cmd === "reset-test") {
       const parsed = new URL(dbUrl);
       const dbName = parsed.pathname.replace(/^\//, "");
       if (!dbName.endsWith("_test") && process.env.NODE_ENV !== "test") {
         throw new Error(`Refusing db:reset:test on non-test database "${dbName}"`);
       }
-      await pool.query("DROP SCHEMA IF EXISTS spanr CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-      console.log(`[reset-test] Reset schema on ${dbName}`);
+      await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+      console.log(`[reset-test] Reset public schema on ${dbName}`);
       const res = await runMigrations(pool);
       console.log(`[reset-test] Migrated ${res.ran} files (total ${res.total})`);
     } else {
       const res = await runMigrations(pool);
       console.log(`[migrate] Done. Applied ${res.ran} new migration(s). Total files: ${res.total}`);
     }
+  } catch (err) {
+    console.error(`${RED}[migrate] ${err.message}${RESET}`);
+    process.exit(1);
   } finally {
     await pool.end();
   }
 }
-

@@ -1,0 +1,19 @@
+{
+  "description": "Immutable SHA-256 checksums (LF-normalized UTF-8) for committed SQL migrations in backend/src/db/migrations/. Never edit an already-listed migration; add a new numbered migration instead.",
+  "migrations": {
+    "000_baseline.sql": "c84db49a9353de3b60450455eb7f0417d4ac09a61d0eb01ad994c3e62ff4d4d8",
+    "001_reconcile_js_backend_schema.sql": "3912f2b65fb5d0987c39eed5a37150fca89698f5cd88d6c1f427c214d17fe3db",
+    "002_convert_text_ids_to_uuid.sql": "3bc9405a95d85d8cb4fa499c457d2a80ada2d691e55b7c40430a5ba2faa6e7a5",
+    "003_identity_and_verification.sql": "f52595dfe734075cbca0c6c7894fef9ecc6420073621af4f89acc253d174d67b",
+    "004_properties_units_listings_screening.sql": "bf5daec5fe167c3ea8756e40e536023ab1aa693816fefb81d30bf31bf41bfedc",
+    "005_applications_leases_documents.sql": "1177b7acd1b437d727d3f143e7dc1b8a5c5f30b51ae186f97826bc2d56a5ba49",
+    "006_billing_payments_receipts.sql": "570013968f2d05851ba6a230acdf1d570942f4a8752842340f291e46d1dd2a19",
+    "007_maintenance_chat_notifications_managers_admin.sql": "1f51788b786b54cbe2dc8a43da0304a1c404c7c836c30ee1d197ff17920ee1b3",
+    "008_normalize_auth_columns.sql": "1fe6aeb342d896b0924ace7b5651ef8d97b8c9f2cade0264cfa27234da5ccc27",
+    "009_normalize_stage2_enums.sql": "24b0b3b77bea1b6e6c818cee6387cc0ad4f7ca9275ed440bc30667667016bef6",
+    "010_nullable_legacy_profile_cols.sql": "fd1db67364969abe7156591b99d2324409474915acec4dc84f2e6d32893c5a6f",
+    "011_normalize_receipts_legacy_cols.sql": "82b394e978a427b57b3741647909776e3cfafe5220ea5d020780942cb631abe9",
+    "012_property_images_table.sql": "bf5da9bf0e03a5a46999a9b12ec35686868578b5455f8bfd009821971da8d963",
+    "013_property_images_storage_url.sql": "a82dadf5f5eb24433815b239a98d52fcadc576d010cd8cf54e30ad75a662c433"
+  }
+}
