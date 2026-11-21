@@ -204,11 +204,11 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
           inv.landlord_net_kobo !== undefined
             ? Number(inv.landlord_net_kobo) / 100
             : inv.amountNum -
-              (inv.platform_fee_kobo !== undefined
-                ? Number(inv.platform_fee_kobo) / 100
-                : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
-                  ? Number(inv.lodale_fee)
-                  : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000)),
+            (inv.platform_fee_kobo !== undefined
+              ? Number(inv.platform_fee_kobo) / 100
+              : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
+                ? Number(inv.lodale_fee)
+                : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000)),
       };
     });
   }, [enrichedInvoices]);

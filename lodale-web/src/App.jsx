@@ -69,6 +69,7 @@ const NotificationsPage = lazy(() => import("./pages/shared/NotificationsPage"))
 const OutboxPage = lazy(() => import("./pages/dev/OutboxPage"));
 const LeasePrintPage = lazy(() => import("./pages/documents/LeasePrintPage"));
 const ReceiptPrintPage = lazy(() => import("./pages/documents/ReceiptPrintPage"));
+const FeeDisclosurePage = lazy(() => import("./pages/FeeDisclosurePage"));
 
 const PropertyForm = lazy(() => import("./components/PropertyForm"));
 const ListingDetailView = lazy(() => import("./components/PropertyView").then(m => ({ default: m.ListingDetailView })));
@@ -248,6 +249,14 @@ export default function App() {
                   <Route path="/login/admin" element={<Login />} />
                   <Route path="/admin/login" element={<Navigate to="/login/admin" replace />} />
                   <Route path="/access-denied" element={<AccessDenied />} />
+                  <Route
+                    path="/fee-disclosure"
+                    element={
+                      <RequireRole roles={["landlord", "admin"]}>
+                        <FeeDisclosurePage />
+                      </RequireRole>
+                    }
+                  />
                   {import.meta.env.DEV && DevUiGallery && (
                     <Route path="/dev/ui" element={<DevUiGallery />} />
                   )}

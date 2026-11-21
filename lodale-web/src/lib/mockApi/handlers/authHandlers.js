@@ -1,7 +1,65 @@
 import { saveDemoStore } from "../../demoStore";
 import { broadcastDemoSync, nowIso } from "../../demoStore/clock";
 import { notifyInStore } from "../../notifications";
-import { MockHttpError, nextId, parseRequestBody, requireAuth } from "../helpers";
+import {
+  getSessionIdFromOptions,
+  MockHttpError,
+  nextId,
+  parseRequestBody,
+  requireAuth,
+} from "../helpers";
+
+export function getMockFeeSettings(store) {
+  if (!store.platformSettings) store.platformSettings = {};
+  if (!store.platformSettings.fees) {
+    store.platformSettings.fees = {
+      value: {
+        version: 1,
+        platform_fee_bps: 300,
+        fee_line_types: ["rent"],
+        paystack_fee_bearer: "account",
+      },
+      history: [],
+    };
+  }
+  const val = store.platformSettings.fees.value || store.platformSettings.fees;
+  return {
+    version: Number(val.version || 1),
+    platform_fee_bps: Number(val.platform_fee_bps ?? 300),
+    fee_line_types: Array.isArray(val.fee_line_types) ? val.fee_line_types : ["rent"],
+    paystack_fee_bearer: val.paystack_fee_bearer || "account",
+  };
+}
+
+function renderMockFeeDisclosure(feeSettings) {
+  const version = Number(feeSettings.version || 1);
+  const feeBps = Number(feeSettings.platform_fee_bps ?? 300);
+  const feePercent = Number((feeBps / 100).toFixed(feeBps % 100 === 0 ? 0 : 2));
+  const feePercentLabel = `${feePercent}%`;
+  const exampleRentNaira = 1000000;
+  const exampleFeeNaira = Math.round((exampleRentNaira * feeBps) / 10000);
+  const exampleNetNaira = exampleRentNaira - exampleFeeNaira;
+  const statement1 = `Lodale deducts a ${feePercentLabel} platform fee from every rent payment collected through Lodale before payout to your bank account.`;
+  const exampleText = `Example: on a rent payment of ₦${exampleRentNaira.toLocaleString("en-NG")}, the Lodale fee is ₦${exampleFeeNaira.toLocaleString("en-NG")} and you receive ₦${exampleNetNaira.toLocaleString("en-NG")}.`;
+  const statement2 = `All rent and tenancy fees for tenancies on Lodale must be paid through Lodale. Please do not collect rent or tenancy fees outside the platform.`;
+  const text = `${statement1} ${exampleText} ${statement2}`;
+  return {
+    version,
+    feeBps,
+    feePercent,
+    feePercentLabel,
+    lineTypes: feeSettings.fee_line_types,
+    paystackFeeBearer: feeSettings.paystack_fee_bearer,
+    exampleRentNaira,
+    exampleFeeNaira,
+    exampleNetNaira,
+    statement1,
+    exampleText,
+    statement2,
+    text,
+    textHash: `sha256-v${version}-${feeBps}bps`,
+  };
+}
 
 const MOCK_NIN_MAP = {
   "12345678901": "Deji Adeyemi",
@@ -31,11 +89,22 @@ export function handleAuthRoute(method, path, options, store) {
     if (user.status === "suspended") {
       throw new MockHttpError(403, "Your account is currently suspended. Contact support for assistance.");
     }
-    const safeUser = { ...user, primary_role: user.primary_role || user.role };
+    const feeCfg = getMockFeeSettings(store);
+    const sessionId = nextId("sess");
+    const role = String(user.primary_role || user.role || "tenant").toLowerCase();
+    const feeAckRequired = role === "landlord";
+    const safeUser = {
+      ...user,
+      primary_role: role,
+      feeAckRequired,
+      feeSettingsVersion: feeCfg.version,
+    };
     delete safeUser.password;
     return {
       user: safeUser,
-      token: `demo-token::${user.id}`,
+      token: `demo-token::${user.id}::${sessionId}`,
+      feeAckRequired,
+      feeSettingsVersion: feeCfg.version,
       isInvited: Boolean(user.isInvited),
     };
   }
@@ -78,19 +147,119 @@ export function handleAuthRoute(method, path, options, store) {
     );
     saveDemoStore(res.store);
     broadcastDemoSync("notification");
-    const safeUser = { ...newUser, primary_role: newUser.primary_role || newUser.role };
+    const feeCfg = getMockFeeSettings(store);
+    const sessionId = nextId("sess");
+    const role = String(newUser.primary_role || newUser.role || "tenant").toLowerCase();
+    const feeAckRequired = role === "landlord";
+    const safeUser = {
+      ...newUser,
+      primary_role: role,
+      feeAckRequired,
+      feeSettingsVersion: feeCfg.version,
+    };
     delete safeUser.password;
     return {
       user: safeUser,
-      token: `demo-token::${newUser.id}`,
+      token: `demo-token::${newUser.id}::${sessionId}`,
+      feeAckRequired,
+      feeSettingsVersion: feeCfg.version,
     };
   }
 
   if (method === "GET" && path === "/auth/me") {
     const user = requireAuth(options, store);
-    const safeUser = { ...user, primary_role: user.primary_role || user.role };
+    const feeCfg = getMockFeeSettings(store);
+    const sessionId = getSessionIdFromOptions(options);
+    const role = String(user.primary_role || user.role || "tenant").toLowerCase();
+    const acks = Array.isArray(store.landlordFeeAcknowledgements) ? store.landlordFeeAcknowledgements : [];
+    const hasAck =
+      role !== "landlord" ||
+      acks.some(
+        (a) =>
+          String(a.user_id) === String(user.id) &&
+          String(a.session_id) === String(sessionId) &&
+          Number(a.fee_version) === Number(feeCfg.version)
+      );
+    const safeUser = {
+      ...user,
+      primary_role: role,
+      feeAckRequired: !hasAck,
+      feeSettingsVersion: feeCfg.version,
+    };
     delete safeUser.password;
-    return { user: safeUser };
+    return { user: safeUser, feeAckRequired: !hasAck, feeSettingsVersion: feeCfg.version };
+  }
+
+  if (method === "GET" && path === "/fees/disclosure") {
+    const user = requireAuth(options, store);
+    const feeCfg = getMockFeeSettings(store);
+    const rendered = renderMockFeeDisclosure(feeCfg);
+    const sessionId = getSessionIdFromOptions(options);
+    const acks = Array.isArray(store.landlordFeeAcknowledgements) ? store.landlordFeeAcknowledgements : [];
+    const existing = acks.find(
+      (a) =>
+        String(a.user_id) === String(user.id) &&
+        String(a.session_id) === String(sessionId) &&
+        Number(a.fee_version) === Number(rendered.version)
+    );
+    return {
+      ...rendered,
+      sessionId,
+      acceptedForSession: Boolean(existing),
+      acceptedAt: existing?.accepted_at || null,
+    };
+  }
+
+  if (method === "POST" && path === "/fees/disclosure/accept") {
+    const user = requireAuth(options, store);
+    if (body.accepted !== true) {
+      throw new MockHttpError(400, "You must tick the confirmation checkbox to accept the fee disclosure.", {
+        code: "ACCEPTANCE_REQUIRED",
+      });
+    }
+    const feeCfg = getMockFeeSettings(store);
+    const rendered = renderMockFeeDisclosure(feeCfg);
+    if (body.version !== undefined && Number(body.version) !== Number(rendered.version)) {
+      throw new MockHttpError(
+        409,
+        "The platform fee settings have been updated. Please review and accept the latest disclosure.",
+        { code: "FEE_VERSION_MISMATCH", currentVersion: rendered.version }
+      );
+    }
+    const sessionId = getSessionIdFromOptions(options);
+    if (!Array.isArray(store.landlordFeeAcknowledgements)) {
+      store.landlordFeeAcknowledgements = [];
+    }
+    const ack = {
+      id: nextId("fack"),
+      user_id: user.id,
+      session_id: sessionId,
+      fee_version: rendered.version,
+      fee_bps: rendered.feeBps,
+      accepted_at: nowIso(),
+      ip: "127.0.0.1",
+      user_agent_hash: "mock-ua-hash",
+      disclosure_text_hash: rendered.textHash,
+    };
+    store.landlordFeeAcknowledgements.unshift(ack);
+    saveDemoStore(store);
+    return {
+      ok: true,
+      feeAckRequired: false,
+      acknowledgementId: ack.id,
+      version: rendered.version,
+      feeBps: rendered.feeBps,
+      acceptedAt: ack.accepted_at,
+      sessionId,
+    };
+  }
+
+  if (method === "GET" && path === "/fees/acknowledgements") {
+    const user = requireAuth(options, store);
+    const acks = (store.landlordFeeAcknowledgements || []).filter(
+      (a) => String(a.user_id) === String(user.id)
+    );
+    return { acknowledgements: acks };
   }
 
   if (method === "POST" && (path === "/identity/nin-lookup" || path === "/auth/nin-lookup")) {

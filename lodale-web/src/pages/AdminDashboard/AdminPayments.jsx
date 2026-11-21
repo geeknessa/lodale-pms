@@ -211,7 +211,7 @@ export default function AdminPayments() {
       ]),
     ]);
     if (IS_LIVE_MODE) {
-      await apiClient("/admin/transactions/export-csv", { method: "POST" }).catch(() => {});
+      await apiClient("/admin/transactions/export-csv", { method: "POST" }).catch(() => { });
     } else {
       recordAuditLog({ action: "Export platform transactions CSV", target: `${transactions.length} rows` });
     }
@@ -395,7 +395,7 @@ export default function AdminPayments() {
                   await apiClient(`/admin/transactions/${selected.id}/refund`, {
                     method: "POST",
                     body: { reason: refundReason.trim() },
-                  }).catch(() => {});
+                  }).catch(() => { });
                   await loadData();
                 } else {
                   const next = updatePlatformTransaction(

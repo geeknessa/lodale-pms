@@ -62,6 +62,12 @@ export default function Login() {
     safeSetJSON("session", "lodale_user", u);
     safeSetJSON("session", "currentUserProfile", u);
 
+    if (primaryRole === "landlord" && (res?.feeAckRequired !== false && u?.feeAckRequired !== false)) {
+      safeSetItem("session", "lodale_fee_ack_required", "true");
+    } else {
+      safeSetItem("session", "lodale_fee_ack_required", "false");
+    }
+
     return primaryRole;
   };
 
@@ -82,6 +88,10 @@ export default function Login() {
 
       if (res?.user) {
         const role = persistSession(res);
+        if (role === "landlord") {
+          navigate("/fee-disclosure", { replace: true });
+          return;
+        }
         navigate(redirectPathForRole(role), { replace: true });
         return;
       }
@@ -115,6 +125,10 @@ export default function Login() {
       });
       if (res?.user) {
         const role = persistSession(res);
+        if (role === "landlord") {
+          navigate("/fee-disclosure", { replace: true });
+          return;
+        }
         navigate(redirectPathForRole(role), { replace: true });
         return;
       }

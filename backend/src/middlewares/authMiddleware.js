@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { pool } from "../db/db.js";
+import { getActiveFeeSettings } from "../services/paymentSettlementService.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
@@ -80,6 +81,7 @@ export const requireAuth = async (req, res, next) => {
       primary_role: userRecord.role,
       id_verification_status: userRecord.idVerificationStatus,
       two_factor_enabled: userRecord.twoFactorEnabled,
+      sid: String(decoded.sid || "default"),
     };
 
     if (userRecord.role === "admin") {
@@ -105,6 +107,35 @@ export const requireAuth = async (req, res, next) => {
           requiresRestorationFee: true,
           restorationFeeAmount: userRecord.restorationFeeAmount,
         });
+      }
+    }
+
+    if (userRecord.role === "landlord") {
+      const rawUrl = (req.originalUrl || req.url || "").split("?")[0];
+      const isFeeAckExempt =
+        rawUrl.startsWith("/api/auth") ||
+        rawUrl.startsWith("/api/fees") ||
+        rawUrl.startsWith("/api/health") ||
+        rawUrl.startsWith("/api/webhooks") ||
+        rawUrl.startsWith("/api/receipts/verify") ||
+        rawUrl.includes("/pay-restoration-fee");
+      if (!isFeeAckExempt) {
+        const feeSettings = await getActiveFeeSettings(pool);
+        const feeVersion = Number(feeSettings.version || 1);
+        const sessionId = String(req.user.sid || "default");
+        const { rows: ackRows } = await pool.query(
+          `SELECT 1 FROM landlord_fee_acknowledgements
+           WHERE user_id = $1 AND session_id = $2 AND fee_version = $3
+           LIMIT 1`,
+          [userRecord.id, sessionId, feeVersion]
+        );
+        if (ackRows.length === 0) {
+          return res.status(403).json({
+            error: "You must review and accept the Lodale platform fee disclosure before continuing.",
+            code: "FEE_ACK_REQUIRED",
+            feeVersion,
+          });
+        }
       }
     }
 
@@ -276,12 +307,41 @@ export const requirePermission = (permKey) => (req, res, next) => {
   return res.status(403).json({ error: "Forbidden" });
 };
 
+export const requireFeeAck = async (req, res, next) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: "Unauthorized" });
+    const role = String(req.user.primary_role || req.user.role || "").toLowerCase();
+    if (role !== "landlord") return next();
+
+    const feeSettings = await getActiveFeeSettings(pool);
+    const feeVersion = Number(feeSettings.version || 1);
+    const sessionId = String(req.user.sid || "default");
+    const { rows } = await pool.query(
+      `SELECT 1 FROM landlord_fee_acknowledgements
+       WHERE user_id = $1 AND session_id = $2 AND fee_version = $3
+       LIMIT 1`,
+      [req.user.id, sessionId, feeVersion]
+    );
+    if (rows.length === 0) {
+      return res.status(403).json({
+        error: "You must review and accept the Lodale platform fee disclosure before continuing.",
+        code: "FEE_ACK_REQUIRED",
+        feeVersion,
+      });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};
+
 export const protect = requireAuth;
 export default {
   requireAuth,
   optionalAuth,
   requireRole,
   requireVerified,
+  requireFeeAck,
   resolveScope,
   requirePermission,
   protect,

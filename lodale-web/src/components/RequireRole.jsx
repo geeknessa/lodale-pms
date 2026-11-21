@@ -33,5 +33,14 @@ export default function RequireRole({ roles = [], children }) {
     return <Navigate to="/access-denied" replace />;
   }
 
+  if (
+    effectiveRole === "landlord" &&
+    location.pathname !== "/fee-disclosure" &&
+    readAuth("lodale_fee_ack_required") === "true"
+  ) {
+    const nextTarget = `${location.pathname}${location.search || ""}`;
+    return <Navigate to={`/fee-disclosure?next=${encodeURIComponent(nextTarget)}`} replace />;
+  }
+
   return children;
 }

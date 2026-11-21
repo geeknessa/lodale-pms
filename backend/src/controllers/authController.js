@@ -8,6 +8,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { verifyAndConsumeIdentityToken } from "../services/identityProvider.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
 import { invalidateUserStatusCache } from "../middlewares/authMiddleware.js";
+import { getActiveFeeSettings } from "../services/paymentSettlementService.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
@@ -36,7 +37,7 @@ export function sanitizeUser(u) {
   };
 }
 
-function signAccessToken(user) {
+function signAccessToken(user, sessionId = null) {
   const role = String(user.primary_role || user.role || "tenant").toLowerCase();
   return jwt.sign(
     {
@@ -46,6 +47,7 @@ function signAccessToken(user) {
       role,
       primary_role: role,
       tv: Number(user.token_version || 0),
+      sid: sessionId || "default",
     },
     JWT_SECRET,
     { expiresIn: ACCESS_TTL }
@@ -61,7 +63,7 @@ async function issueRefreshToken(tx, userId, req, familyId = null) {
      VALUES (gen_random_uuid(), $1, $2, $3, NOW() + INTERVAL '7 days', $4, $5)`,
     [userId, tokenHash, fam, req.headers["user-agent"] || null, req.ip || null]
   );
-  return raw;
+  return { rawToken: raw, familyId: fam };
 }
 
 export const authController = {
@@ -128,7 +130,7 @@ export const authController = {
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    const { createdUser, refreshToken } = await withTransaction(async (tx) => {
+    const { createdUser, refreshToken, familyId } = await withTransaction(async (tx) => {
       const { rows } = await tx.query(
         `INSERT INTO users (
            id, first_name, last_name, email, password_hash, phone_number, phone,
@@ -166,15 +168,25 @@ export const authController = {
       } else if (safeRole === "tenant") {
         await tx.query(`INSERT INTO tenant_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [u.id]);
       }
-      const rt = await issueRefreshToken(tx, u.id, req);
-      return { createdUser: u, refreshToken: rt };
+      const { rawToken, familyId: fam } = await issueRefreshToken(tx, u.id, req);
+      return { createdUser: u, refreshToken: rawToken, familyId: fam };
     });
 
-    const token = signAccessToken(createdUser);
+    const feeSettings = await getActiveFeeSettings(pool);
+    const feeVersion = Number(feeSettings.version || 1);
+    const feeAckRequired = safeRole === "landlord";
+    const token = signAccessToken(createdUser, familyId);
+    const safeUser = {
+      ...sanitizeUser(createdUser),
+      feeAckRequired,
+      feeSettingsVersion: feeVersion,
+    };
     res.status(201).json({
-      user: sanitizeUser(createdUser),
+      user: safeUser,
       token,
       refreshToken,
+      feeAckRequired,
+      feeSettingsVersion: feeVersion,
     });
   }),
 
@@ -217,9 +229,17 @@ export const authController = {
       await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1`, [user.id]);
     }
 
-    const token = signAccessToken(user);
-    const refreshToken = await withTransaction((tx) => issueRefreshToken(tx, user.id, req));
-    const safeUser = sanitizeUser(user);
+    const { rawToken: refreshToken, familyId } = await withTransaction((tx) => issueRefreshToken(tx, user.id, req));
+    const token = signAccessToken(user, familyId);
+    const feeSettings = await getActiveFeeSettings(pool);
+    const feeVersion = Number(feeSettings.version || 1);
+    const primaryRole = String(user.primary_role || user.role || "").toLowerCase();
+    const feeAckRequired = primaryRole === "landlord";
+    const safeUser = {
+      ...sanitizeUser(user),
+      feeAckRequired,
+      feeSettingsVersion: feeVersion,
+    };
 
     if (status === "pending_restoration_fee") {
       const fee = Number(user.restoration_fee_kobo || 0) > 0
@@ -232,6 +252,8 @@ export const authController = {
         user: safeUser,
         token,
         refreshToken,
+        feeAckRequired,
+        feeSettingsVersion: feeVersion,
       });
     }
 
@@ -239,6 +261,8 @@ export const authController = {
       user: safeUser,
       token,
       refreshToken,
+      feeAckRequired,
+      feeSettingsVersion: feeVersion,
       isInvited: status === "invited",
     });
   }),
@@ -278,13 +302,13 @@ export const authController = {
       }
       const user = uRows[0];
 
-      const nextRaw = await issueRefreshToken(tx, user.id, req, rt.family_id);
+      const { rawToken: nextRaw } = await issueRefreshToken(tx, user.id, req, rt.family_id);
       await tx.query(
         `UPDATE refresh_tokens SET revoked_at = NOW(), revoked_reason = 'rotated' WHERE id = $1`,
         [rt.id]
       );
 
-      return { token: signAccessToken(user), refreshToken: nextRaw };
+      return { token: signAccessToken(user, rt.family_id), refreshToken: nextRaw };
     });
 
     if (outcome.error) {
@@ -435,11 +459,27 @@ export const authController = {
   getMe: asyncHandler(async (req, res) => {
     const user = await UserModel.findById(req.user.id);
     if (!user) return res.status(404).json({ error: "User not found" });
+    const feeSettings = await getActiveFeeSettings(pool);
+    const feeVersion = Number(feeSettings.version || 1);
+    let feeAckRequired = false;
     if (user.primary_role === "landlord") {
       await ProfileModel.createEmptyLandlordProfile(user.id);
+      const sessionId = String(req.user.sid || "default");
+      const { rows } = await pool.query(
+        `SELECT 1 FROM landlord_fee_acknowledgements
+         WHERE user_id = $1 AND session_id = $2 AND fee_version = $3
+         LIMIT 1`,
+        [user.id, sessionId, feeVersion]
+      );
+      feeAckRequired = rows.length === 0;
     } else if (user.primary_role === "tenant") {
       await ProfileModel.createEmptyTenantProfile(user.id);
     }
-    res.json({ user: sanitizeUser(user) });
+    const safeUser = {
+      ...sanitizeUser(user),
+      feeAckRequired,
+      feeSettingsVersion: feeVersion,
+    };
+    res.json({ user: safeUser, feeAckRequired, feeSettingsVersion: feeVersion });
   }),
 };

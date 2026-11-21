@@ -4,6 +4,15 @@ async function loginAs(page, label, urlRegex) {
   await page.goto("/login", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /Demo accounts/i }).click();
   await page.getByRole("button", { name: label }).click();
+  if (String(label).includes("Landlord")) {
+    await page.waitForURL(/\/(fee-disclosure|dashboard\/landlord\/home)/, { timeout: 20000 });
+    if (page.url().includes("/fee-disclosure")) {
+      const cb = page.locator("#fee-disclosure-accept-checkbox");
+      await cb.waitFor({ state: "visible", timeout: 10000 });
+      await cb.click();
+      await page.getByTestId("fee-disclosure-accept-btn").click();
+    }
+  }
   await page.waitForURL(urlRegex, { timeout: 20000 });
 }
 

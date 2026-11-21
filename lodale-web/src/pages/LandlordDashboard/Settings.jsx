@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import {
   Bell,
@@ -23,6 +24,7 @@ import {
   ConfirmDialog,
   errorMessage,
   formatDate,
+  formatNaira,
   Input,
   Modal,
   PageHeader,
@@ -40,13 +42,14 @@ import {
   saveLandlordSettingsSection,
 } from "../../services/mock/settingsMock";
 import { triggerToast } from "../../context/ToastContext";
+import { apiClient } from "../../lib/apiClient";
 
 const SECTIONS = [
   { id: "account", label: "Account", icon: User },
   { id: "verification", label: "Verification", icon: ShieldCheck },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "rent-rules", label: "Rent Rules", icon: Sliders },
-  { id: "payouts", label: "Payouts", icon: CreditCard },
+  { id: "payouts", label: "Fees and payouts", icon: CreditCard },
   { id: "branding", label: "Invoice Branding", icon: Receipt },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "privacy", label: "Privacy & Data", icon: Lock },
@@ -61,10 +64,37 @@ const NOTIF_EVENTS = [
 
 export default function Settings() {
   const { isDark, setTheme } = useTheme();
-  const [tab, setTab] = useState("account");
+  const [searchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const normalizedInitialTab =
+    initialTabParam === "fees-and-payouts" || initialTabParam === "fees"
+      ? "payouts"
+      : SECTIONS.some((s) => s.id === initialTabParam)
+        ? initialTabParam
+        : "account";
+  const [tab, setTab] = useState(normalizedInitialTab);
   const [loading, setLoading] = useState(true);
   const [savedSection, setSavedSection] = useState("");
   const [activeLeaseCount, setActiveLeaseCount] = useState(0);
+  const [feeDisclosure, setFeeDisclosure] = useState({
+    version: 1,
+    feeBps: 300,
+    feePercentLabel: "3%",
+    exampleRentNaira: 1000000,
+    exampleFeeNaira: 30000,
+    exampleNetNaira: 970000,
+  });
+  const [feeAcknowledgements, setFeeAcknowledgements] = useState([]);
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (!t) return;
+    if (t === "fees-and-payouts" || t === "fees") {
+      setTab("payouts");
+    } else if (SECTIONS.some((s) => s.id === t)) {
+      setTab(t);
+    }
+  }, [searchParams]);
 
   // Account
   const [account, setAccount] = useState({
@@ -126,11 +156,31 @@ export default function Settings() {
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const [prof, extras, leases] = await Promise.all([
+      const [prof, extras, leases, discRes, ackRes] = await Promise.all([
         profileService.getMyProfile().catch(() => ({})),
         getLandlordSettingsExtras(),
         leaseService.getMyLeases().catch(() => []),
+        apiClient("/fees/disclosure").catch(() => null),
+        apiClient("/fees/acknowledgements").catch(() => ({ acknowledgements: [] })),
       ]);
+
+      if (discRes) {
+        const bps = Number(discRes.feeBps ?? 300);
+        const pct = Number((bps / 100).toFixed(bps % 100 === 0 ? 0 : 2));
+        const exRent = Number(discRes.exampleRentNaira ?? 1000000);
+        const exFee = Number(discRes.exampleFeeNaira ?? Math.round((exRent * bps) / 10000));
+        setFeeDisclosure({
+          version: Number(discRes.version || 1),
+          feeBps: bps,
+          feePercentLabel: `${pct}%`,
+          exampleRentNaira: exRent,
+          exampleFeeNaira: exFee,
+          exampleNetNaira: exRent - exFee,
+        });
+      }
+      setFeeAcknowledgements(
+        Array.isArray(ackRes?.acknowledgements) ? ackRes.acknowledgements : []
+      );
 
       const fullName = [prof.first_name || prof.firstName, prof.last_name || prof.lastName].filter(Boolean).join(" ").trim();
       setAccount((prev) => ({
@@ -462,22 +512,91 @@ export default function Settings() {
             )}
 
             {tab === "payouts" && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Payouts</CardTitle>
-                  {savedSection === "payouts" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Input id="pay-bank" label="Bank Name" value={payouts.bankName} onChange={(e) => setPayouts((p) => ({ ...p, bankName: e.target.value }))} />
-                    <Input id="pay-acct" label="Account Number" value={payouts.accountNumber} onChange={(e) => setPayouts((p) => ({ ...p, accountNumber: e.target.value }))} />
-                  </div>
-                  <Input id="pay-name" label="Account Name" value={payouts.accountName} onChange={(e) => setPayouts((p) => ({ ...p, accountName: e.target.value }))} />
-                  <div className="flex justify-end">
-                    <Button onClick={() => setReauthOpen(true)}>Update Payout Account</Button>
-                  </div>
-                </CardContent>
-              </Card>
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Platform Fee &amp; Payment Terms</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="info">Schedule v{feeDisclosure.version}</Badge>
+                      <Badge variant="warning">Pending legal review</Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-sm">
+                    <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 space-y-2">
+                      <p className="font-semibold text-[var(--lodale-ink)]">
+                        Lodale deducts a {feeDisclosure.feePercentLabel} platform fee from every rent payment collected through Lodale before payout to your bank account.
+                      </p>
+                      <p className="text-[var(--lodale-ink-muted)]">
+                        Example: on a rent payment of{" "}
+                        <strong className="text-[var(--lodale-ink)] tabular-nums">
+                          {formatNaira(feeDisclosure.exampleRentNaira)}
+                        </strong>
+                        , the Lodale fee is{" "}
+                        <strong className="text-[var(--lodale-warning)] tabular-nums">
+                          {formatNaira(feeDisclosure.exampleFeeNaira)}
+                        </strong>{" "}
+                        and you receive{" "}
+                        <strong className="text-[var(--lodale-success)] tabular-nums">
+                          {formatNaira(feeDisclosure.exampleNetNaira)}
+                        </strong>
+                        .
+                      </p>
+                      <p className="text-xs text-[var(--lodale-ink-muted)] pt-1">
+                        All rent and tenancy fees for tenancies on Lodale must be paid through Lodale. Please do not collect rent or tenancy fees outside the platform.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Payout Bank Account</CardTitle>
+                    {savedSection === "payouts" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Input id="pay-bank" label="Bank Name" value={payouts.bankName} onChange={(e) => setPayouts((p) => ({ ...p, bankName: e.target.value }))} />
+                      <Input id="pay-acct" label="Account Number" value={payouts.accountNumber} onChange={(e) => setPayouts((p) => ({ ...p, accountNumber: e.target.value }))} />
+                    </div>
+                    <Input id="pay-name" label="Account Name" value={payouts.accountName} onChange={(e) => setPayouts((p) => ({ ...p, accountName: e.target.value }))} />
+                    <div className="flex justify-end">
+                      <Button onClick={() => setReauthOpen(true)}>Update Payout Account</Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Fee Disclosure Acceptances</CardTitle>
+                    <Badge variant="neutral">{feeAcknowledgements.length} recorded</Badge>
+                  </CardHeader>
+                  <CardContent>
+                    {feeAcknowledgements.length === 0 ? (
+                      <p className="text-xs text-[var(--lodale-ink-muted)]">
+                        No fee disclosure acceptances recorded yet.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[var(--lodale-border)] text-xs">
+                        {feeAcknowledgements.map((ack) => (
+                          <div key={ack.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                            <div className="space-y-0.5">
+                              <p className="font-semibold text-[var(--lodale-ink)]">
+                                Accepted Schedule v{ack.fee_version} ({Number(ack.fee_bps ?? 300) / 100}% platform fee)
+                              </p>
+                              <p className="text-[var(--lodale-ink-muted)] font-mono">
+                                Session: {String(ack.session_id || "default").slice(0, 18)}
+                              </p>
+                            </div>
+                            <span className="text-[var(--lodale-ink-muted)]">
+                              {ack.accepted_at ? formatDate(ack.accepted_at) : "—"}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             )}
 
             {tab === "branding" && (

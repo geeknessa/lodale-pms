@@ -245,13 +245,18 @@ export function handleAdminRoute(method, path, options, store) {
     const section = decodeURIComponent(setSecMatch[1]);
     const current = store.platformSettings[section] || { value: {}, history: [] };
     current.history = current.history || [];
+    const prevVersion = Number(current.value?.version || current.history.length || 1);
     current.history.unshift({
-      version: current.history.length + 1,
+      version: prevVersion,
       value: { ...current.value },
       updatedAt: current.updatedAt || new Date().toISOString(),
       updatedBy: user.full_name,
     });
-    current.value = body.value || body;
+    const nextVal = { ...(body.value || body) };
+    if (section === "fees") {
+      nextVal.version = prevVersion + 1;
+    }
+    current.value = nextVal;
     current.updatedAt = new Date().toISOString();
     store.platformSettings[section] = current;
     appendAudit(store, user, "SETTINGS_UPDATED", section);
@@ -266,8 +271,9 @@ export function handleAdminRoute(method, path, options, store) {
     if (!current || !current.history?.length) {
       throw new MockHttpError(400, "No previous settings version available.");
     }
+    const prevVersion = Number(current.value?.version || current.history.length || 1);
     const prev = current.history.shift();
-    current.value = prev.value;
+    current.value = section === "fees" ? { ...prev.value, version: prevVersion + 1 } : prev.value;
     current.updatedAt = new Date().toISOString();
     appendAudit(store, user, "SETTINGS_ROLLED_BACK", section);
     saveDemoStore(store);

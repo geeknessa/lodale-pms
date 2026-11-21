@@ -144,7 +144,7 @@ export default function AdminSettings() {
             return next;
           });
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, []);
 

@@ -8,10 +8,13 @@ const AUTH_KEYS = [
   "isAuthenticated",
   "adminAuthenticated",
   "userRole",
+  "primary_role",
   "db_user_id",
   "username",
   "sessionExpiresAt",
   "currentUserProfile",
+  "lodale_fee_ack_required",
+  "lodale_fee_ack_version",
 ];
 
 export function useSignOut() {

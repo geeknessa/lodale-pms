@@ -1,10 +1,13 @@
 import { safeGetItem } from "../../utils/safeStorage";
 
 export class MockHttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extras = {}) {
     super(message);
     this.name = "MockHttpError";
     this.status = status;
+    if (extras && typeof extras === "object") {
+      Object.assign(this, extras);
+    }
   }
 }
 
@@ -45,11 +48,21 @@ export function getTokenFromOptions(options = {}) {
   return safeGetItem("session", "lodale_token") || "";
 }
 
+export function getSessionIdFromOptions(options = {}) {
+  const token = getTokenFromOptions(options);
+  if (token.startsWith("demo-token::")) {
+    const parts = token.split("::");
+    return parts[2] || "default";
+  }
+  return "default";
+}
+
 export function getAuthUser(options, store) {
   const token = getTokenFromOptions(options);
   if (!token) return null;
   if (token.startsWith("demo-token::")) {
-    const userId = token.slice("demo-token::".length);
+    const parts = token.split("::");
+    const userId = parts[1];
     return store.users.find((u) => u.id === userId) || null;
   }
   // Fallback: check session user

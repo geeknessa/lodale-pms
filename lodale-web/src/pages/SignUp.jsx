@@ -215,8 +215,12 @@ export default function SignUp({ inviteContext = null }) {
       };
       safeSetItem("session", "isAuthenticated", "true");
       safeSetItem("session", "userRole", role);
+      safeSetItem("session", "primary_role", role);
       safeSetItem("session", "id_verification_status", isPendingReview ? "pending" : "verified");
       safeSetJSON("session", "lodale_user", userObj);
+      if (role === "landlord") {
+        safeSetItem("session", "lodale_fee_ack_required", "true");
+      }
       if (guidedTour) safeSetItem("local", "lodale_start_tour", "true");
       setStep(steps.indexOf("Welcome"));
     } catch (err) {
@@ -236,7 +240,7 @@ export default function SignUp({ inviteContext = null }) {
     role === "manager"
       ? "/dashboard/manager"
       : role === "landlord"
-        ? "/dashboard/landlord/home"
+        ? "/fee-disclosure"
         : "/dashboard/tenant/home";
 
   return (
