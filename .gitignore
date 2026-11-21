@@ -30,3 +30,10 @@ uploads/
 **/uploads/
 backups/
 backend/backups/
+
+# Test & QA runtime artifacts
+test-results/
+lodale-web/test-results/
+qa/.auth/
+lodale-web/qa/.auth/
+backend/.data/
