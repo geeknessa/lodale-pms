@@ -1,6 +1,6 @@
 # Lodale QA Browser Audit Report
 
-- **Generated:** 2026-11-21T06:53:20.026Z
+- **Generated:** 2026-11-21T16:55:43.193Z
 - **Mode:** Quick (390px, 1440px · light)
 - **Total checks:** 92
 

@@ -9,18 +9,18 @@
 - `PAYSTACK_SECRET_KEY` (`sk_test_...` / `sk_live_...`) — **NEVER** expose to `lodale-web`.
 - `PAYSTACK_PUBLIC_KEY` (`pk_test_...` / `pk_live_...`)
 - `PAYSTACK_CALLBACK_URL` (`https://app.lodale.ng/payments/callback`)
-- `LODALE_PLATFORM_FEE_BPS` (`150` = 1.5% default)
+- Platform fee settings live in `platform_settings` (`section = 'fees'`, default `platform_fee_bps: 300` = 3%, `fee_line_types: ["rent"]`, `paystack_fee_bearer: "account"`).
 
 ---
 
 ## 2. Backend Endpoints to Implement
 
 ### `POST /api/payments/initialize` (Tenant)
-1. Validate `invoiceIds[]` belong to `req.user.id` and are unpaid/overdue/part-paid.
-2. Compute `subtotalKobo = SUM(amount_kobo - paid_amount_kobo)` on the server.
-3. Compute `platformFeeKobo = ROUND(subtotalKobo * LODALE_PLATFORM_FEE_BPS / 10000)` and `totalKobo`.
-4. Generate unique reference `LDL-PSK-<timestamp>-<shortRand>` and insert `payment_transactions` row with `status = 'pending'`.
-5. Look up landlord's `paystack_subaccount_code` from `payout_accounts` (if present, pass `subaccount` + `transaction_charge: platformFeeKobo`).
+1. Validate `invoiceIds[]` belong to `req.user.id` and are unpaid/overdue (partial payments are blocked so each payment settles whole invoices cleanly).
+2. Load `invoice_lines` from PostgreSQL and active `fees` settings from `platform_settings`.
+3. Compute `calculateFee({ lines, bps: feeSettings.platform_fee_bps, lineTypes: feeSettings.fee_line_types })` using half-up per-line kobo rounding (`feeKobo`, `netKobo`, `basisKobo`).
+4. Snapshot `platform_fee_bps`, `fee_basis_kobo`, `platform_fee_kobo`, `landlord_net_kobo`, `fee_settings_version`, `paystack_fee_bearer`, `fee_below_processing_cost`, and `split_skipped` on `payment_transactions` with `status = 'pending'`.
+5. Look up landlord's `paystack_subaccount_code` from `payout_accounts` / `landlord_profiles` (if present and `platformFeeKobo < totalKobo`, pass `subaccount`, `transaction_charge: platformFeeKobo`, and `bearer: feeSettings.paystack_fee_bearer`).
 6. Call Paystack `POST https://api.paystack.co/transaction/initialize`:
    ```json
    {
@@ -31,10 +31,12 @@
      "callback_url": "https://app.lodale.ng/payments/callback",
      "channels": ["card", "bank_transfer", "ussd"],
      "subaccount": "ACCT_xxxxxxxx",
+     "transaction_charge": 1050000,
+     "bearer": "account",
      "metadata": { "invoiceIds": ["..."], "tenantId": "..." }
    }
    ```
-7. Return `{ reference, authorizationUrl, accessCode, amountKobo }`.
+7. Return `{ reference, authorizationUrl, accessCode, amountKobo, platformFeeBps, platformFeeKobo, landlordNetKobo }`.
 
 ### `GET /api/payments/:reference/status` (Authenticated)
 1. Look up `payment_transactions` by `reference` (verify `tenant_id === req.user.id` or landlord/admin).

@@ -176,9 +176,15 @@
 
 | Method & Path | Roles | Status vs Backend | Differences / Notes |
 |---|---|---|---|
-| `POST /rent/pay/:invoiceId` | Tenant, Landlord, Manager | **Exists (shape differs)** | Used for offline/manual payment recording by landlord or proof upload by tenant. Must NOT allow browser to mark online Paystack payments as paid directly. |
-| `POST /rent/payments/:paymentId/request-confirmation` | Landlord, Manager | **Missing** | Currently `tenantConfirmationMock`. Req: `{ leaseId, invoiceId, amount, method, reference, note }`. |
-| `POST /payments/initialize` | Tenant | **Missing** | Paystack transaction initialization. Req: `{ invoiceIds: string[], channel: "card"|"bank_transfer"|"ussd" }`. Res: `{ reference, authorizationUrl, accessCode, amountKobo }`. |
+| `POST /rent/pay/:invoiceId` | Tenant, Landlord, Manager | **Disabled (`410 Gone`)** | All rent and tenancy fees must be paid through Lodale checkout (`POST /payments/initialize`). Offline/direct payment recording returns `410 { code: "OFFLINE_PAYMENTS_DISABLED" }`. |
+| `POST /rent/invoices/:id/offline-payment` | Landlord, Manager | **Disabled (`410 Gone`)** | Offline/cash payment recording is disabled (`410 { code: "OFFLINE_PAYMENTS_DISABLED" }`). |
+| `POST /rent/receipts/:id/confirm` | Tenant | **Disabled (`410 Gone`)** | Offline payment confirmation is disabled (`410 { code: "OFFLINE_PAYMENTS_DISABLED" }`). |
+| `GET /fees/disclosure` | Authenticated | **Exists (shape matches)** | Returns active fee disclosure (`version, feeBps, feePercentLabel, text, textHash, acceptedForSession`). |
+| `POST /fees/disclosure/accept` | Landlord | **Exists (shape matches)** | Req: `{ version, accepted: true }`. Records session acceptance in `landlord_fee_acknowledgements` and clears `FEE_ACK_REQUIRED`. |
+| `GET /fees/acknowledgements` | Landlord | **Exists (shape matches)** | Returns the landlord's historical fee disclosure acceptances for Settings > Fees and payouts. |
+| `GET /admin/revenue` | Admin | **Exists (shape matches)** | Returns platform fee ledger revenue (`totalNetFeeKobo`, `thisMonthNetFeeKobo`, `byLandlord`). |
+| `POST /admin/transactions/export-csv` | Admin | **Exists (shape matches)** | Audited CSV export of transactions including `amount`, `fee`, `net`, and `fee_below_processing_cost`. |
+| `POST /payments/initialize` | Tenant | **Exists (shape matches)** | Paystack transaction initialization with 3% (`300` bps) platform fee split (`subaccount`, `transaction_charge`, `bearer`). |
 | `GET /payments/:reference/status` | Tenant, Landlord, Manager, Admin | **Missing** | Calls Paystack `GET /transaction/verify/:reference`, returns `{ status: "success"|"pending"|"failed", receiptId?, message? }`. |
 | `POST /webhooks/paystack` | Public (Paystack IP + HMAC) | **Missing** | Verifies `x-paystack-signature` (HMAC-SHA512), idempotently marks invoices paid, issues sequential receipt. |
 | `GET /banks` | Landlord | **Missing** | Proxies Paystack `GET /bank?country=nigeria`. |

@@ -987,6 +987,52 @@ paths:
       responses:
         '200': { description: Platform settings }
 
+  /admin/revenue:
+    get:
+      tags: [Admin]
+      summary: Get platform fee ledger revenue summary (total, this month, and by landlord)
+      responses:
+        '200': { description: Platform fee revenue breakdown }
+
+  /admin/transactions/export-csv:
+    post:
+      tags: [Admin]
+      summary: Audited export of platform transactions including fee and net amounts
+      responses:
+        '200': { description: Export audit recorded }
+
+  /fees/disclosure:
+    get:
+      tags: [Fees]
+      summary: Get active platform fee disclosure text, version, bps, and session acceptance status
+      responses:
+        '200': { description: Active fee disclosure }
+
+  /fees/disclosure/accept:
+    post:
+      tags: [Fees]
+      summary: Accept the active platform fee disclosure for the current landlord session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, accepted]
+              properties:
+                version: { type: integer }
+                accepted: { type: boolean }
+      responses:
+        '200': { description: Disclosure acceptance recorded }
+        '409': { description: Fee schedule version mismatch }
+
+  /fees/acknowledgements:
+    get:
+      tags: [Fees]
+      summary: List the authenticated landlord's historical fee disclosure acceptances
+      responses:
+        '200': { description: Acknowledgements list }
+
   /receipts/verify/{code}:
     get:
       tags: [Public]

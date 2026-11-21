@@ -78,8 +78,11 @@
 - **Cookie vs Bearer:** `lodale-web` currently sends `Authorization: Bearer <token>` from `sessionStorage`. Keep Bearer support for API clients/mobile, and optionally migrate web to `HttpOnly; Secure; SameSite=Lax` refresh cookie + short-lived access token.
 - **Notifications:** Triggers (invoice issued/overdue, payment receipt, application status, lease sent/signed, maintenance update, manager approval) fan out to `notifications` (in-app) + email (Resend/Postmark) + SMS/WhatsApp (Termii) respecting user preferences.
 
-## 11. Data Protection (Nigeria Data Protection Act 2023)
-- **Data minimization:** Collect only necessary KYC (`full_name` + `nin_hash`), mask NIN/bank numbers in UI/logs, and omit PII from public `/receipts/verify/:code` and `/properties` endpoints.
-- **Lawful basis & consent:** Record timestamped Terms & Privacy version acceptance on signup (`platform_settings.legal`).
-- **Data subject rights:** Account deactivation (`POST /users/me/deactivate`) + 30-day hard purge of PII while retaining anonymized financial ledger rows required by Nigerian tax/accounting law.
+## 12. 3% Platform Fee, Payment Exclusivity & Landlord Session Disclosure Gate
+- **3% platform fee (`300` bps):** Deducted from the landlord's side on rent lines (`fee_line_types`, default `["rent"]`). The tenant pays the invoice amount; the landlord receives `net = amount - fee`. Per-line rounding is half-up to the nearest kobo (`(lineAmountKobo * bps + 5000n) / 10000n`), then summed across lines.
+- **All payments through Lodale:** Offline or cash payment recording is disabled across the platform (`POST /api/rent/invoices/:id/offline-payment`, `POST /api/rent/receipts/:id/confirm`, `POST /api/rent/pay/:invoiceId` return `410 Gone` with `code: "OFFLINE_PAYMENTS_DISABLED"`).
+- **Landlord disclosure gate (`requireFeeAck`):** Every landlord sign-in session (`sid` in JWT bound to `refresh_tokens.family_id`) must accept the active `fees.version` via `POST /api/fees/disclosure/accept` before calling any protected landlord endpoint (`403 { code: "FEE_ACK_REQUIRED" }`). Incrementing `fees.version` (via 2nd-admin approval on `PUT /api/admin/settings/fees`) forces re-acceptance on all active landlord sessions. Managers and admins are exempt.
+- **Append-only fee ledger (`platform_fee_ledger`):** Every settled rent payment writes an `'earned'` row; refunds append a proportional `'reversed'` row. `UPDATE` and `DELETE` are blocked by a PostgreSQL trigger.
+- **Test case:** `₦350,000` quarterly rent invoice produces `platform_fee_kobo = 1,050,000` (`₦10,500`) and `landlord_net_kobo = 33,950,000` (`₦339,500`); unacknowledged landlord session calling `GET /api/finance/performance` receives `403 FEE_ACK_REQUIRED`.
+
 

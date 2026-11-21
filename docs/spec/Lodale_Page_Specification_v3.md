@@ -290,7 +290,7 @@ Every landlord page shares the same top bar: a greeting or page title, a Take a 
 
 - Send Reminder to one tenant, or select several overdue tenants and send in bulk.
 
-- Record Payment received outside the app (cash or bank transfer): amount, date, method, optional proof photo. A receipt is generated automatically.
+- All rent and tenancy fees are paid online through Lodale (Paystack checkout). Offline or cash payment recording is disabled; Lodale deducts a 3% platform fee from rent collected before payout to the landlord's bank account, and landlords must accept the session fee disclosure at `/fee-disclosure` upon sign-in.
 
 - Message tenant (opens Chat), view lease, add a private note.
 
