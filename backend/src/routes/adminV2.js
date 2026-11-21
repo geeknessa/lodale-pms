@@ -343,6 +343,48 @@ router.put(
 );
 
 router.post(
+  "/settings/:section/approve",
+  asyncHandler(async (req, res) => {
+    const { section } = req.params;
+    const result = await withTransaction(async (tx) => {
+      const { rows } = await tx.query(`SELECT * FROM platform_settings WHERE section = $1 FOR UPDATE`, [section]);
+      const existing = rows[0];
+      if (!existing || !existing.pending_change) {
+        const err = new Error("No pending settings change to approve.");
+        err.statusCode = 400;
+        throw err;
+      }
+      if (String(existing.pending_change.requestedBy) === String(req.user.id)) {
+        const err = new Error("A second, different admin must approve risky settings changes.");
+        err.statusCode = 403;
+        throw err;
+      }
+      const nextVal = { ...(existing.pending_change.value || {}) };
+      if (section === "fees") {
+        nextVal.version = Number(existing.current_value?.version || 1) + 1;
+        nextVal.effective_from = new Date().toISOString();
+      }
+      const versions = [...(existing.versions || []), { value: existing.current_value, savedAt: new Date().toISOString() }];
+      const { rows: up } = await tx.query(
+        `UPDATE platform_settings SET current_value = $1, versions = $2, pending_change = NULL, updated_at = NOW() WHERE section = $3 RETURNING *`,
+        [JSON.stringify(nextVal), JSON.stringify(versions), section]
+      );
+      await audit.record(tx, {
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: "admin",
+        action: "Approve settings change",
+        target: section,
+        beforeState: existing.current_value,
+        afterState: nextVal,
+      });
+      return { ...up[0], approved: true, value: up[0].current_value };
+    });
+    res.json(result);
+  })
+);
+
+router.post(
   "/settings/:section/rollback",
   asyncHandler(async (req, res) => {
     const result = await withTransaction(async (tx) => {

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { dispatchNotification } from "./notificationDispatcher.js";
 import { calculateRefundFeeReversalKobo } from "../utils/fees.js";
+export { getActiveFeeSettings } from "./billingService.js";
 
 /**
  * Generates a gapless per-landlord sequential receipt number inside an active DB transaction.

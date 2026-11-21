@@ -134,14 +134,15 @@ export async function verifyDatabase(pool) {
     }
 
     const { rows: ledgerSums } = await pool.query(
-      `SELECT COALESCE(SUM(fee_kobo), 0)::bigint AS earned_sum
-       FROM platform_fee_ledger
-       WHERE status = 'earned'`
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'earned' THEN fee_kobo ELSE 0 END), 0)::bigint AS earned_sum,
+         COALESCE(SUM(CASE WHEN status = 'reversed' THEN fee_kobo ELSE 0 END), 0)::bigint AS reversed_sum
+       FROM platform_fee_ledger`
     );
-    const ledgerEarned = BigInt(ledgerSums[0]?.earned_sum || 0);
-    if (ledgerEarned !== expectedEarnedFeeSum) {
+    const ledgerNet = BigInt(ledgerSums[0]?.earned_sum || 0) - BigInt(ledgerSums[0]?.reversed_sum || 0);
+    if (ledgerNet !== expectedEarnedFeeSum) {
       failures.push(
-        `Platform fee ledger earned sum (${ledgerEarned}) != successful payments platform_fee_kobo sum (${expectedEarnedFeeSum})`
+        `Platform fee ledger net sum (${ledgerNet}) != successful payments platform_fee_kobo sum (${expectedEarnedFeeSum})`
       );
     }
   }

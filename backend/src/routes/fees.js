@@ -3,7 +3,7 @@ import express from "express";
 import { pool } from "../db/db.js";
 import { requireAuth } from "../middlewares/authMiddleware.js";
 import { getActiveFeeSettings } from "../services/paymentSettlementService.js";
-import { recordAuditLog } from "../services/auditService.js";
+import { audit } from "../utils/audit.js";
 
 const router = express.Router();
 
@@ -111,11 +111,12 @@ router.post("/disclosure/accept", requireAuth, async (req, res, next) => {
       ]
     );
 
-    await recordAuditLog({
+    await audit.record(pool, {
       actorId: req.user.id,
+      actorName: req.user.name || req.user.email,
       actorRole: req.user.role,
       action: "LANDLORD_FEE_DISCLOSURE_ACCEPTED",
-      entityType: "landlord_fee_acknowledgement",
+      entity: "landlord_fee_acknowledgement",
       entityId: rows[0].id,
       afterState: {
         feeVersion: rendered.version,
@@ -123,7 +124,8 @@ router.post("/disclosure/accept", requireAuth, async (req, res, next) => {
         sessionId,
         textHash: rendered.textHash,
       },
-      req,
+      ip: req.ip || null,
+      userAgent: req.headers["user-agent"] || null,
     });
 
     res.json({

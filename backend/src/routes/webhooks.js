@@ -23,6 +23,7 @@ router.post(
     const eventId = `${data.id || data.reference || "evt"}:${eventType}`;
     const reference = data.reference || data.transaction_reference || null;
 
+    let duplicate = false;
     await withTransaction(async (tx) => {
       const { rowCount } = await tx.query(
         `INSERT INTO webhook_events (provider, event_id, event_type, reference, payload)
@@ -32,6 +33,7 @@ router.post(
       );
 
       if (rowCount === 0) {
+        duplicate = true;
         return; // Duplicate event -> idempotent 200 OK
       }
 
@@ -69,7 +71,7 @@ router.post(
       }
     });
 
-    res.sendStatus(200);
+    res.status(200).json({ received: true, duplicate });
   })
 );
 

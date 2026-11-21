@@ -19,11 +19,21 @@ const parsed = new URL(rawUrl);
 parsed.pathname = `/${itDbName}`;
 const itDatabaseUrl = parsed.toString();
 
-async function ensureItDatabaseExists() {
+async function ensureItDatabaseExists(recreate = false) {
+  if (itDbName !== "lodale_it") {
+    throw new Error(`[it-env] Refusing to manage non-scratch database "${itDbName}". Only "lodale_it" is allowed.`);
+  }
   const adminUrl = new URL(rawUrl);
   adminUrl.pathname = "/postgres";
   const pool = new pg.Pool({ connectionString: adminUrl.toString() });
   try {
+    if (recreate) {
+      await pool.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
+        [itDbName]
+      );
+      await pool.query(`DROP DATABASE IF EXISTS "${itDbName.replace(/"/g, '""')}"`);
+    }
     const { rows } = await pool.query(`SELECT 1 FROM pg_database WHERE datname = $1`, [itDbName]);
     if (rows.length === 0) {
       await pool.query(`CREATE DATABASE "${itDbName.replace(/"/g, '""')}"`);
@@ -36,7 +46,7 @@ async function ensureItDatabaseExists() {
 
 const mode = process.argv[2] || "server";
 
-await ensureItDatabaseExists();
+await ensureItDatabaseExists(mode === "setup");
 
 const existingOrigins = process.env.CORS_ORIGINS || process.env.FRONTEND_ORIGIN || "http://localhost:5173";
 const mergedOrigins = Array.from(

@@ -217,7 +217,7 @@ export async function checkLandlordPayoutAccount(client, landlordId) {
   const { rows: paRows } = await client.query(
     `SELECT id, paystack_subaccount_code, account_number
      FROM payout_accounts
-     WHERE landlord_id = $1 AND deleted_at IS NULL
+     WHERE landlord_id = $1
      LIMIT 1`,
     [landlordId]
   );
@@ -225,13 +225,16 @@ export async function checkLandlordPayoutAccount(client, landlordId) {
     return { configured: true };
   }
   const { rows: lpRows } = await client.query(
-    `SELECT paystack_subaccount_code, payout_account_number
+    `SELECT *
      FROM landlord_profiles
      WHERE user_id = $1
      LIMIT 1`,
     [landlordId]
   );
-  if (lpRows.length > 0 && (lpRows[0].paystack_subaccount_code || lpRows[0].payout_account_number)) {
+  if (
+    lpRows.length > 0 &&
+    (lpRows[0].paystack_subaccount_code || lpRows[0].payout_account_number || lpRows[0].bank_account_number)
+  ) {
     return { configured: true };
   }
   return { configured: false };

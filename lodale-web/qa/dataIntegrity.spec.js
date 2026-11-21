@@ -5,6 +5,11 @@ test.describe("Demo Data Consistency & Integrity", () => {
     await page.goto("/login", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: /Demo accounts/i }).click();
     await page.getByRole("button", { name: "Landlord (Deji)" }).click();
+    await page.waitForURL(/\/(fee-disclosure|dashboard\/landlord\/home)/, { timeout: 20000 });
+    if (page.url().includes("/fee-disclosure")) {
+      await page.locator("#fee-disclosure-accept-checkbox").click();
+      await page.getByTestId("fee-disclosure-accept-btn").click();
+    }
     await page.waitForURL(/\/dashboard\/landlord\/home/, { timeout: 20000 });
 
     const report = await page.evaluate(() => {
@@ -67,6 +72,41 @@ test.describe("Demo Data Consistency & Integrity", () => {
       if (!dejiLink || dejiLink.propertyIds.length !== 2) issues.push("Chinedu Deji property count != 2");
       if (!ngoziLink || ngoziLink.propertyIds.length !== 2) issues.push("Chinedu Ngozi property count != 2");
 
+      // Check 3% platform fee rules, net = amount - fee, ledger sum, and zero offline payments in seed
+      let sumReceiptFeesKobo = 0;
+      let sumReceiptNetsKobo = 0;
+      let sumReceiptAmountsKobo = 0;
+      for (const rcp of store.receipts || []) {
+        const method = String(rcp.method || rcp.payment_method || "").toLowerCase();
+        if (method.includes("cash") || method.includes("offline")) {
+          issues.push(`Receipt ${rcp.id} uses offline/cash payment method: ${method}`);
+        }
+        const amtKobo = Math.round(Number(rcp.amount || 0) * 100);
+        const isRent = String(rcp.line_type || "rent").toLowerCase() === "rent";
+        const expectedFeeKobo = isRent ? Number((BigInt(amtKobo) * 300n + 5000n) / 10000n) : 0;
+        const actualFeeKobo = Number(rcp.platform_fee_kobo ?? Math.round(Number(rcp.fee || 0) * 100));
+        const actualNetKobo = Number(rcp.landlord_net_kobo ?? Math.round(Number(rcp.net || 0) * 100));
+        if (actualFeeKobo !== expectedFeeKobo) {
+          issues.push(`Receipt ${rcp.id} fee ${actualFeeKobo} != expected 3% ${expectedFeeKobo}`);
+        }
+        if (actualNetKobo !== amtKobo - actualFeeKobo) {
+          issues.push(`Receipt ${rcp.id} net ${actualNetKobo} != amount - fee (${amtKobo - actualFeeKobo})`);
+        }
+        sumReceiptFeesKobo += actualFeeKobo;
+        sumReceiptNetsKobo += actualNetKobo;
+        sumReceiptAmountsKobo += amtKobo;
+      }
+
+      const ledgerEarnedKobo = (store.platformFeeLedger || [])
+        .filter((l) => l.status === "earned")
+        .reduce((s, l) => s + Number(l.fee_kobo || 0), 0);
+      if (ledgerEarnedKobo !== sumReceiptFeesKobo) {
+        issues.push(`Platform fee ledger sum ${ledgerEarnedKobo} != receipt fees sum ${sumReceiptFeesKobo}`);
+      }
+      if (sumReceiptNetsKobo + sumReceiptFeesKobo !== sumReceiptAmountsKobo) {
+        issues.push(`Landlord net total + platform fees != total collected`);
+      }
+
       return { version: store.version, issues };
     });
 
@@ -89,6 +129,13 @@ test.describe("Demo Data Consistency & Integrity", () => {
       await page.goto("/login", { waitUntil: "domcontentloaded" });
       await page.getByRole("button", { name: /Demo accounts/i }).click();
       await page.getByRole("button", { name: item.button }).click();
+      if (item.button.includes("Landlord")) {
+        await page.waitForURL(/\/(fee-disclosure|dashboard\/landlord\/home)/, { timeout: 20000 });
+        if (page.url().includes("/fee-disclosure")) {
+          await page.locator("#fee-disclosure-accept-checkbox").click();
+          await page.getByTestId("fee-disclosure-accept-btn").click();
+        }
+      }
       await page.waitForURL(item.url, { timeout: 20000 });
       await page.waitForTimeout(600);
       const text = await page.locator("body").innerText();
