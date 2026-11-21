@@ -50,15 +50,30 @@ export function getMaskedHealthConfig() {
 
 export function validateAndReportEnv() {
   const missing = [];
+  const forbidden = [];
   if (!process.env.DATABASE_URL) missing.push("DATABASE_URL");
   if (process.env.NODE_ENV === "production") {
     if (!process.env.JWT_SECRET) missing.push("JWT_SECRET");
-    if ((process.env.PAYMENTS_PROVIDER || "").toLowerCase() === "paystack" && !process.env.PAYSTACK_SECRET_KEY) {
+    const payProv = (process.env.PAYMENTS_PROVIDER || "paystack").toLowerCase();
+    if (payProv === "fake" || payProv === "mock") {
+      forbidden.push(`PAYMENTS_PROVIDER=${payProv} is forbidden in production (use paystack)`);
+    }
+    if (!process.env.PAYSTACK_SECRET_KEY) {
       missing.push("PAYSTACK_SECRET_KEY");
     }
+    const idProv = (process.env.IDENTITY_PROVIDER || "real").toLowerCase();
+    if (idProv !== "real") {
+      forbidden.push(`IDENTITY_PROVIDER=${idProv} is forbidden in production (use real)`);
+    }
+    if (!process.env.IDENTITY_API_URL) missing.push("IDENTITY_API_URL");
+    if (!process.env.IDENTITY_API_KEY) missing.push("IDENTITY_API_KEY");
   }
   if (missing.length > 0) {
     console.error(`[ENV ERROR] Missing required backend environment variables (loaded from ${BACKEND_ENV_PATH}): ${missing.join(", ")}`);
+    process.exit(1);
+  }
+  if (forbidden.length > 0) {
+    console.error(`[ENV ERROR] Forbidden production configuration: ${forbidden.join("; ")}`);
     process.exit(1);
   }
 

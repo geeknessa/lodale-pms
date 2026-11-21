@@ -31,7 +31,13 @@ export const updateUserSchema = z.object({
 export const sendMessageSchema = z.object({
   receiverId: z.string().min(1, "Receiver ID is required"),
   propertyId: z.string().optional().nullable(),
-  message: z.string().min(1, "Message cannot be empty").max(2000, "Message too long")
+  message: z.string().max(2000, "Message too long").optional().default(""),
+  attachmentStorageKey: z.string().max(500).optional().nullable(),
+  attachmentName: z.string().max(255).optional().nullable(),
+  attachmentMime: z.string().max(120).optional().nullable(),
+  attachmentSizeBytes: z.number().int().nonnegative().optional().nullable(),
+}).refine((d) => Boolean((d.message && d.message.trim().length > 0) || d.attachmentStorageKey), {
+  message: "Message text or attachment is required",
 });
 
 export const applyPropertySchema = z.object({

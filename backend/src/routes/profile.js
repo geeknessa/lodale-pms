@@ -50,6 +50,18 @@ router.get('/', requireAuth, profileController.getMyProfile);
 router.put('/', requireAuth, validate({ body: updateProfileSchema }), profileController.updateMyProfile);
 router.post('/avatar', requireAuth, profileController.uploadAvatar);
 
+// ── Authenticated user's persistent settings & passport extras (users.settings_json) ──
+const settingsSectionSchema = z.object({
+  section: z.enum(['rent_rules', 'invoice_branding', 'appearance', 'passport_extras', 'verification_extras', 'notifications']).optional(),
+  data: z.record(z.any()).optional(),
+  settings: z.record(z.any()).optional(),
+}).refine((val) => Boolean((val.section && val.data) || val.settings), {
+  message: 'Provide either { section, data } or { settings }.',
+});
+
+router.get('/settings', requireAuth, profileController.getMySettings);
+router.put('/settings', requireAuth, validate({ body: settingsSectionSchema }), profileController.updateMySettings);
+
 // ── Admin-only: look up any user's role-specific profile ──
 router.get('/landlord/:userId', requireAuth, requireRole('admin'), validate({ params: userIdParamSchema }), profileController.getLandlordProfileById);
 router.get('/tenant/:userId', requireAuth, requireRole('admin'), validate({ params: userIdParamSchema }), profileController.getTenantProfileById);

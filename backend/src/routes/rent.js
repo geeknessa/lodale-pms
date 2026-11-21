@@ -10,6 +10,7 @@ import { pool, withTransaction } from "../db/db.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { generateVerificationCode, nextReceiptNumber } from "../services/paymentSettlementService.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { audit } from "../utils/audit.js";
 
 const router = express.Router();
 
@@ -41,6 +42,81 @@ router.post(
     );
     if (rows.length === 0) return res.status(404).json({ error: "Invoice not found or already paid." });
     res.json(rows[0]);
+  })
+);
+
+// Manual overdue / due rent reminder (landlord or authorized manager, scoped to allowedPropertyIds)
+router.post(
+  "/invoices/:id/remind",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  requirePermission("manage_invoices"),
+  validate({
+    params: idParamSchema,
+    body: z.object({
+      note: z.string().max(500).optional(),
+    }).optional(),
+  }),
+  asyncHandler(async (req, res) => {
+    const landlordId = req.scope.landlordId;
+    const allowedProps = req.scope.allowedPropertyIds;
+    const { rows } = await pool.query(
+      `SELECT ri.*, p.title AS property_title, u.email AS tenant_email, u.phone AS tenant_phone
+       FROM rent_invoices ri
+       LEFT JOIN properties p ON p.id = ri.property_id
+       LEFT JOIN users u ON u.id = ri.tenant_id
+       WHERE ri.id = $1 AND ri.landlord_id = $2
+         AND ($3::uuid[] IS NULL OR ri.property_id = ANY($3::uuid[]))`,
+      [req.params.id, landlordId, allowedProps]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Invoice not found or outside your managed properties." });
+    }
+    const inv = rows[0];
+    if (["paid", "void"].includes(String(inv.status || "").toLowerCase())) {
+      return res.status(400).json({ error: "Cannot send a reminder for a paid or void invoice." });
+    }
+
+    const amountNaira = Math.round(Number(inv.amount_kobo || 0) / 100).toLocaleString("en-NG");
+    const customNote = req.body?.note ? ` ${String(req.body.note).trim()}` : "";
+    const stageKey = `manual_${Date.now()}`;
+
+    await withTransaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO reminder_logs (id, invoice_id, offset_days, reminder_stage, channel)
+         VALUES (gen_random_uuid(), $1, 0, $2, 'in_app')`,
+        [inv.id, stageKey]
+      );
+      await dispatchNotification(
+        {
+          userId: inv.tenant_id,
+          email: inv.tenant_email,
+          phone: inv.tenant_phone,
+          channels: ["in_app", "email"],
+          type: "rent_reminder",
+          eventType: "rent_reminder",
+          kind: "action",
+          category: "payments",
+          title: `Rent reminder: ${inv.property_title || "Your tenancy"}`,
+          body: `Invoice of ₦${amountNaira} is awaiting payment through Lodale.${customNote}`,
+          link: "/dashboard/tenant/receipts",
+          entityType: "invoice",
+          entityId: inv.id,
+        },
+        tx
+      );
+      await audit.record(tx, {
+        actorId: req.user.id,
+        actorName: req.user.name,
+        actorRole: req.user.role,
+        action: "Send invoice reminder",
+        target: inv.id,
+        reason: req.body?.note || null,
+      });
+    });
+
+    res.json({ ok: true, invoiceId: inv.id, remindedAt: new Date().toISOString() });
   })
 );
 

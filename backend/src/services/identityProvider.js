@@ -34,10 +34,16 @@ export async function lookupNin(nin) {
     throw err;
   }
 
-  const provider = (process.env.IDENTITY_PROVIDER || "mock").toLowerCase();
+  const isProd = process.env.NODE_ENV === "production";
+  const provider = (process.env.IDENTITY_PROVIDER || (isProd ? "real" : "mock")).toLowerCase();
+  if (isProd && provider !== "real") {
+    const err = new Error("Mock identity verification is disabled in production. Configure a real NIMC/Dojah identity provider.");
+    err.statusCode = 503;
+    throw err;
+  }
   if (provider === "real") {
     if (!process.env.IDENTITY_API_URL || !process.env.IDENTITY_API_KEY) {
-      const err = new Error("Verification service unavailable");
+      const err = new Error("Identity verification provider credentials are not configured.");
       err.statusCode = 503;
       throw err;
     }
@@ -58,7 +64,7 @@ export async function lookupNin(nin) {
     return { fullName: data.fullName || data.full_name, age: Number(data.age || 25) };
   }
 
-  // Mock provider
+  // Non-production sandbox lookup (strictly blocked in production above)
   if (clean === "00000000000") {
     const err = new Error("NIN not found");
     err.statusCode = 404;

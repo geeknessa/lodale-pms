@@ -177,8 +177,11 @@ router.post(
       [tokenHash, req.params.id, req.scope.landlordId]
     );
     if (rows.length === 0) return res.status(404).json({ error: "Application not found." });
+    if (!rows[0].guarantor_email) {
+      return res.status(400).json({ error: "This application does not have a guarantor email address on file." });
+    }
     await dispatchNotification({
-      email: rows[0].guarantor_email || "guarantor@lodale.demo",
+      email: rows[0].guarantor_email,
       channels: ["email"],
       type: "guarantor_confirmation",
       title: "Guarantor Confirmation Request",

@@ -8,13 +8,50 @@ import { pool } from "../db/db.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { emitUserEvent } from "./events.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { createSignedFileToken, saveValidatedFile } from "../services/storageService.js";
 
 const router = express.Router();
 const partnerIdParamSchema = z.object({ partnerId: z.string().min(1) });
 
+function withAttachmentUrl(row) {
+  if (!row) return row;
+  if (!row.attachment_storage_key) return row;
+  return {
+    ...row,
+    attachment_url: `/api/files/signed/${createSignedFileToken(row.attachment_storage_key, 3600)}`,
+  };
+}
+
 router.use(requireAuth);
 
 router.get("/conversations", getConversations);
+
+// Genuine chat attachment upload (validates magic bytes & max 10MB, stores in backend storage)
+router.post(
+  "/attachments",
+  validate({
+    body: z.object({
+      fileBase64: z.string().min(10),
+      fileName: z.string().min(1).max(255),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { fileBase64, fileName } = req.body;
+    const saved = saveValidatedFile({
+      base64Data: fileBase64,
+      maxBytes: 10 * 1024 * 1024,
+      folder: "chat",
+    });
+    res.status(201).json({
+      storageKey: saved.storageKey,
+      signedUrl: `/api/files/signed/${createSignedFileToken(saved.storageKey, 3600)}`,
+      fileName: String(fileName).trim(),
+      mimeType: saved.mimeType,
+      sizeBytes: saved.sizeBytes,
+      sha256: saved.sha256,
+    });
+  })
+);
 
 // Polling fallback (?since=ISO)
 router.get(
@@ -29,7 +66,7 @@ router.get(
        ORDER BY created_at ASC`,
       [req.user.id, since]
     );
-    res.json(rows);
+    res.json(rows.map(withAttachmentUrl));
   })
 );
 
@@ -38,14 +75,16 @@ router.post(
   "/",
   validate({ body: sendMessageSchema }),
   asyncHandler(async (req, res, next) => {
-    const { receiverId } = req.body;
+    const { receiverId, attachmentStorageKey, attachmentName, attachmentMime, attachmentSizeBytes } = req.body;
+    const textBody = (req.body.message || "").trim() || (attachmentName ? `Attachment: ${attachmentName}` : "");
+    req.body.message = textBody;
     const { rows: uRows } = await pool.query(`SELECT primary_role FROM users WHERE id = $1`, [receiverId]);
     const recRole = uRows[0]?.primary_role;
     const isMgrTenant =
       (req.user.role === "manager" && recRole === "tenant") ||
       (req.user.role === "tenant" && recRole === "manager");
 
-    emitUserEvent(receiverId, "chat:message", { from: req.user.id, message: req.body.message });
+    emitUserEvent(receiverId, "chat:message", { from: req.user.id, message: textBody });
 
     const targetLink = recRole === "tenant" ? "/dashboard/tenant/chat" : recRole === "manager" ? "/dashboard/manager/chat" : "/dashboard/landlord/chat";
     await dispatchNotification({
@@ -55,7 +94,7 @@ router.post(
       kind: "update",
       category: "chat",
       title: `New message from ${req.user.name || "User"}`,
-      body: String(req.body.message || "").slice(0, 120),
+      body: textBody.slice(0, 120),
       link: targetLink,
       entityType: "chat",
       entityId: req.user.id,
@@ -63,12 +102,24 @@ router.post(
 
     if (isMgrTenant) {
       const { rows } = await pool.query(
-        `INSERT INTO chat_messages (id, sender_id, receiver_id, property_id, message, is_manager_private, created_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, TRUE, NOW())
+        `INSERT INTO chat_messages (
+           id, sender_id, receiver_id, property_id, message, is_manager_private,
+           attachment_storage_key, attachment_name, attachment_mime, attachment_size_bytes, created_at
+         )
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, TRUE, $5, $6, $7, $8, NOW())
          RETURNING *`,
-        [req.user.id, receiverId, req.body.propertyId || null, req.body.message]
+        [
+          req.user.id,
+          receiverId,
+          req.body.propertyId || null,
+          textBody,
+          attachmentStorageKey || null,
+          attachmentName || null,
+          attachmentMime || null,
+          attachmentSizeBytes || null,
+        ]
       );
-      return res.status(201).json(rows[0]);
+      return res.status(201).json(withAttachmentUrl(rows[0]));
     }
     return sendMessage(req, res, next);
   })
@@ -90,7 +141,7 @@ router.get(
           [userA, userB]
         );
         if (added.length > 0) {
-          return res.json(added);
+          return res.json(added.map(withAttachmentUrl));
         }
       }
       return res.status(403).json({ error: "Forbidden: Private manager-tenant messages cannot be read by landlords." });
@@ -101,7 +152,7 @@ router.get(
        ORDER BY created_at ASC`,
       [userA, userB]
     );
-    res.json(rows);
+    res.json(rows.map(withAttachmentUrl));
   })
 );
 

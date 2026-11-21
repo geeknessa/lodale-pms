@@ -136,4 +136,36 @@ export const profileController = {
 
     res.json({ message: 'Avatar uploaded successfully', avatar_url: avatarUrl });
   }),
+
+  /**
+   * GET /api/profile/settings
+   * Returns persistent JSON settings & passport extras from users.settings_json
+   */
+  getMySettings: asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      'SELECT settings_json FROM users WHERE id = $1 AND deleted_at IS NULL',
+      [req.user.id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'User not found.' });
+    res.json({ settings: rows[0].settings_json || {} });
+  }),
+
+  /**
+   * PUT /api/profile/settings
+   * Persists a validated section or merged settings object into users.settings_json
+   */
+  updateMySettings: asyncHandler(async (req, res) => {
+    const { section, data, settings } = req.body || {};
+    const patch = section ? { [section]: data } : settings || {};
+    const { rows } = await pool.query(
+      `UPDATE users
+       SET settings_json = COALESCE(settings_json, '{}'::jsonb) || $1::jsonb,
+           updated_at = NOW()
+       WHERE id = $2 AND deleted_at IS NULL
+       RETURNING settings_json`,
+      [JSON.stringify(patch), req.user.id]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: 'User not found.' });
+    res.json({ ok: true, settings: rows[0].settings_json || {} });
+  }),
 };

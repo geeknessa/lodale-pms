@@ -1,11 +1,14 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { z } from "zod";
 import { pool } from "../db/db.js";
 import { requireAuth, resolveScope } from "../middlewares/authMiddleware.js";
+import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { koboToNaira } from "../utils/money.js";
 
 const router = express.Router();
+const receiptIdParamSchema = z.object({ id: z.string().uuid() });
 
 const verifyLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -82,6 +85,79 @@ router.get(
       [landlordId, allowedProps]
     );
     res.json(rows);
+  })
+);
+
+// Ownership- & scope-protected single receipt retrieval (for print & detail views)
+router.get(
+  "/:id",
+  requireAuth,
+  resolveScope,
+  validate({ params: receiptIdParamSchema }),
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const role = req.user.role;
+
+    if (role === "tenant") {
+      const { rows } = await pool.query(
+        `SELECT r.id, r.receipt_number, r.verification_code, r.invoice_id, r.transaction_id,
+                r.tenant_id, r.landlord_id, r.amount_kobo, r.payment_method,
+                r.confirmation_status, r.paid_at, r.created_at,
+                ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
+                p.title AS property_title, p.address AS property_address,
+                t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
+                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+         FROM receipts r
+         LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
+         LEFT JOIN properties p ON p.id = ri.property_id
+         LEFT JOIN users t ON t.id = r.tenant_id
+         LEFT JOIN users l ON l.id = r.landlord_id
+         WHERE r.id = $1 AND r.tenant_id = $2
+         LIMIT 1`,
+        [id, req.user.id]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Receipt not found." });
+      return res.json(rows[0]);
+    }
+
+    if (role === "admin") {
+      const { rows } = await pool.query(
+        `SELECT r.*, ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
+                p.title AS property_title, p.address AS property_address,
+                t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
+                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+         FROM receipts r
+         LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
+         LEFT JOIN properties p ON p.id = ri.property_id
+         LEFT JOIN users t ON t.id = r.tenant_id
+         LEFT JOIN users l ON l.id = r.landlord_id
+         WHERE r.id = $1
+         LIMIT 1`,
+        [id]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Receipt not found." });
+      return res.json(rows[0]);
+    }
+
+    const landlordId = req.scope?.landlordId || req.user.id;
+    const allowedProps = req.scope?.allowedPropertyIds;
+    const { rows } = await pool.query(
+      `SELECT r.*, ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
+              p.title AS property_title, p.address AS property_address,
+              t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
+              l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+       FROM receipts r
+       LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
+       LEFT JOIN properties p ON p.id = ri.property_id
+       LEFT JOIN users t ON t.id = r.tenant_id
+       LEFT JOIN users l ON l.id = r.landlord_id
+       WHERE r.id = $1 AND r.landlord_id = $2
+         AND ($3::uuid[] IS NULL OR ri.property_id = ANY($3::uuid[]))
+       LIMIT 1`,
+      [id, landlordId, allowedProps]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: "Receipt not found." });
+    res.json(rows[0]);
   })
 );
 

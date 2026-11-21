@@ -279,8 +279,8 @@ router.get(
   })
 );
 
-// Dev-only fake checkout completion (runs SAME idempotent settlement path as webhook)
-if (process.env.NODE_ENV !== "production") {
+// Test-only checkout completion helper (never available in development or production)
+if (process.env.NODE_ENV === "test") {
   router.post(
     "/:reference/fake-complete",
     requireAuth,

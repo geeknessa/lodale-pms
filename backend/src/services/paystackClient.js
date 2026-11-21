@@ -69,11 +69,17 @@ export async function initializeTransaction({
   transactionCharge,
   bearer = "account",
 }) {
-  const provider = (process.env.PAYMENTS_PROVIDER || (getSecretKey() ? "paystack" : "fake")).toLowerCase();
-  if (provider === "fake" || !getSecretKey()) {
+  const isProd = process.env.NODE_ENV === "production";
+  const provider = (process.env.PAYMENTS_PROVIDER || (getSecretKey() ? "paystack" : isProd ? "paystack" : "fake")).toLowerCase();
+  if (isProd && (provider === "fake" || provider === "mock" || !getSecretKey())) {
+    const err = new Error("Fake payment provider is disabled in production. Configure PAYSTACK_SECRET_KEY.");
+    err.statusCode = 503;
+    throw err;
+  }
+  if ((provider === "fake" || !getSecretKey()) && process.env.NODE_ENV === "test") {
     return {
-      authorization_url: `/dev/pay/${reference}`,
-      access_code: `fake_ac_${reference.slice(-8)}`,
+      authorization_url: `/payments/callback?reference=${encodeURIComponent(reference)}`,
+      access_code: `test_ac_${reference.slice(-8)}`,
       reference,
       requestPayload: {
         email,
@@ -83,6 +89,11 @@ export async function initializeTransaction({
         bearer: subaccount ? bearer : undefined,
       },
     };
+  }
+  if (!getSecretKey()) {
+    const err = new Error("Paystack secret key is not configured.");
+    err.statusCode = 503;
+    throw err;
   }
 
   const body = {
@@ -107,8 +118,14 @@ export async function initializeTransaction({
 }
 
 export async function verifyTransaction(reference) {
-  const provider = (process.env.PAYMENTS_PROVIDER || (getSecretKey() ? "paystack" : "fake")).toLowerCase();
-  if (provider === "fake" || !getSecretKey()) {
+  const isProd = process.env.NODE_ENV === "production";
+  const provider = (process.env.PAYMENTS_PROVIDER || "paystack").toLowerCase();
+  if (isProd && (provider === "fake" || provider === "mock" || !getSecretKey())) {
+    const err = new Error("Paystack verification unavailable in production without PAYSTACK_SECRET_KEY.");
+    err.statusCode = 503;
+    throw err;
+  }
+  if (!getSecretKey() && process.env.NODE_ENV === "test") {
     return null;
   }
   return paystackFetch(`/transaction/verify/${encodeURIComponent(reference)}`, { method: "GET" }, 1);
@@ -118,26 +135,12 @@ export async function listBanks() {
   if (cachedBanks.data && cachedBanks.expiresAt > Date.now()) {
     return cachedBanks.data;
   }
-  if (!getSecretKey()) {
-    const fallback = [
-      { name: "Access Bank", code: "044" },
-      { name: "Guaranty Trust Bank", code: "058" },
-      { name: "United Bank For Africa", code: "033" },
-      { name: "Zenith Bank", code: "057" },
-      { name: "Wema Bank", code: "035" },
-    ];
-    cachedBanks = { data: fallback, expiresAt: Date.now() + 3600 * 1000 };
-    return fallback;
-  }
   const banks = await paystackFetch("/bank?country=nigeria", { method: "GET" }, 1);
   cachedBanks = { data: banks, expiresAt: Date.now() + 24 * 3600 * 1000 };
   return banks;
 }
 
 export async function resolveAccountNumber(accountNumber, bankCode) {
-  if (!getSecretKey()) {
-    return { account_number: accountNumber, account_name: "VERIFIED DEMO ACCOUNT", bank_id: 1 };
-  }
   return paystackFetch(
     `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
     { method: "GET" },
@@ -146,8 +149,8 @@ export async function resolveAccountNumber(accountNumber, bankCode) {
 }
 
 export async function createSubaccount({ businessName, settlementBank, accountNumber, percentageCharge }) {
-  if (!getSecretKey()) {
-    return { subaccount_code: `ACCT_fake_${crypto.randomBytes(4).toString("hex")}` };
+  if (!getSecretKey() && process.env.NODE_ENV === "test") {
+    return { subaccount_code: `ACCT_test_${crypto.randomBytes(4).toString("hex")}` };
   }
   return paystackFetch("/subaccount", {
     method: "POST",
@@ -155,15 +158,15 @@ export async function createSubaccount({ businessName, settlementBank, accountNu
       business_name: businessName,
       settlement_bank: settlementBank,
       account_number: accountNumber,
-      percentage_charge: Number(percentageCharge ?? 1.5),
+      percentage_charge: Number(percentageCharge ?? 3.0),
     }),
   });
 }
 
 export async function createRefund({ transactionReference, amountKobo }) {
-  if (!getSecretKey()) {
-    logWarn("paystack.refund.fake", { transactionReference, amountKobo });
-    return { id: `rf_fake_${Date.now()}`, status: "processed" };
+  if (!getSecretKey() && process.env.NODE_ENV === "test") {
+    logWarn("paystack.refund.test", { transactionReference, amountKobo });
+    return { id: `rf_test_${Date.now()}`, status: "processed" };
   }
   return paystackFetch("/refund", {
     method: "POST",

@@ -1,4 +1,13 @@
 import { pool } from '../db/db.js';
+import { createSignedFileToken } from '../services/storageService.js';
+
+function attachSignedUrl(row) {
+  if (!row || !row.attachment_storage_key) return row;
+  return {
+    ...row,
+    attachment_url: `/api/files/signed/${createSignedFileToken(row.attachment_storage_key, 3600)}`,
+  };
+}
 
 // @desc    Get all conversations for the current user
 // @route   GET /api/chat/conversations
@@ -60,7 +69,8 @@ export const getMessages = async (req, res) => {
 
   try {
     const messages = await pool.query(
-      `SELECT id, sender_id, receiver_id, property_id, message, is_read, created_at
+      `SELECT id, sender_id, receiver_id, property_id, message, is_read,
+              attachment_storage_key, attachment_name, attachment_mime, attachment_size_bytes, created_at
        FROM chat_messages
        WHERE (sender_id = $1 AND receiver_id = $2)
           OR (sender_id = $2 AND receiver_id = $1)
@@ -75,7 +85,7 @@ export const getMessages = async (req, res) => {
       [userId, partnerId]
     );
 
-    res.json({ success: true, messages: messages.rows });
+    res.json({ success: true, messages: messages.rows.map(attachSignedUrl) });
   } catch (error) {
     console.error('Get messages error:', error);
     res.status(500).json({ success: false, message: 'Server error fetching messages' });
@@ -87,20 +97,41 @@ export const getMessages = async (req, res) => {
 // @access  Private
 export const sendMessage = async (req, res) => {
   const senderId = req.user.id;
-  const { receiverId, propertyId, message } = req.body;
+  const {
+    receiverId,
+    propertyId,
+    message,
+    attachmentStorageKey,
+    attachmentName,
+    attachmentMime,
+    attachmentSizeBytes,
+  } = req.body;
 
-  if (!receiverId || !message) {
-    return res.status(400).json({ success: false, message: 'Receiver ID and message are required' });
+  const textBody = (message || '').trim() || (attachmentName ? `Attachment: ${attachmentName}` : '');
+  if (!receiverId || (!textBody && !attachmentStorageKey)) {
+    return res.status(400).json({ success: false, message: 'Receiver ID and message or attachment are required' });
   }
 
   try {
     const newMessage = await pool.query(
-      `INSERT INTO chat_messages (sender_id, receiver_id, property_id, message)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO chat_messages (
+         sender_id, receiver_id, property_id, message,
+         attachment_storage_key, attachment_name, attachment_mime, attachment_size_bytes
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [senderId, receiverId, propertyId || null, message]
+      [
+        senderId,
+        receiverId,
+        propertyId || null,
+        textBody,
+        attachmentStorageKey || null,
+        attachmentName || null,
+        attachmentMime || null,
+        attachmentSizeBytes || null,
+      ]
     );
-    const savedMessage = newMessage.rows[0];
+    const savedMessage = attachSignedUrl(newMessage.rows[0]);
 
     // Create real notification for the message recipient
     try {
