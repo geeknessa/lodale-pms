@@ -1,1056 +1,4722 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: Lodale PMS API
-  version: 1.0.0
-  description: >
-    Backend API contract derived from lodale-web services, mockApi handlers,
-    and existing Express routes. All monetary amounts in payment endpoints
-    use kobo integers where specified; legacy endpoints use NGN numeric values
-    scheduled for kobo migration.
+  title: Lodale Backend API Contract
+  version: 2.0.0
+  description: >-
+    Canonical API contract regenerated from docs/Lodale_Backend_and_Database_Specification.md (Draft 1)
+    and docs/spec/Lodale_Operating_Specification.md (Draft 4). Money is integer kobo (*Kobo, BIGINT).
+    Lists use cursor pagination ({ items, nextCursor, total? }). Errors use { error: { code, message, details } }.
 servers:
-  - url: /api
-    description: Express API base path
-
+  - url: http://localhost:5050/api
+    description: Local development (lodale_dev)
+  - url: http://localhost:5051/api
+    description: Local integration tests (lodale_it)
 components:
   securitySchemes:
-    bearerAuth:
+    BearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-  parameters:
-    ActingForHeader:
-      name: X-Acting-For
-      in: header
-      required: false
-      description: Landlord user ID when a manager acts on a specific portfolio.
-      schema:
-        type: string
+  headers:
+    X-Request-Id:
+      schema: { type: string }
+      description: Request correlation ID echoed on every response
+    X-Acting-For:
+      schema: { type: string, format: uuid }
+      description: Target landlord UUID for managers linked to multiple landlords
+    Idempotency-Key:
+      schema: { type: string }
+      description: Optional 24h idempotency key for POSTs creating money, messages, or documents
   schemas:
-    ErrorResponse:
+    ErrorEnvelope:
       type: object
+      required: [error]
       properties:
         error:
-          type: string
-        message:
-          type: string
-        details:
-          type: array
-          items:
-            type: object
-            properties:
-              field: { type: string }
-              message: { type: string }
-    User:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [ACTING_FOR_REQUIRED, UNAUTHENTICATED, TOKEN_EXPIRED, TWO_FACTOR_REQUIRED, FORBIDDEN, FEE_ACK_REQUIRED, PERMISSION_REQUIRED, VERIFICATION_REQUIRED, NOT_FOUND, CONFLICT, INVALID_STATE, OFFLINE_PAYMENTS_DISABLED, FILE_TOO_LARGE, FILE_TYPE_NOT_ALLOWED, VALIDATION_ERROR, RATE_LIMITED, INTERNAL_ERROR]
+            message:
+              type: string
+            details:
+              type: object
+              additionalProperties: true
+    HealthResponse:
       type: object
+      required: [ok, db, migrations, paystack, identity, payments, nodeEnv, version]
       properties:
-        id: { type: string }
-        first_name: { type: string }
-        last_name: { type: string }
-        email: { type: string, format: email }
-        phone_number: { type: string }
-        primary_role: { type: string, enum: [tenant, landlord, manager, admin] }
-        id_verification_status: { type: string, enum: [unverified, pending, verified] }
-        account_status: { type: string, enum: [active, suspended, deactivated, pending_restoration_fee] }
-        avatar_url: { type: string, nullable: true }
-        created_at: { type: string, format: date-time }
-    Property:
+        ok: { type: boolean }
+        db: { type: boolean }
+        migrations: { type: integer }
+        paystack:
+          type: object
+          properties:
+            configured: { type: boolean }
+            mode: { type: string, enum: [live, test, none] }
+        identity: { type: string }
+        payments: { type: string }
+        nodeEnv: { type: string }
+        version: { type: string }
+    PaginatedResponse:
       type: object
+      required: [items, nextCursor]
       properties:
-        id: { type: string }
-        landlord_id: { type: string }
-        title: { type: string }
-        slug: { type: string }
-        property_type: { type: string }
-        address_line1: { type: string }
-        city: { type: string }
-        state: { type: string }
-        bedrooms: { type: integer }
-        bathrooms: { type: integer }
-        rent_amount: { type: number }
-        rent_period: { type: string, enum: [annually, bi-annually, quarterly, monthly] }
-        status: { type: string }
-        cover_image: { type: string, nullable: true }
-        images: { type: array, items: { type: string } }
-        amenities: { type: array, items: { type: string } }
-        units: { type: array, items: { type: object } }
-    Invoice:
-      type: object
-      properties:
-        id: { type: string }
-        invoice_number: { type: string }
-        lease_id: { type: string }
-        property_id: { type: string }
-        tenant_id: { type: string }
-        landlord_id: { type: string }
-        amount: { type: number }
-        paid_amount: { type: number }
-        due_date: { type: string, format: date }
-        status: { type: string, enum: [draft, sent, unpaid, pending, part-paid, paid, overdue, void] }
         items: { type: array, items: { type: object } }
-    Receipt:
-      type: object
-      properties:
-        id: { type: string }
-        receiptNumber: { type: string }
-        verificationCode: { type: string }
-        invoice_id: { type: string }
-        amount: { type: number }
-        method: { type: string }
-        paidAt: { type: string, format: date-time }
-
-security:
-  - bearerAuth: []
-
+        nextCursor: { type: [string, 'null'] }
+        total: { type: integer }
 paths:
   /health:
     get:
-      tags: [Public]
-      security: []
-      summary: Service health check
+      tags: ["System"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Health check (no secrets)"
       responses:
         '200':
-          description: Service online
+          description: Service healthy
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  status: { type: string }
-                  service: { type: string }
-                  timestamp: { type: string, format: date-time }
-
-  /auth/login:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+        '503':
+          description: Database unavailable
+  /events:
+    get:
+      tags: ["System"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Server-Sent Events stream (with since polling fallback)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /files:
     post:
-      tags: [Auth]
-      security: []
-      summary: Sign in with email and password
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email: { type: string, format: email }
-                password: { type: string }
+      tags: ["System"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Upload file with purpose (multipart; magic-byte & size validated)"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200':
-          description: Authenticated
+        '201':
+          description: Success
+        default:
+          description: Error
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  user: { $ref: '#/components/schemas/User' }
-                  token: { type: string }
-                  isInvited: { type: boolean }
-        '401': { description: Invalid credentials }
-        '402': { description: Restoration fee required }
-        '403': { description: Suspended or deactivated }
-
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /files/{id}/signed-url:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["System"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Short-lived signed download URL for a private file"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /dev/outbox:
+    get:
+      tags: ["System"]
+      x-roles: "A"
+      x-stage: 1
+      summary: "Non-production outbox for email, SMS and WhatsApp"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/identity/nin-lookup:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "NIN lookup (3/day limit per device, IP, NIN hash); returns fullName & single-use identityToken"
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /auth/register:
     post:
-      tags: [Auth]
-      security: []
-      summary: Register new user account
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password, firstName, lastName]
-              properties:
-                email: { type: string, format: email }
-                password: { type: string, minLength: 6 }
-                firstName: { type: string }
-                lastName: { type: string }
-                phone: { type: string }
-                role: { type: string, enum: [tenant, landlord, manager] }
-                nin: { type: string }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Register verified tenant/landlord from identityToken (or invited manager)"
       responses:
-        '201': { description: User created }
-        '400': { description: Validation error }
-        '409': { description: Email already registered }
-
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/otp/send:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth/P"
+      x-stage: 1
+      summary: "Send phone verification OTP"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/otp/verify:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth/P"
+      x-stage: 1
+      summary: "Verify phone OTP (max 5 attempts, 10m TTL)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/email/verify:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Verify email address via single-use token"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/email/resend:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Resend email verification token"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/login:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Sign in for tenant, landlord, manager (rejects admins with generic error)"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/admin/login:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Sign in for admin accounts only (requires TOTP 2FA)"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/2fa/verify:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Complete admin or user TOTP two-factor challenge"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/refresh:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Rotate refresh token with family reuse detection"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/logout:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Revoke current refresh token family"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /auth/me:
     get:
-      tags: [Auth]
-      summary: Current authenticated user
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Current user, role, feeAckRequired, verification status, manager links, unread counts"
+      security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: Current user
+          description: Success
+        default:
+          description: Error
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  user: { $ref: '#/components/schemas/User' }
-
-  /auth/forgot-password:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/password/forgot:
     post:
-      tags: [Auth]
-      security: []
-      summary: Request password reset email
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Request password reset link (identical response whether email exists)"
       responses:
-        '200': { description: Neutral acknowledgement }
-
-  /auth/reset-password:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/password/reset:
     post:
-      tags: [Auth]
-      security: []
-      summary: Complete password reset with token
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [token, newPassword]
-              properties:
-                token: { type: string }
-                newPassword: { type: string, minLength: 6 }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Complete password reset with single-use 1h token"
       responses:
-        '200': { description: Password updated }
-
-  /auth/send-otp:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/password/change:
     post:
-      tags: [Auth]
-      security: []
-      summary: Send phone verification OTP
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [phone]
-              properties:
-                phone: { type: string }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Change password and revoke all other sessions"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: OTP sent }
-
-  /auth/verify-otp:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/2fa/setup:
     post:
-      tags: [Auth]
-      security: []
-      summary: Verify phone OTP code
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [phone, code]
-              properties:
-                phone: { type: string }
-                code: { type: string }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Generate TOTP secret & otpauth URI"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: OTP verified }
-
-  /auth/2fa/toggle:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/2fa/enable:
     post:
-      tags: [Auth]
-      summary: Enable or disable two-factor authentication
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [enabled]
-              properties:
-                enabled: { type: boolean }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Verify TOTP code and enable 2FA"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: Updated 2FA state }
-
-  /identity/nin-lookup:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/2fa/disable:
     post:
-      tags: [Identity]
-      security: []
-      summary: Look up legal full name by 11-digit NIN (rate-limited 3/day)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [nin]
-              properties:
-                nin: { type: string, pattern: '^\d{11}$' }
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Disable 2FA (forbidden for admins)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/sessions:
+    get:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "List active sessions for current user"
+      security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: Verified name
+          description: Success
+        default:
+          description: Error
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  fullName: { type: string }
-        '404': { description: NIN not found }
-        '429': { description: Daily lookup limit reached }
-
-  /verifications/request:
-    post:
-      tags: [Identity]
-      security: []
-      summary: Submit alternative ID document or name correction request
-      requestBody:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /auth/sessions/{id}:
+    parameters:
+      - name: id
+        in: path
         required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [type]
-              properties:
-                type: { type: string, enum: [alternative_id, name_correction] }
-                role: { type: string }
-                fullName: { type: string }
-                documentType: { type: string }
-                fileName: { type: string }
-                reason: { type: string }
+        schema: { type: string }
+    delete:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Revoke a specific session family"
+      security: [{ BearerAuth: [] }]
       responses:
-        '201': { description: Request queued for admin review }
-
-  /users/me:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /verifications/alternative-id:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "T,L,M"
+      x-stage: 1
+      summary: "Upload passport/residence permit; sets pending_document and opens admin case"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /verifications/me:
     get:
-      tags: [Users]
-      summary: Get current user record
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Status of current user's alternative-ID verification case"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: User object }
-    put:
-      tags: [Users]
-      summary: Update current user basics
-      responses:
-        '200': { description: Updated user }
-
-  /users/me/deactivate:
-    post:
-      tags: [Users]
-      summary: Soft-deactivate current account
-      responses:
-        '200': { description: Deactivated }
-
-  /users/me/pay-restoration-fee:
-    post:
-      tags: [Users]
-      summary: Verify and record account restoration fee payment
-      responses:
-        '200': { description: Restored }
-
-  /users/me/change-password:
-    put:
-      tags: [Users]
-      summary: Change current password
-      responses:
-        '200': { description: Updated }
-
-  /users/me/request-email-change:
-    post:
-      tags: [Users]
-      summary: Request email change verification code
-      responses:
-        '200': { description: Code sent }
-
-  /users/me/verify-email-change:
-    post:
-      tags: [Users]
-      summary: Verify email change code and update email
-      responses:
-        '200': { description: Email updated }
-
-  /users/tenants:
-    get:
-      tags: [Users]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: List tenants for landlord or scoped manager
-      responses:
-        '200': { description: Tenant list }
-
-  /users/invite-tenant:
-    post:
-      tags: [Users]
-      summary: Invite a tenant by email
-      responses:
-        '201': { description: Invite sent }
-
-  /profile:
-    get:
-      tags: [Profiles]
-      summary: Get role-specific profile
-      responses:
-        '200': { description: Profile object }
-    put:
-      tags: [Profiles]
-      summary: Update role-specific profile
-      responses:
-        '200': { description: Updated profile }
-
-  /profile/avatar:
-    post:
-      tags: [Profiles]
-      summary: Upload base64 avatar image (max 2MB)
-      responses:
-        '200': { description: Avatar URL returned }
-
-  /profile/name-correction:
-    post:
-      tags: [Profiles]
-      summary: Request legal name correction review
-      responses:
-        '201': { description: Queued }
-
-  /tenant/passport-details:
-    put:
-      tags: [Profiles]
-      summary: Update tenant rental passport employment & guarantor details
-      responses:
-        '200': { description: Updated }
-
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /invites/{token}:
-    get:
-      tags: [Invitations]
-      security: []
-      parameters:
-        - name: token
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Validate manager or tenant invite token
-      responses:
-        '200': { description: Invite metadata }
-
-  /invites/{token}/respond:
-    post:
-      tags: [Invitations]
-      security: []
-      parameters:
-        - name: token
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Accept or decline an invitation
-      responses:
-        '200': { description: Recorded }
-
-  /properties:
-    get:
-      tags: [Properties]
-      security: []
-      summary: List approved public listings
-      parameters:
-        - name: city
-          in: query
-          schema: { type: string }
-        - name: type
-          in: query
-          schema: { type: string }
-        - name: search
-          in: query
-          schema: { type: string }
-        - name: page
-          in: query
-          schema: { type: integer, default: 1 }
-        - name: limit
-          in: query
-          schema: { type: integer, default: 20 }
-      responses:
-        '200':
-          description: Property list
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Property' }
-    post:
-      tags: [Properties]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: Create property listing and units
-      responses:
-        '201': { description: Created and evaluated by auto-approval rules }
-
-  /properties/landlord/{landlordId}:
-    get:
-      tags: [Properties]
-      parameters:
-        - { $ref: '#/components/parameters/ActingForHeader' }
-        - name: landlordId
-          in: path
-          required: true
-          schema: { type: string }
-      summary: List properties for landlord or assigned to manager
-      responses:
-        '200': { description: Property array }
-
-  /properties/saved:
-    get:
-      tags: [Properties]
-      summary: List tenant saved homes
-      responses:
-        '200': { description: Saved properties }
-
-  /properties/{id}:
-    get:
-      tags: [Properties]
-      security: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Get property by ID or slug
-      responses:
-        '200': { description: Property details }
-        '404': { description: Not found }
-    put:
-      tags: [Properties]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Update property
-      responses:
-        '200': { description: Updated }
-    delete:
-      tags: [Properties]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Soft-delete property to Recycle Bin
-      responses:
-        '200': { description: Moved to Recycle Bin }
-
-  /properties/{id}/status:
-    patch:
-      tags: [Properties]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Update property status with reason
-      responses:
-        '200': { description: Updated }
-
-  /properties/{id}/save:
-    post:
-      tags: [Properties]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Save property to favourites
-      responses:
-        '200': { description: Saved }
-    delete:
-      tags: [Properties]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Remove saved property
-      responses:
-        '200': { description: Removed }
-
-  /searches:
-    get:
-      tags: [Properties]
-      summary: List saved searches (max 10)
-      responses:
-        '200': { description: Saved searches }
-    post:
-      tags: [Properties]
-      summary: Save search filters & alert preferences
-      responses:
-        '201': { description: Created }
-
-  /applications:
-    post:
-      tags: [Applications]
-      summary: Submit rental application
-      responses:
-        '201': { description: Application submitted }
-
-  /applications/me:
-    get:
-      tags: [Applications]
-      summary: Tenant applications list
-      responses:
-        '200': { description: Applications }
-
-  /applications/landlord:
-    get:
-      tags: [Applications]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: Landlord / scoped manager applications list
-      responses:
-        '200': { description: Applications }
-
-  /applications/{id}/status:
-    patch:
-      tags: [Applications]
-      parameters:
-        - { $ref: '#/components/parameters/ActingForHeader' }
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Update application status (shortlist, approve, reject)
-      responses:
-        '200': { description: Updated; draft lease created on approve }
-
-  /applications/{id}:
-    delete:
-      tags: [Applications]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Withdraw tenant application
-      responses:
-        '200': { description: Withdrawn }
-
-  /applications/drafts:
-    get:
-      tags: [Applications]
-      summary: List tenant application drafts
-      responses:
-        '200': { description: Drafts }
-    post:
-      tags: [Applications]
-      summary: Save application draft
-      responses:
-        '201': { description: Saved }
-
-  /leases/generate:
-    post:
-      tags: [Leases]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: Generate and send lease agreement
-      responses:
-        '201': { description: Lease generated }
-
-  /leases/me:
-    get:
-      tags: [Leases]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: List leases for current tenant, landlord, or scoped manager
-      responses:
-        '200': { description: Leases list }
-
-  /leases/{id}/sign:
-    patch:
-      tags: [Leases]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Sign lease digitally
-      responses:
-        '200': { description: Signed }
-
-  /rent/invoices:
-    get:
-      tags: [Invoices]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: List invoices for current role
-      responses:
-        '200':
-          description: Invoices array
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: '#/components/schemas/Invoice' }
-
-  /rent/invoice:
-    post:
-      tags: [Invoices]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: Create rent or service invoice
-      responses:
-        '201': { description: Created }
-
-  /rent/invoices/{id}/void:
-    post:
-      tags: [Invoices]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Void an unpaid invoice (landlord only)
-      responses:
-        '200': { description: Voided }
-
-  /rent/pay/{invoiceId}:
-    post:
-      tags: [Payments]
-      parameters:
-        - { $ref: '#/components/parameters/ActingForHeader' }
-        - name: invoiceId
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Record offline payment (landlord/manager) or upload transfer proof (tenant)
-      responses:
-        '200': { description: Recorded }
-
-  /payments/initialize:
-    post:
-      tags: [Payments]
-      summary: Initialize Paystack transaction for one or more invoices
-      requestBody:
+    parameters:
+      - name: token
+        in: path
         required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [invoiceIds, channel]
-              properties:
-                invoiceIds:
-                  type: array
-                  items: { type: string }
-                channel:
-                  type: string
-                  enum: [card, bank_transfer, ussd]
+        schema: { type: string }
+    get:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Inspect invitation token metadata"
       responses:
         '200':
-          description: Paystack checkout session created
+          description: Success
+        default:
+          description: Error
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  reference: { type: string }
-                  authorizationUrl: { type: string }
-                  accessCode: { type: string }
-                  amountKobo: { type: integer }
-
-  /payments/{reference}/status:
-    get:
-      tags: [Payments]
-      parameters:
-        - name: reference
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Verify Paystack transaction status and return receiptId if paid
-      responses:
-        '200':
-          description: Current verified status
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status: { type: string, enum: [success, pending, failed] }
-                  receiptId: { type: string, nullable: true }
-                  message: { type: string }
-
-  /webhooks/paystack:
-    post:
-      tags: [Payments]
-      security: []
-      summary: Paystack webhook receiver (verified via x-paystack-signature HMAC-SHA512)
-      responses:
-        '200': { description: Event acknowledged }
-        '401': { description: Invalid signature }
-
-  /banks:
-    get:
-      tags: [Payments]
-      summary: List Nigerian banks via Paystack
-      responses:
-        '200': { description: Banks array }
-
-  /payout-accounts/resolve:
-    post:
-      tags: [Payments]
-      summary: Resolve bank account name via Paystack
-      requestBody:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invites/{token}/decline:
+    parameters:
+      - name: token
+        in: path
         required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [accountNumber, bankCode]
-              properties:
-                accountNumber: { type: string }
-                bankCode: { type: string }
-      responses:
-        '200': { description: Account name resolved }
-
-  /payout-accounts:
+        schema: { type: string }
     post:
-      tags: [Payments]
-      summary: Save landlord payout bank & create Paystack subaccount (requires password confirmation)
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Decline invitation and notify inviter"
       responses:
-        '200': { description: Payout account saved }
-
-  /refunds:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invites/{token}/accept:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
     post:
-      tags: [Payments]
-      summary: Request Paystack refund (admin dual approval)
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "M"
+      x-stage: 1
+      summary: "Accept manager invitation for an existing manager account"
+      security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: Refund initiated }
-
-  /maintenance:
-    get:
-      tags: [Maintenance]
-      parameters: [{ $ref: '#/components/parameters/ActingForHeader' }]
-      summary: List maintenance requests
-      responses:
-        '200': { description: Maintenance list }
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invites/admin/{token}/complete:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
     post:
-      tags: [Maintenance]
-      summary: Create tenant maintenance ticket
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "P"
+      x-stage: 1
+      summary: "Complete admin invitation (no NIN) with password & TOTP 2FA setup"
       responses:
-        '201': { description: Ticket created }
-
-  /maintenance/{id}:
-    patch:
-      tags: [Maintenance]
-      parameters:
-        - { $ref: '#/components/parameters/ActingForHeader' }
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Update maintenance ticket status, cost, or notes
-      responses:
-        '200': { description: Updated }
-
-  /chat/conversations:
-    get:
-      tags: [Chat]
-      summary: List chat threads
-      responses:
-        '200': { description: Conversations }
-
-  /chat:
-    post:
-      tags: [Chat]
-      summary: Send chat message
-      responses:
-        '201': { description: Sent }
-
-  /chat/{partnerId}:
-    get:
-      tags: [Chat]
-      parameters:
-        - name: partnerId
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Get messages in thread
-      responses:
-        '200': { description: Messages }
-
-  /notifications:
-    get:
-      tags: [Notifications]
-      summary: List user notifications
-      responses:
-        '200': { description: Notifications }
-
-  /notifications/{id}/read:
-    patch:
-      tags: [Notifications]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Mark notification(s) read
-      responses:
-        '200': { description: Marked read }
-
-  /inspections:
-    get:
-      tags: [Inspections]
-      summary: List property inspections
-      responses:
-        '200': { description: Inspections }
-    post:
-      tags: [Inspections]
-      summary: Schedule inspection
-      responses:
-        '201': { description: Created }
-
-  /ratings/user/{userId}:
-    get:
-      tags: [Ratings]
-      parameters:
-        - name: userId
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Get user ratings & reviews
-      responses:
-        '200': { description: Ratings summary }
-
-  /ratings:
-    post:
-      tags: [Ratings]
-      summary: Submit rating for completed lease
-      responses:
-        '201': { description: Saved }
-
-  /managers/invite:
-    post:
-      tags: [Managers]
-      summary: Invite property manager with scoped properties & permissions
-      responses:
-        '201': { description: Invited }
-
-  /manager/landlords:
-    get:
-      tags: [Managers]
-      summary: List landlords managed by authenticated manager
-      responses:
-        '200': { description: Landlords list }
-
-  /admin/users:
-    get:
-      tags: [Admin]
-      summary: List all users for admin moderation
-      responses:
-        '200': { description: Users list }
-
-  /admin/properties/pending:
-    get:
-      tags: [Admin]
-      summary: List properties pending review
-      responses:
-        '200': { description: Pending properties }
-
-  /admin/properties/{id}/review:
-    post:
-      tags: [Admin]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Approve, reject, or request info on property
-      responses:
-        '200': { description: Reviewed }
-
-  /admin/verifications:
-    get:
-      tags: [Admin]
-      summary: List pending alternative ID & name correction requests
-      responses:
-        '200': { description: Verifications }
-
-  /admin/verifications/{id}:
-    patch:
-      tags: [Admin]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Approve or reject ID verification request
-      responses:
-        '200': { description: Updated }
-
-  /admin/audit-log:
-    get:
-      tags: [Admin]
-      summary: Read append-only admin audit log
-      responses:
-        '200': { description: Audit log entries }
-
-  /admin/settings:
-    get:
-      tags: [Admin]
-      summary: Get all platform settings sections & history
-      responses:
-        '200': { description: Platform settings }
-
-  /admin/revenue:
-    get:
-      tags: [Admin]
-      summary: Get platform fee ledger revenue summary (total, this month, and by landlord)
-      responses:
-        '200': { description: Platform fee revenue breakdown }
-
-  /admin/transactions/export-csv:
-    post:
-      tags: [Admin]
-      summary: Audited export of platform transactions including fee and net amounts
-      responses:
-        '200': { description: Export audit recorded }
-
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /fees/disclosure:
     get:
-      tags: [Fees]
-      summary: Get active platform fee disclosure text, version, bps, and session acceptance status
-      responses:
-        '200': { description: Active fee disclosure }
-
-  /fees/disclosure/accept:
-    post:
-      tags: [Fees]
-      summary: Accept the active platform fee disclosure for the current landlord session
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [version, accepted]
-              properties:
-                version: { type: integer }
-                accepted: { type: boolean }
-      responses:
-        '200': { description: Disclosure acceptance recorded }
-        '409': { description: Fee schedule version mismatch }
-
-  /fees/acknowledgements:
-    get:
-      tags: [Fees]
-      summary: List the authenticated landlord's historical fee disclosure acceptances
-      responses:
-        '200': { description: Acknowledgements list }
-
-  /receipts/verify/{code}:
-    get:
-      tags: [Public]
-      security: []
-      parameters:
-        - name: code
-          in: path
-          required: true
-          schema: { type: string }
-      summary: Verify sequential receipt by QR verification code
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Current 3% fee disclosure text, version and example math"
+      security: [{ BearerAuth: [] }]
       responses:
         '200':
-          description: Verification result
+          description: Success
+        default:
+          description: Error
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  found: { type: boolean }
-                  receipt: { $ref: '#/components/schemas/Receipt' }
-
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /fees/disclosure/accept:
+    post:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Accept fee disclosure for current session id and fee version"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /fees/acceptances:
+    get:
+      tags: ["Auth, Identity & Invitations"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "List landlord's fee disclosure acceptance history"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /profile:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Get own profile"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    patch:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Update own editable profile fields (name is locked)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /profile/photo:
+    post:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Upload profile photo (public avatar)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /profiles/{userId}/public:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Role-gated public profile, score and reviews"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenant/passport-details:
+    put:
+      tags: ["Profile & Settings"]
+      x-roles: "T"
+      x-stage: 1
+      summary: "Update tenant occupation, employer, monthlyIncomeKobo and guarantor"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /me/export:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Export own personal data (NDPA 2023)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /me:
+    delete:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Request account deletion / anonymization (blocked with active tenancy or lease)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/preferences:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Get notification matrix, quiet hours, chat digest, sound"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    put:
+      tags: ["Profile & Settings"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Update notification preferences"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /landlord/rent-rules:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Get landlord rent due day, grace days and late fee rules"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    put:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Update landlord rent rules"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /landlord/invoice-branding:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Get invoice logo, signature and footer text"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    put:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Update invoice branding"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /banks:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Cached Paystack Nigerian bank list"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /payout-accounts/resolve:
+    post:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Resolve Nigerian bank account number via Paystack"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /payout-accounts:
+    get:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "View active landlord payout account (last4 only)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Profile & Settings"]
+      x-roles: "L"
+      x-stage: 1
+      summary: "Create/update payout account & Paystack subaccount (requires password re-confirmation)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "List properties in landlord/manager scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Create property (or draft)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Get property detail with units, amenities and photos"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Update property (manager requires edit_property)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L"
+      x-stage: 2
+      summary: "Archive (soft-delete) property; blocked with active tenancy"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}/draft:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L"
+      x-stage: 2
+      summary: "Autosave property draft"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}/photos:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Upload/attach property photos"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}/photos/order:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Reorder property photos and set cover"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}/photos/{fileId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: fileId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Remove property photo"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /properties/{id}/units:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Add unit (paymentPlan required, annualRentKobo integer)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /units/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Update unit details"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Remove vacant unit"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /units/{id}/duplicate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Duplicate an existing unit"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings:
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Submit unit listing; runs screening (live if approved, in_review if flagged)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Search live vacant listings (q, state, lga, propertyType, amenities, sort, cursor)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Pause or resume listing"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /explore/listings:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "P"
+      x-stage: 2
+      summary: "Public live listings with full address and price"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "P/Auth"
+      x-stage: 2
+      summary: "Listing detail with gallery, units, address, map and landlord card"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings/{id}/similar:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "P/Auth"
+      x-stage: 2
+      summary: "Similar live listings"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings/{id}/report:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Report a listing"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /favourites:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "List saved homes"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Save a listing with optional note & priceAlert"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /favourites/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Update saved home note or priceAlert"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Remove saved home"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /saved-searches:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "List tenant saved searches (max 10)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Create saved search (max 10 per tenant)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /saved-searches/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Update/pause/resume saved search"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Delete saved search"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /dashboard/landlord:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "L,M"
+      x-stage: 2
+      summary: "Landlord/manager home KPIs (gross & net), cash/earned chart series, needs-attention counts"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /dashboard/tenant:
+    get:
+      tags: ["Properties, Units, Listings & Search"]
+      x-roles: "T"
+      x-stage: 2
+      summary: "Tenant home balance, next due, lease progress, recent payments, next-step card"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /listings/{id}/viewings:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Propose up to 3 viewing slots"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /viewings:
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List viewings in scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /viewings/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Viewings & Applications"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Confirm, reschedule, cancel, or mark viewing done"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications:
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Create application draft (verified tenant, no duplicate active app on unit)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Scoped list with status counts and filters"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Autosave application draft"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Application detail (first landlord/manager open sets under_review once)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/submit:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Submit application; opens chat thread and notifies landlord/managers"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/timeline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Append-only application event timeline"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/withdraw:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Withdraw open application"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/info-request:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Request additional checklist information"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/info-response:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Respond to open info request"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/shortlist:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Shortlist application (silent to tenant)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/notes:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Add internal landlord/manager note (never visible to tenant)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/recommend:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "M"
+      x-stage: 3
+      summary: "Manager without approve permission recommends applicant"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Approve application: creates 72h offer, schedules 48h/12h reminders & draft lease"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Reject application with optional reason"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/offer/extend:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L"
+      x-stage: 3
+      summary: "Extend offer once (+24 hours)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/offer/withdraw:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L"
+      x-stage: 3
+      summary: "Withdraw active offer"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/offer/accept:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Accept offer before expiry (auto-sends draft lease)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/offer/decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Decline offer with reason"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/compare:
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Compare up to 3 applications side-by-side"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /applications/{id}/guarantor/request:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Create and send 5-day guarantor confirmation link"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /guarantor/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Viewings & Applications"]
+      x-roles: "P"
+      x-stage: 3
+      summary: "Fetch guarantor confirmation details"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /guarantor/{token}/confirm:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Viewings & Applications"]
+      x-roles: "P"
+      x-stage: 3
+      summary: "Guarantor confirms identity, consent and typed signature"
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenants/invite:
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Invite a tenant to a unit via single-use link (never password)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies:
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List tenancies in scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Get tenancy details"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/move-out-request:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Tenant requests move-out"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/end:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "End tenancy (blocked if unpaid invoices exist unless waived with reason)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/checklist:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Get move-in checklist"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    put:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Update move-in checklist items/photos/meters"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/checklist/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Confirm move-in checklist"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/inspections:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List move-in / move-out inspection reports"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Create inspection report"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /tenancies/{id}/deposit-settlement:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Record deposit deductions and return amount"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases:
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List leases in scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Create lease from template (clauses 1-15 & 4 schedules)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Get lease with current version and signature trail"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List all immutable lease versions"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/diff:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Diff two lease versions (from & to)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/send:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Send draft lease to tenant"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/change-requests:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T"
+      x-stage: 3
+      summary: "Request change on a specific clause"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/revise:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Create revised version N+1 (allowed editable fields only)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/sign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Sign lease (typed name, declaration, OTP; tenant first, landlord/permitted manager countersigns and locks)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/addenda:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,T"
+      x-stage: 3
+      summary: "Propose post-lock addendum"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/addenda/{aid}/sign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: aid
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,T"
+      x-stage: 3
+      summary: "Sign proposed addendum"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/renew:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Initiate lease renewal"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/terminate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "L,M"
+      x-stage: 3
+      summary: "Terminate lease with required reason"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /leases/{id}/pdf:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M,A"
+      x-stage: 3
+      summary: "Signed URL for draft (watermarked) or executed lease PDF"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /documents:
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "List documents in scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Create/attach document record"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /documents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Update document metadata/sharing"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Soft-delete document (signed leases/receipts protected)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /documents/{id}/download:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Tenancies, Leases & Documents"]
+      x-roles: "T,L,M"
+      x-stage: 3
+      summary: "Get signed download URL for document"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invoices:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T,L,M"
+      x-stage: 4
+      summary: "List invoices in scope (status, type, date range, cursor)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "L,M"
+      x-stage: 4
+      summary: "Create manual invoice with line items (kobo)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invoices/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T,L,M"
+      x-stage: 4
+      summary: "Get invoice with lines"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invoices/{id}/void:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "L"
+      x-stage: 4
+      summary: "Void unpaid invoice (reason required; paid invoices cannot be voided)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invoices/{id}/dispute:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T"
+      x-stage: 4
+      summary: "Dispute invoice with reason"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /invoices/{id}/remind:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "L,M"
+      x-stage: 4
+      summary: "Send manual payment reminder"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /payments/initialize:
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T"
+      x-stage: 4
+      summary: "Initialize Paystack transaction from DB amounts & frozen 3% fee"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /payments/{reference}/status:
+    parameters:
+      - name: reference
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T"
+      x-stage: 4
+      summary: "Verify pending payment with Paystack and apply idempotently"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /payments:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T"
+      x-stage: 4
+      summary: "Tenant payment attempt history"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /webhooks/paystack:
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "P"
+      x-stage: 4
+      summary: "Paystack webhook (raw body HMAC-SHA512, event-id idempotent)"
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /receipts:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T,L,M"
+      x-stage: 4
+      summary: "List receipts (tenant omits fee; landlord shows gross, fee, net)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /receipts/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T,L,M"
+      x-stage: 4
+      summary: "Get single receipt (tenant omits fee; ownership checked)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /receipts/{id}/pdf:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T,L,M"
+      x-stage: 4
+      summary: "Signed URL for role-appropriate receipt PDF"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /verify/receipt/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "P"
+      x-stage: 4
+      summary: "Public rate-limited receipt verification (no PII)"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /verify/agreement/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "P"
+      x-stage: 4
+      summary: "Public rate-limited lease agreement verification (no PII)"
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /finance/performance:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "L,M"
+      x-stage: 4
+      summary: "Financial KPIs (gross, fees, net, collection rate, ageing, per-property)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /finance/export:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "L"
+      x-stage: 4
+      summary: "Export financial ledger CSV (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /rent/record-payment:
+    post:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "None"
+      x-stage: 4
+      summary: "Always 410 OFFLINE_PAYMENTS_DISABLED"
+      responses:
+        '410':
+          description: Offline payments permanently disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /rent/virtual-account:
+    get:
+      tags: ["Billing, Payments, Receipts & Finance"]
+      x-roles: "T"
+      x-stage: 4
+      summary: "Paystack Dedicated Virtual Account when PAYSTACK_DVA_ENABLED=true"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance:
+    get:
+      tags: ["Maintenance"]
+      x-roles: "T,L,M"
+      x-stage: 5
+      summary: "List maintenance requests in scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "T,L,M"
+      x-stage: 5
+      summary: "Create maintenance request with Nigerian categories & media"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Maintenance"]
+      x-roles: "T,L,M"
+      x-stage: 5
+      summary: "Get maintenance request with comments & media"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/acknowledge:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Acknowledge request (stops response SLA clock)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/assign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Assign assignee or vendor"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/cost:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Record cost (above manager costLimitKobo creates approval request)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Transition maintenance status"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/comments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "T,L,M"
+      x-stage: 5
+      summary: "Add tenant or internal comment"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/resolve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Mark resolved (starts 7-day tenant confirm/auto-close window)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "T"
+      x-stage: 5
+      summary: "Tenant confirms resolution -> closed"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/{id}/reopen:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "T"
+      x-stage: 5
+      summary: "Tenant reopens resolved request within 7 days"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/recurring:
+    get:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "List recurring property services"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Create recurring service schedule"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /maintenance/recurring/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Maintenance"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "Update or pause recurring service"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads:
+    get:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "List grouped chat threads with unread counts"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Create context-linked chat thread (only between linked parties)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Get thread messages (landlord blocked from private manager-tenant thread)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Send message in thread"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/attachments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Attach uploaded file to thread"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/mute:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Mute/unmute thread"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/read:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Mark thread read"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/report:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Report thread/message to admin"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /chat/threads/{id}/add-landlord:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "T"
+      x-stage: 5
+      summary: "Tenant explicitly adds landlord to manager-tenant thread"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /support/tickets:
+    get:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "List user's support tickets"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Create support ticket"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /support/tickets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Get support ticket and non-internal messages"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /support/tickets/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Chat & Support"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Reply on support ticket"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers:
+    get:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "List landlord's managers"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Invite property manager with properties, permissions, costLimitKobo & exclusive flag"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Get manager link detail"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Remove manager (requires reassignTo when open maintenance exists)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}/permissions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Update manager permissions and cost limit (immediate effect)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}/properties:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Update assigned property scope"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Suspend or reactivate manager"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}/activity:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Manager action log (never message text)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /managers/{id}/performance:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Manager performance metrics for this landlord only"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /manager/landlords:
+    get:
+      tags: ["Managers"]
+      x-roles: "M"
+      x-stage: 5
+      summary: "Manager's active landlord links"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /approval-requests:
+    get:
+      tags: ["Managers"]
+      x-roles: "L,M"
+      x-stage: 5
+      summary: "List pending/historical approval requests"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Managers"]
+      x-roles: "M"
+      x-stage: 5
+      summary: "Request one-time or permanent permission/cost approval"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /approval-requests/{id}/respond:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Managers"]
+      x-roles: "L"
+      x-stage: 5
+      summary: "Respond with approved_once, granted, or declined"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /reviews:
+    get:
+      tags: ["Reviews & Scores"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "List visible reviews per visibility rules"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Reviews & Scores"]
+      x-roles: "T,L"
+      x-stage: 5
+      summary: "Submit double-blind review for an ended tenancy (one per side)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /reviews/{id}/reply:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Reviews & Scores"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Subject replies once to a published review"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /reviews/{id}/flag:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Reviews & Scores"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Subject flags a review for admin moderation"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /scores/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Reviews & Scores"]
+      x-roles: "Auth"
+      x-stage: 5
+      summary: "Role-gated computed score (stars, summary, components)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications:
+    get:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "List notifications (category, unread, since, cursor)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/unread-counts:
+    get:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Single source of truth unread & action counts per category"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/{id}/read:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Mark single notification read"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/read-all:
+    post:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Mark all notifications read"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Soft-delete notification"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/seen:
+    post:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Mark a page/category seen (stops pulse; resolves updates, keeps actions)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/snooze:
+    get:
+      tags: ["Notifications"]
+      x-roles: "L,M"
+      x-stage: 1
+      summary: "Get active Needs Attention snoozes"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Notifications"]
+      x-roles: "L,M"
+      x-stage: 1
+      summary: "Snooze Needs Attention item"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /notifications/test:
+    post:
+      tags: ["Notifications"]
+      x-roles: "Auth"
+      x-stage: 1
+      summary: "Send test notification across all enabled channels"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/overview:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Admin overview KPIs, needs-attention counts, sign-up series, service health"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Search/filter users (q, role, status, needsIdReview)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "User detail"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Soft-delete user (blocked with active tenancy, self, or last senior admin)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users/{id}/suspend:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Suspend user with reason & duration (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users/{id}/reactivate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Reactivate user (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users/{id}/password-reset:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Trigger password reset email (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/users/{id}/resend-verification:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Resend email verification (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/verifications:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List alternative-ID verification queue"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/verifications/{id}/document:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Short-lived signed URL for alternative ID document (audited view)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/verifications/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Approve alternative ID verification (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/verifications/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Reject alternative ID verification with reason (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List All or Flagged listings"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Inspect listing + screening record"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Approve listing -> live (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/request-changes:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Request changes with reason (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Reject listing with reason (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/pause:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Pause listing (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/take-down:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Take down listing with reason (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/{id}/feature:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Toggle featured status (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/listings/spot-check:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Random sample of auto-approved live listings"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/reviews:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List flagged/all reviews"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/reviews/{id}/moderate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Moderate review (keep, hide, request_evidence, warn, escalate; never edits text)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List support tickets"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Get support ticket including internal notes"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}/reply:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Send user-visible admin reply"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}/assign:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Assign ticket to admin"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}/priority:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Update ticket priority"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}/resolve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Resolve support ticket"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/support/{id}/note:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Add internal admin note (never returned to user)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/saved-replies:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List admin saved replies"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Create admin saved reply"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payments/stats:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Platform income, gross volume, fee stats"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payments:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List transactions with fee, net & feeBelowProcessingCost flag"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Transaction detail (never card details)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payouts:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List landlord payouts"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/disputes:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List payment/invoice disputes"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/refunds:
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Request refund (maker step)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/refunds/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Approve & execute refund (checker step: different admin; proportional fee reversal)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/refunds/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Reject refund request"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payments/reconcile:
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Trigger reconciliation against Paystack (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/payments/export:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Export transactions CSV (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/audit-log:
+    get:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "List append-only audit logs (reading is itself audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/audit-log/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Get single audit log entry (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/audit-log/export:
+    get:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Export audit logs CSV (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/settings/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Get active & pending platform settings for key"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    put:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Update platform settings (risky keys enter pending_approval)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/settings/{key}/approve:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Second-admin approve risky settings change"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/settings/{key}/reject:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Reject pending settings change"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/settings/{key}/versions:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List version history for settings key"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/settings/{key}/rollback:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Rollback settings key to previous version"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/admins:
+    get:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "List admin users"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/admins/invite:
+    post:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Invite new admin (no NIN; 7-day hashed token)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/admins/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Change admin role (protects last senior admin)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    delete:
+      tags: ["Admin"]
+      x-roles: "A senior"
+      x-stage: 6
+      summary: "Remove admin (protects last senior admin)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/recycle-bin:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "List soft-deleted items with 30-day countdown"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/recycle-bin/{type}/{id}/restore:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        schema: { type: string }
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Restore soft-deleted item (audited)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '201':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/recycle-bin/{type}/{id}:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        schema: { type: string }
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Permanent delete with reason & typed confirmation (financial/signed records never purged)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /admin/health:
+    get:
+      tags: ["Admin"]
+      x-roles: "A"
+      x-stage: 6
+      summary: "Detailed service health (DB, identity, Paystack, job runs)"
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }

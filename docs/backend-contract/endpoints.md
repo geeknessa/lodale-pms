@@ -1,366 +1,344 @@
-# Lodale API Contract & Endpoint Inventory
+# Lodale Backend API Endpoints Contract
 
-> **Source of truth:** `lodale-web/src/services/*`, `lodale-web/src/lib/mockApi/*`, `lodale-web/src/services/mock/*`, compared against `backend/src/routes/*` & `backend/src/controllers/*`.
-> **Base URL (backend):** `/api` (e.g. `https://api.lodale.ng/api`)
-> **Auth Header:** `Authorization: Bearer <jwt>`
-> **Manager Scoping Header:** `X-Acting-For: <landlordId>` (required for managers acting on a specific landlord's portfolio)
+**Source of truth:** `docs/Lodale_Backend_and_Database_Specification.md` (§3, §6) & `docs/backend-contract/openapi.yaml`
+**Total canonical operations:** 268 across 232 paths
 
----
+- **Base URL:** `/api`
+- **Money:** Integer kobo (`BIGINT`, fields ending `Kobo`). Never floats.
+- **Pagination:** `?limit=20&cursor=...` (max 100) -> `{ items, nextCursor, total? }`.
+- **Error envelope:** `{ "error": { "code": "STRING", "message": "plain English", "details": {} } }`.
+- **Headers:** `Authorization: Bearer <jwt>`, `X-Acting-For: <landlordId>`, `X-Request-Id`, `Idempotency-Key`.
 
-## Summary Totals
+## 6.1 System (Stage 1 · 5 ops)
 
-| Status vs `backend/src/routes` | Count |
-|---|---:|
-| **Exists (shape matches)** | 28 |
-| **Exists (shape differs)** | 22 |
-| **Missing** (frontend/mock-only or Paystack integration) | 57 |
-| **Total Contract Endpoints** | **107** |
-
-> **Pagination & Sorting Conventions (Target):** List endpoints support `?page=1&limit=20&sort=created_at:desc` (unless noted). Current `backend/src` only implements `page`/`limit` on `GET /api/properties/`; other list endpoints currently return full arrays or unpaginated objects and should adopt `{ data, pagination: { page, limit, total } }` or preserve existing top-level keys with `pagination` metadata.
-
----
-
-## 1. Auth & Sessions
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST /auth/login` | Public | **Exists (shape differs)** | Backend returns `402` for `pending_restoration_fee`; frontend `mockApi` returns `403` for suspended and checks `requiresRestorationFee`. Both return `{ user, token, isInvited }`. |
-| `POST /auth/register` | Public | **Exists (shape differs)** | Backend `registerSchema` expects `firstName, lastName, email, password, role?, phone?`; frontend `SignUp.jsx` also sends `primary_role, nin, propertyCount, id_verification_status` (stripped by Zod). |
-| `GET /auth/me` | Authenticated | **Exists (shape matches)** | Returns `{ user }` without `password_hash`. |
-| `POST /auth/forgot-password` | Public | **Missing** | Currently `authRecoveryMock.requestPasswordReset(email)` + `authHandlers.js` stub. Req: `{ email }`. Res: `{ ok: true, message }`. |
-| `POST /auth/reset-password` | Public | **Missing** | Currently `authRecoveryMock.completePasswordReset({ token, newPassword })` + `authHandlers.js` stub. |
-| `POST /auth/send-otp` | Public | **Missing** | Needed for phone OTP verification in `SignUp.jsx`. Req: `{ phone }`. Res: `{ ok: true, message }`. |
-| `POST /auth/verify-otp` | Public | **Missing** | Req: `{ phone, code }`. Res: `{ ok: true, verified: true }`. |
-| `POST /auth/2fa/toggle` | Authenticated | **Missing** | Currently `settingsMock` in `Settings.jsx`. Req: `{ enabled: boolean }`. Res: `{ ok: true, twoFactorEnabled }`. |
+| `GET` | `/api/health` | P | Health check (no secrets) |
+| `GET` | `/api/events` | Auth | Server-Sent Events stream (with since polling fallback) |
+| `POST` | `/api/files` | Auth | Upload file with purpose (multipart; magic-byte & size validated) |
+| `GET` | `/api/files/{id}/signed-url` | Auth | Short-lived signed download URL for a private file |
+| `GET` | `/api/dev/outbox` | A | Non-production outbox for email, SMS and WhatsApp |
 
-**Example (`POST /auth/login` 200):**
-```json
-{
-  "user": { "id": "usr-landlord-deji", "first_name": "Deji", "last_name": "Adeyemi", "email": "deji@lodale.ng", "primary_role": "landlord", "id_verification_status": "verified", "account_status": "active" },
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "isInvited": false
-}
-```
-**Errors:** `400 { error }`, `401 { error: "Invalid email or password." }`, `402 { error, requiresRestorationFee: true, restorationFeeAmount }`, `403 { error, isDeactivated? }`, `429 { error }`.
-**Pages:** `Login.jsx`, `SignUp.jsx`, `ForgotPassword.jsx`, `ResetPassword.jsx`, `Settings.jsx`.
+## 6.2 Auth, Identity & Invitations (Stage 1 · 29 ops)
 
----
-
-## 2. Identity (NIN Lookup & Verification Requests)
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST /identity/nin-lookup` | Public (Signup) | **Missing** | `identityService.lookupNin` calls `/identity/nin-lookup` when `VITE_IDENTITY_PROVIDER=real` (alias `/auth/nin-lookup` in mockApi). Req: `{ nin }` (11 digits). Res: `{ fullName }`. Must enforce 3 lookups/day/device (`429`) and never return raw NIN back. |
-| `POST /verifications/request` | Public / Auth | **Missing** | Currently `verificationStore.submitVerificationRequest`. Supports `type: "alternative_id"` (document upload) and `type: "name_correction"`. |
+| `POST` | `/api/auth/identity/nin-lookup` | P | NIN lookup (3/day limit per device, IP, NIN hash); returns fullName & single-use identityToken |
+| `POST` | `/api/auth/register` | P | Register verified tenant/landlord from identityToken (or invited manager) |
+| `POST` | `/api/auth/otp/send` | Auth/P | Send phone verification OTP |
+| `POST` | `/api/auth/otp/verify` | Auth/P | Verify phone OTP (max 5 attempts, 10m TTL) |
+| `POST` | `/api/auth/email/verify` | P | Verify email address via single-use token |
+| `POST` | `/api/auth/email/resend` | Auth | Resend email verification token |
+| `POST` | `/api/auth/login` | P | Sign in for tenant, landlord, manager (rejects admins with generic error) |
+| `POST` | `/api/auth/admin/login` | P | Sign in for admin accounts only (requires TOTP 2FA) |
+| `POST` | `/api/auth/2fa/verify` | P | Complete admin or user TOTP two-factor challenge |
+| `POST` | `/api/auth/refresh` | Auth | Rotate refresh token with family reuse detection |
+| `POST` | `/api/auth/logout` | Auth | Revoke current refresh token family |
+| `GET` | `/api/auth/me` | Auth | Current user, role, feeAckRequired, verification status, manager links, unread counts |
+| `POST` | `/api/auth/password/forgot` | P | Request password reset link (identical response whether email exists) |
+| `POST` | `/api/auth/password/reset` | P | Complete password reset with single-use 1h token |
+| `POST` | `/api/auth/password/change` | Auth | Change password and revoke all other sessions |
+| `POST` | `/api/auth/2fa/setup` | Auth | Generate TOTP secret & otpauth URI |
+| `POST` | `/api/auth/2fa/enable` | Auth | Verify TOTP code and enable 2FA |
+| `POST` | `/api/auth/2fa/disable` | Auth | Disable 2FA (forbidden for admins) |
+| `GET` | `/api/auth/sessions` | Auth | List active sessions for current user |
+| `DELETE` | `/api/auth/sessions/{id}` | Auth | Revoke a specific session family |
+| `POST` | `/api/verifications/alternative-id` | T,L,M | Upload passport/residence permit; sets pending_document and opens admin case |
+| `GET` | `/api/verifications/me` | Auth | Status of current user's alternative-ID verification case |
+| `GET` | `/api/invites/{token}` | P | Inspect invitation token metadata |
+| `POST` | `/api/invites/{token}/decline` | P | Decline invitation and notify inviter |
+| `POST` | `/api/invites/{token}/accept` | M | Accept manager invitation for an existing manager account |
+| `POST` | `/api/invites/admin/{token}/complete` | P | Complete admin invitation (no NIN) with password & TOTP 2FA setup |
+| `GET` | `/api/fees/disclosure` | L | Current 3% fee disclosure text, version and example math |
+| `POST` | `/api/fees/disclosure/accept` | L | Accept fee disclosure for current session id and fee version |
+| `GET` | `/api/fees/acceptances` | L | List landlord's fee disclosure acceptance history |
 
-**Errors:** `400 { error }`, `404 { error: "NIN not found" }`, `429 { error: "Too many attempts" }`, `503 { error: "Verification service unavailable" }`.
-**Pages:** `SignUp.jsx`.
+## 6.3 Profile & Settings (Stage 1 · 17 ops)
 
----
-
-## 3. Users & Profiles
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /users/me` | Authenticated | **Exists (shape matches)** | Returns safe user row. |
-| `PUT /users/me` | Authenticated | **Exists (shape matches)** | Req: `{ first_name?, last_name?, phone_number?, avatar_url? }`. |
-| `GET /users/tenants` | Landlord, Manager, Admin | **Exists (shape differs)** | Backend allows `['landlord', 'admin']` (no `manager` / `X-Acting-For` scoping yet); frontend expects manager scoping. |
-| `POST /users/me/deactivate` | Authenticated | **Exists (shape matches)** | Req: `{ reason? }`. Soft-deletes user. |
-| `POST /users/me/pay-restoration-fee` | Authenticated | **Exists (shape differs)** | Backend returns `400` stub ("gateway not integrated"); needs Paystack verification. |
-| `PUT /users/me/change-password` | Authenticated | **Exists (shape matches)** | Req: `{ currentPassword, newPassword }`. |
-| `POST /users/me/request-email-change` | Authenticated | **Exists (shape differs)** | Backend returns `demoCode` in response — must send via email only in production. |
-| `POST /users/me/verify-email-change` | Authenticated | **Exists (shape differs)** | **Bug in backend:** `verifyEmailChangeSchema` only allows `{ code }` and strips `newEmail`, while controller reads `req.body.newEmail`. |
-| `POST /users/invite-tenant` | Landlord, Manager, Admin | **Exists (shape differs)** | Backend returns `defaultPassword` in JSON and excludes `manager`; should issue invite token email instead. |
-| `GET /profile` | Authenticated | **Exists (shape matches)** | Returns `{ profile }` (`landlord_profiles` or `tenant_profiles`, `null` for admin). |
-| `PUT /profile` | Tenant, Landlord, Manager | **Exists (shape differs)** | Landlord `Settings.jsx` sends `bank_name, bank_account_number, bank_account_name, display_name`; `ManagerSettings` sends `first_name, last_name, phone`. Needs `manager` support. |
-| `POST /profile/avatar` | Authenticated | **Exists (shape matches)** | Req: `{ image }` (base64, max 2MB). Res: `{ message, avatar_url }`. |
-| `GET /profile/landlord/:userId` | Admin | **Exists (shape matches)** | Res: `{ profile }`. |
-| `GET /profile/tenant/:userId` | Admin | **Exists (shape matches)** | Res: `{ profile }`. |
-| `POST /profile/name-correction` | Authenticated | **Missing** | Currently `settingsMock.requestNameCorrection`. Req: `{ currentName, requestedName, reason }`. |
-| `PUT /tenant/passport-details` | Tenant | **Missing** | Currently `tenantProfileMock`. Req: `{ occupation, employer, monthlyIncome, guarantorName, guarantorPhone, guarantorEmail }`. |
-| `PUT /settings/:section` | Landlord, Tenant | **Missing** | Currently `settingsMock` (`notifications`, `rent-rules`, `invoice-branding`). |
+| `GET` | `/api/profile` | Auth | Get own profile |
+| `PATCH` | `/api/profile` | Auth | Update own editable profile fields (name is locked) |
+| `POST` | `/api/profile/photo` | Auth | Upload profile photo (public avatar) |
+| `GET` | `/api/profiles/{userId}/public` | Auth | Role-gated public profile, score and reviews |
+| `PUT` | `/api/tenant/passport-details` | T | Update tenant occupation, employer, monthlyIncomeKobo and guarantor |
+| `GET` | `/api/me/export` | Auth | Export own personal data (NDPA 2023) |
+| `DELETE` | `/api/me` | Auth | Request account deletion / anonymization (blocked with active tenancy or lease) |
+| `GET` | `/api/notifications/preferences` | Auth | Get notification matrix, quiet hours, chat digest, sound |
+| `PUT` | `/api/notifications/preferences` | Auth | Update notification preferences |
+| `GET` | `/api/landlord/rent-rules` | L | Get landlord rent due day, grace days and late fee rules |
+| `PUT` | `/api/landlord/rent-rules` | L | Update landlord rent rules |
+| `GET` | `/api/landlord/invoice-branding` | L | Get invoice logo, signature and footer text |
+| `PUT` | `/api/landlord/invoice-branding` | L | Update invoice branding |
+| `GET` | `/api/banks` | L | Cached Paystack Nigerian bank list |
+| `POST` | `/api/payout-accounts/resolve` | L | Resolve Nigerian bank account number via Paystack |
+| `GET` | `/api/payout-accounts` | L | View active landlord payout account (last4 only) |
+| `POST` | `/api/payout-accounts` | L | Create/update payout account & Paystack subaccount (requires password re-confirmation) |
 
-**Pages:** `DashboardLayout.jsx`, `LandlordHome.jsx`, `Tenants.jsx`, `ProfilePage.jsx`, `Settings.jsx`, `ManagerHome.jsx`, `ManagerProfile.jsx`, `ManagerSettings.jsx`, `TenantHome.jsx`, `TenantProfile.jsx`, `TenantSettings.jsx`, `Login.jsx`.
+## 6.4 Properties, Units, Listings & Search (Stage 2 · 30 ops)
 
----
-
-## 4. Invitations
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /invites/:token` | Public | **Missing** | Currently `inviteMock.lookupInviteToken`. Res: `{ valid, token, role, landlordName, properties }`. |
-| `POST /invites/:token/respond` | Public / Auth | **Missing** | Currently `inviteMock.respondToInvite`. Req: `{ decision: "accepted" | "declined" }`. |
+| `GET` | `/api/properties` | L,M | List properties in landlord/manager scope |
+| `POST` | `/api/properties` | L,M | Create property (or draft) |
+| `GET` | `/api/properties/{id}` | L,M | Get property detail with units, amenities and photos |
+| `PATCH` | `/api/properties/{id}` | L,M | Update property (manager requires edit_property) |
+| `PUT` | `/api/properties/{id}/draft` | L | Autosave property draft |
+| `DELETE` | `/api/properties/{id}` | L | Archive (soft-delete) property; blocked with active tenancy |
+| `POST` | `/api/properties/{id}/photos` | L,M | Upload/attach property photos |
+| `PATCH` | `/api/properties/{id}/photos/order` | L,M | Reorder property photos and set cover |
+| `DELETE` | `/api/properties/{id}/photos/{fileId}` | L,M | Remove property photo |
+| `POST` | `/api/properties/{id}/units` | L,M | Add unit (paymentPlan required, annualRentKobo integer) |
+| `PATCH` | `/api/units/{id}` | L,M | Update unit details |
+| `POST` | `/api/units/{id}/duplicate` | L,M | Duplicate an existing unit |
+| `DELETE` | `/api/units/{id}` | L,M | Remove vacant unit |
+| `POST` | `/api/listings` | L,M | Submit unit listing; runs screening (live if approved, in_review if flagged) |
+| `PATCH` | `/api/listings/{id}/status` | L,M | Pause or resume listing |
+| `GET` | `/api/explore/listings` | P | Public live listings with full address and price |
+| `GET` | `/api/listings` | T | Search live vacant listings (q, state, lga, propertyType, amenities, sort, cursor) |
+| `GET` | `/api/listings/{id}` | P/Auth | Listing detail with gallery, units, address, map and landlord card |
+| `GET` | `/api/listings/{id}/similar` | P/Auth | Similar live listings |
+| `POST` | `/api/listings/{id}/report` | T | Report a listing |
+| `GET` | `/api/favourites` | T | List saved homes |
+| `POST` | `/api/favourites` | T | Save a listing with optional note & priceAlert |
+| `PATCH` | `/api/favourites/{id}` | T | Update saved home note or priceAlert |
+| `DELETE` | `/api/favourites/{id}` | T | Remove saved home |
+| `GET` | `/api/saved-searches` | T | List tenant saved searches (max 10) |
+| `POST` | `/api/saved-searches` | T | Create saved search (max 10 per tenant) |
+| `PATCH` | `/api/saved-searches/{id}` | T | Update/pause/resume saved search |
+| `DELETE` | `/api/saved-searches/{id}` | T | Delete saved search |
+| `GET` | `/api/dashboard/landlord` | L,M | Landlord/manager home KPIs (gross & net), cash/earned chart series, needs-attention counts |
+| `GET` | `/api/dashboard/tenant` | T | Tenant home balance, next due, lease progress, recent payments, next-step card |
 
-**Pages:** `InvitePage.jsx`.
+## 6.5 Viewings & Applications (Stage 3 · 25 ops)
 
----
-
-## 5. Properties, Units & Listings (including Favourites & Saved Searches)
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /properties` | Public / All | **Exists (shape differs)** | Query: `status, type, minPrice, maxPrice, bedrooms, search, page, limit, city, propertyType`. Backend strips `units`/`blocks` on list; frontend `TenantSearch` & `AdminListings` read `units` and `rent_amount`. |
-| `GET /properties/landlord/:landlordId` | Landlord, Manager | **Exists (shape differs)** | Backend forbids `manager` role; needs `X-Acting-For` + assigned `propertyIds` filter. |
-| `GET /properties/:id` | Public / All | **Exists (shape matches)** | Supports UUID/TEXT id or `slug`. Includes `blocks`, `units`, `amenities`. |
-| `POST /properties` | Landlord, Manager (if permitted) | **Exists (shape differs)** | Frontend sends `lga`, `area`, `ownershipDoc`, `units[].annual_rent`, `units[].payment_plan`; backend `createPropertySchema` uses `rent_amount`, `rent_period`, `ownership_doc_url`. |
-| `PUT /properties/:id` | Landlord, Manager (if permitted) | **Exists (shape differs)** | `QuickEditPropertyModal` sends `clear_cover_image`, `clear_images`, `minimumIncome` aliases; Zod strips aliases unless normalized. |
-| `PATCH /properties/:id/status` | Landlord, Admin | **Exists (shape differs)** | Frontend sends `{ status: "change_request", reason }`; backend only permits `'inactive' | 'occupied' | 'active_occupied'` and does not persist `reason`. |
-| `POST /properties/:id/request-deletion` | Landlord | **Exists (shape matches)** | Req: `{ reason }`. |
-| `POST /properties/:id/request-suspension` | Landlord | **Exists (shape matches)** | Req: `{ reason }`. |
-| `DELETE /properties/:id` | Landlord | **Exists (shape differs)** | Backend hard-deletes; frontend expects soft-delete into Recycle Bin (30-day retention). |
-| `GET /properties/saved` | Tenant | **Exists (shape matches)** | Returns array of saved properties. |
-| `POST /properties/:id/save` | Tenant | **Exists (shape matches)** | Saves property for user. |
-| `DELETE /properties/:id/save` | Tenant | **Exists (shape matches)** | Unsaves property. |
-| `PATCH /properties/:id/save-meta` | Tenant | **Missing** | Currently `savedSearchesMock.setSavedPropertyMeta`. Req: `{ note?, priceAlert? }`. |
-| `GET /searches` | Tenant | **Missing** | List saved searches (limit 10). |
-| `POST /searches` | Tenant | **Missing** | Create saved search (`filters, alertsEnabled, channels, frequency`). |
-| `PATCH /searches/:id` | Tenant | **Missing** | Update alert settings / pause after 60 days. |
-| `DELETE /searches/:id` | Tenant | **Missing** | Delete saved search. |
+| `POST` | `/api/listings/{id}/viewings` | T | Propose up to 3 viewing slots |
+| `GET` | `/api/viewings` | T,L,M | List viewings in scope |
+| `PATCH` | `/api/viewings/{id}` | T,L,M | Confirm, reschedule, cancel, or mark viewing done |
+| `POST` | `/api/applications` | T | Create application draft (verified tenant, no duplicate active app on unit) |
+| `PATCH` | `/api/applications/{id}` | T | Autosave application draft |
+| `POST` | `/api/applications/{id}/submit` | T | Submit application; opens chat thread and notifies landlord/managers |
+| `GET` | `/api/applications` | T,L,M | Scoped list with status counts and filters |
+| `GET` | `/api/applications/{id}` | T,L,M | Application detail (first landlord/manager open sets under_review once) |
+| `GET` | `/api/applications/{id}/timeline` | T,L,M | Append-only application event timeline |
+| `POST` | `/api/applications/{id}/withdraw` | T | Withdraw open application |
+| `POST` | `/api/applications/{id}/info-request` | L,M | Request additional checklist information |
+| `POST` | `/api/applications/{id}/info-response` | T | Respond to open info request |
+| `POST` | `/api/applications/{id}/shortlist` | L,M | Shortlist application (silent to tenant) |
+| `POST` | `/api/applications/{id}/notes` | L,M | Add internal landlord/manager note (never visible to tenant) |
+| `POST` | `/api/applications/{id}/recommend` | M | Manager without approve permission recommends applicant |
+| `POST` | `/api/applications/{id}/approve` | L,M | Approve application: creates 72h offer, schedules 48h/12h reminders & draft lease |
+| `POST` | `/api/applications/{id}/reject` | L,M | Reject application with optional reason |
+| `POST` | `/api/applications/{id}/offer/extend` | L | Extend offer once (+24 hours) |
+| `POST` | `/api/applications/{id}/offer/withdraw` | L | Withdraw active offer |
+| `POST` | `/api/applications/{id}/offer/accept` | T | Accept offer before expiry (auto-sends draft lease) |
+| `POST` | `/api/applications/{id}/offer/decline` | T | Decline offer with reason |
+| `GET` | `/api/applications/compare` | L,M | Compare up to 3 applications side-by-side |
+| `POST` | `/api/applications/{id}/guarantor/request` | L,M | Create and send 5-day guarantor confirmation link |
+| `GET` | `/api/guarantor/{token}` | P | Fetch guarantor confirmation details |
+| `POST` | `/api/guarantor/{token}/confirm` | P | Guarantor confirms identity, consent and typed signature |
 
-**Pages:** `GuestDashboard.jsx`, `TenantSearch.jsx`, `PropertyView.jsx`, `LandlordProperties.jsx`, `PropertyDetailPage.jsx`, `PropertyForm`, `QuickEditPropertyModal.jsx`, `AdminListings.jsx`.
+## 6.6 Tenancies, Leases & Documents (Stage 3 · 30 ops)
 
----
-
-## 6. Applications & Drafts
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST /applications` | Tenant | **Exists (shape matches)** | Req: `{ propertyId, unitName?, notes?, occupants?, rentalHistory?, guarantorName?, ... }`. |
-| `GET /applications/me` | Tenant | **Exists (shape differs)** | Frontend expects `approved_at` and `offer_expires_at` (72h countdown) on approved applications. |
-| `GET /applications/landlord` | Landlord, Manager | **Exists (shape differs)** | Needs `manager` + `X-Acting-For` scoping. |
-| `PATCH /applications/:id/status` | Landlord, Manager (if permitted) | **Exists (shape differs)** | Mock auto-creates a `draft` lease and sets `offer_expires_at = +72h` on `approved`; backend does not yet set `offer_expires_at` or support `shortlisted` / `under_review` / `manager` permissions. |
-| `DELETE /applications/:id` | Tenant | **Exists (shape matches)** | Withdraw application. |
-| `DELETE /applications/landlord/:id` | Landlord | **Exists (shape matches)** | Delete application. |
-| `GET /applications/drafts` | Tenant | **Missing** | Currently `applicationOfferMock.listApplicationDrafts`. |
-| `POST /applications/drafts` | Tenant | **Missing** | Save in-progress application draft. |
-| `DELETE /applications/drafts/:id` | Tenant | **Missing** | Delete draft. |
-| `POST /applications/:id/guarantor-confirmation` | Landlord, Manager | **Missing** | Currently `guarantorMock`. Req: `{ applicationId, guarantorName, guarantorEmail, guarantorPhone }`. |
+| `POST` | `/api/tenants/invite` | L,M | Invite a tenant to a unit via single-use link (never password) |
+| `GET` | `/api/tenancies` | T,L,M | List tenancies in scope |
+| `GET` | `/api/tenancies/{id}` | T,L,M | Get tenancy details |
+| `POST` | `/api/tenancies/{id}/move-out-request` | T | Tenant requests move-out |
+| `POST` | `/api/tenancies/{id}/end` | L,M | End tenancy (blocked if unpaid invoices exist unless waived with reason) |
+| `GET` | `/api/tenancies/{id}/checklist` | T,L,M | Get move-in checklist |
+| `PUT` | `/api/tenancies/{id}/checklist` | T,L,M | Update move-in checklist items/photos/meters |
+| `POST` | `/api/tenancies/{id}/checklist/confirm` | T,L,M | Confirm move-in checklist |
+| `GET` | `/api/tenancies/{id}/inspections` | T,L,M | List move-in / move-out inspection reports |
+| `POST` | `/api/tenancies/{id}/inspections` | T,L,M | Create inspection report |
+| `POST` | `/api/tenancies/{id}/deposit-settlement` | L,M | Record deposit deductions and return amount |
+| `GET` | `/api/leases` | T,L,M | List leases in scope |
+| `POST` | `/api/leases` | L,M | Create lease from template (clauses 1-15 & 4 schedules) |
+| `GET` | `/api/leases/{id}` | T,L,M | Get lease with current version and signature trail |
+| `GET` | `/api/leases/{id}/versions` | T,L,M | List all immutable lease versions |
+| `GET` | `/api/leases/{id}/diff` | T,L,M | Diff two lease versions (from & to) |
+| `POST` | `/api/leases/{id}/send` | L,M | Send draft lease to tenant |
+| `POST` | `/api/leases/{id}/change-requests` | T | Request change on a specific clause |
+| `POST` | `/api/leases/{id}/revise` | L,M | Create revised version N+1 (allowed editable fields only) |
+| `POST` | `/api/leases/{id}/sign` | T,L,M | Sign lease (typed name, declaration, OTP; tenant first, landlord/permitted manager countersigns and locks) |
+| `POST` | `/api/leases/{id}/addenda` | L,T | Propose post-lock addendum |
+| `POST` | `/api/leases/{id}/addenda/{aid}/sign` | L,T | Sign proposed addendum |
+| `POST` | `/api/leases/{id}/renew` | L,M | Initiate lease renewal |
+| `POST` | `/api/leases/{id}/terminate` | L,M | Terminate lease with required reason |
+| `GET` | `/api/leases/{id}/pdf` | T,L,M,A | Signed URL for draft (watermarked) or executed lease PDF |
+| `GET` | `/api/documents` | T,L,M | List documents in scope |
+| `POST` | `/api/documents` | T,L,M | Create/attach document record |
+| `PATCH` | `/api/documents/{id}` | T,L,M | Update document metadata/sharing |
+| `DELETE` | `/api/documents/{id}` | T,L,M | Soft-delete document (signed leases/receipts protected) |
+| `GET` | `/api/documents/{id}/download` | T,L,M | Get signed download URL for document |
 
-**Pages:** `Application.jsx`, `TenantApplications.jsx`, `LandlordApplications.jsx`.
+## 6.7 Billing, Payments, Receipts & Finance (Stage 4 · 19 ops)
 
----
-
-## 7. Leases & Signatures
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST /leases/generate` | Landlord, Manager (if permitted) | **Exists (shape differs)** | Needs `manager` permission check (`create_leases`), `unit_id` / `unit_name`, and `payment_plan` (`annual | bi-annual | quarterly | monthly`). |
-| `GET /leases/me` | Tenant, Landlord, Manager | **Exists (shape differs)** | Needs `manager` + `X-Acting-For` scoping and `tenant_signed` / `landlord_signed` booleans. |
-| `GET /leases/:id` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns `{ lease }`. |
-| `PATCH /leases/:id/sign` | Tenant, Landlord, Manager (if permitted) | **Exists (shape differs)** | Needs `manager` permission (`sign_leases_as_landlord`). |
-| `PATCH /leases/:id` | Landlord, Manager | **Exists (shape matches)** | Updates lease status (e.g. `"ended"`). |
-| `POST /leases/:id/addendum` | Landlord, Manager | **Missing** | Currently `documentsMock`. Appends addendum to lease. |
-| `POST /leases/:id/move-out` | Tenant | **Missing** | Req: `{ moveOutDate, reason }`. |
+| `GET` | `/api/invoices` | T,L,M | List invoices in scope (status, type, date range, cursor) |
+| `POST` | `/api/invoices` | L,M | Create manual invoice with line items (kobo) |
+| `GET` | `/api/invoices/{id}` | T,L,M | Get invoice with lines |
+| `POST` | `/api/invoices/{id}/void` | L | Void unpaid invoice (reason required; paid invoices cannot be voided) |
+| `POST` | `/api/invoices/{id}/dispute` | T | Dispute invoice with reason |
+| `POST` | `/api/invoices/{id}/remind` | L,M | Send manual payment reminder |
+| `POST` | `/api/payments/initialize` | T | Initialize Paystack transaction from DB amounts & frozen 3% fee |
+| `GET` | `/api/payments/{reference}/status` | T | Verify pending payment with Paystack and apply idempotently |
+| `GET` | `/api/payments` | T | Tenant payment attempt history |
+| `POST` | `/api/webhooks/paystack` | P | Paystack webhook (raw body HMAC-SHA512, event-id idempotent) |
+| `GET` | `/api/receipts` | T,L,M | List receipts (tenant omits fee; landlord shows gross, fee, net) |
+| `GET` | `/api/receipts/{id}` | T,L,M | Get single receipt (tenant omits fee; ownership checked) |
+| `GET` | `/api/receipts/{id}/pdf` | T,L,M | Signed URL for role-appropriate receipt PDF |
+| `GET` | `/api/verify/receipt/{code}` | P | Public rate-limited receipt verification (no PII) |
+| `GET` | `/api/verify/agreement/{code}` | P | Public rate-limited lease agreement verification (no PII) |
+| `GET` | `/api/finance/performance` | L,M | Financial KPIs (gross, fees, net, collection rate, ageing, per-property) |
+| `GET` | `/api/finance/export` | L | Export financial ledger CSV (audited) |
+| `POST` | `/api/rent/record-payment` | None | Always 410 OFFLINE_PAYMENTS_DISABLED |
+| `GET` | `/api/rent/virtual-account` | T | Paystack Dedicated Virtual Account when PAYSTACK_DVA_ENABLED=true |
 
-**Pages:** `LeaseBuilderModal.jsx`, `TenantLeaseModal.jsx`, `Tenants.jsx`, `DocumentsPage.jsx`, `TenantHome.jsx`, `TenantDocuments.jsx`, `TenantApplications.jsx`.
+## 6.8 Maintenance (Stage 5 · 14 ops)
 
----
-
-## 8. Invoices & Receipts
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /rent/invoices` | Tenant, Landlord, Manager | **Exists (shape differs)** | Backend returns snake+camel fields; frontend expects `paid_amount`, `balance`, `invoice_type`, `receiptNumber`, `verificationCode`, and `manager` scoping. |
-| `GET /rent/invoice/application/:applicationId` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns single formatted invoice. |
-| `POST /rent/invoice` | Landlord, Manager (if permitted) | **Exists (shape differs)** | Frontend sends `invoice_type`, `deliveryChannel`, `items`; needs `manager` permission (`create_invoices`). |
-| `POST /rent/invoices/:id/void` | Landlord | **Missing** | Currently `ReceiptsPage` local/mock. Req: `{ reason }`. Sets status `void` (managers never permitted). |
-| `POST /rent/invoices/:id/dispute` | Tenant | **Missing** | Req: `{ reason }`. Flags invoice dispute for landlord/admin. |
-| `POST /rent/invoices/:id/remind` | Landlord, Manager | **Missing** | Currently `financePerformanceMock.sendOverdueReminder`. Req: `{ tenantId, invoiceId, bucket }`. |
-| `GET /finance/performance` | Landlord, Manager (if permitted) | **Missing** | Server-computed collection rate, vacancy loss, ageing buckets (permission `view_finance`). |
+| `GET` | `/api/maintenance` | T,L,M | List maintenance requests in scope |
+| `POST` | `/api/maintenance` | T,L,M | Create maintenance request with Nigerian categories & media |
+| `GET` | `/api/maintenance/{id}` | T,L,M | Get maintenance request with comments & media |
+| `POST` | `/api/maintenance/{id}/acknowledge` | L,M | Acknowledge request (stops response SLA clock) |
+| `POST` | `/api/maintenance/{id}/assign` | L,M | Assign assignee or vendor |
+| `POST` | `/api/maintenance/{id}/cost` | L,M | Record cost (above manager costLimitKobo creates approval request) |
+| `POST` | `/api/maintenance/{id}/status` | L,M | Transition maintenance status |
+| `POST` | `/api/maintenance/{id}/comments` | T,L,M | Add tenant or internal comment |
+| `POST` | `/api/maintenance/{id}/resolve` | L,M | Mark resolved (starts 7-day tenant confirm/auto-close window) |
+| `POST` | `/api/maintenance/{id}/confirm` | T | Tenant confirms resolution -> closed |
+| `POST` | `/api/maintenance/{id}/reopen` | T | Tenant reopens resolved request within 7 days |
+| `GET` | `/api/maintenance/recurring` | L,M | List recurring property services |
+| `POST` | `/api/maintenance/recurring` | L,M | Create recurring service schedule |
+| `PATCH` | `/api/maintenance/recurring/{id}` | L,M | Update or pause recurring service |
 
-**Pages:** `ReceiptsPage.jsx`, `TenantReceipts.jsx`, `TenantHome.jsx`, `PerformanceOverview.jsx`, `InvoiceBuilderModal.jsx`, `Tenants.jsx`.
+## 6.9 Chat & Support (Stage 5 · 13 ops)
 
----
-
-## 9. Payments (including Paystack)
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST /rent/pay/:invoiceId` | Tenant, Landlord, Manager | **Disabled (`410 Gone`)** | All rent and tenancy fees must be paid through Lodale checkout (`POST /payments/initialize`). Offline/direct payment recording returns `410 { code: "OFFLINE_PAYMENTS_DISABLED" }`. |
-| `POST /rent/invoices/:id/offline-payment` | Landlord, Manager | **Disabled (`410 Gone`)** | Offline/cash payment recording is disabled (`410 { code: "OFFLINE_PAYMENTS_DISABLED" }`). |
-| `POST /rent/receipts/:id/confirm` | Tenant | **Disabled (`410 Gone`)** | Offline payment confirmation is disabled (`410 { code: "OFFLINE_PAYMENTS_DISABLED" }`). |
-| `GET /fees/disclosure` | Authenticated | **Exists (shape matches)** | Returns active fee disclosure (`version, feeBps, feePercentLabel, text, textHash, acceptedForSession`). |
-| `POST /fees/disclosure/accept` | Landlord | **Exists (shape matches)** | Req: `{ version, accepted: true }`. Records session acceptance in `landlord_fee_acknowledgements` and clears `FEE_ACK_REQUIRED`. |
-| `GET /fees/acknowledgements` | Landlord | **Exists (shape matches)** | Returns the landlord's historical fee disclosure acceptances for Settings > Fees and payouts. |
-| `GET /admin/revenue` | Admin | **Exists (shape matches)** | Returns platform fee ledger revenue (`totalNetFeeKobo`, `thisMonthNetFeeKobo`, `byLandlord`). |
-| `POST /admin/transactions/export-csv` | Admin | **Exists (shape matches)** | Audited CSV export of transactions including `amount`, `fee`, `net`, and `fee_below_processing_cost`. |
-| `POST /payments/initialize` | Tenant | **Exists (shape matches)** | Paystack transaction initialization with 3% (`300` bps) platform fee split (`subaccount`, `transaction_charge`, `bearer`). |
-| `GET /payments/:reference/status` | Tenant, Landlord, Manager, Admin | **Missing** | Calls Paystack `GET /transaction/verify/:reference`, returns `{ status: "success"|"pending"|"failed", receiptId?, message? }`. |
-| `POST /webhooks/paystack` | Public (Paystack IP + HMAC) | **Missing** | Verifies `x-paystack-signature` (HMAC-SHA512), idempotently marks invoices paid, issues sequential receipt. |
-| `GET /banks` | Landlord | **Missing** | Proxies Paystack `GET /bank?country=nigeria`. |
-| `POST /payout-accounts/resolve` | Landlord | **Missing** | Proxies Paystack `GET /bank/resolve?account_number=&bank_code=`. |
-| `POST /payout-accounts` | Landlord | **Missing** | Requires password re-entry; creates Paystack subaccount (`POST /subaccount`) and saves `subaccount_code`. |
-| `GET /rent/virtual-account` | Tenant | **Missing** | Returns Dedicated Virtual Account (DVA) for tenancy if enabled on Paystack business account. |
-| `POST /refunds` | Admin (dual approval) | **Missing** | Initiates Paystack `POST /refund` for a transaction reference. |
+| `GET` | `/api/chat/threads` | Auth | List grouped chat threads with unread counts |
+| `POST` | `/api/chat/threads` | Auth | Create context-linked chat thread (only between linked parties) |
+| `GET` | `/api/chat/threads/{id}/messages` | Auth | Get thread messages (landlord blocked from private manager-tenant thread) |
+| `POST` | `/api/chat/threads/{id}/messages` | Auth | Send message in thread |
+| `POST` | `/api/chat/threads/{id}/attachments` | Auth | Attach uploaded file to thread |
+| `PATCH` | `/api/chat/threads/{id}/mute` | Auth | Mute/unmute thread |
+| `POST` | `/api/chat/threads/{id}/read` | Auth | Mark thread read |
+| `POST` | `/api/chat/threads/{id}/report` | Auth | Report thread/message to admin |
+| `POST` | `/api/chat/threads/{id}/add-landlord` | T | Tenant explicitly adds landlord to manager-tenant thread |
+| `GET` | `/api/support/tickets` | Auth | List user's support tickets |
+| `POST` | `/api/support/tickets` | Auth | Create support ticket |
+| `GET` | `/api/support/tickets/{id}` | Auth | Get support ticket and non-internal messages |
+| `POST` | `/api/support/tickets/{id}/messages` | Auth | Reply on support ticket |
 
-**Pages:** `TenantReceipts.jsx`, `TenantHome.jsx`, `PaymentCallback.jsx`, `ReceiptsPage.jsx`, `Settings.jsx`, `AdminPayments.jsx`.
+## 6.10 Managers (Stage 5 · 13 ops)
 
----
-
-## 10. Maintenance
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /maintenance` | Tenant, Landlord, Manager | **Exists (shape differs)** | Needs `unit_name`, `category`, `estimated_cost`, and `manager` scoping. |
-| `POST /maintenance` | Tenant | **Exists (shape differs)** | `TenantMaintenance.jsx` sends `{ title, category, urgency, description, attachments }`; backend expects `propertyId` and `priority`. |
-| `PATCH /maintenance/:id` | Landlord, Manager, Tenant | **Exists (shape differs)** | Backend restricts to `landlord`; frontend allows `manager` (within `costLimitNgn`) and `tenant` (confirm/reopen), plus `actual_cost`, `assignee`. |
-| `GET /maintenance/:id/comments` | Tenant, Landlord, Manager | **Missing** | Currently `tenantMaintenanceMock`. |
-| `POST /maintenance/:id/comments` | Tenant, Landlord, Manager | **Missing** | Req: `{ text }`. |
-| `GET /maintenance/recurring` | Landlord, Manager | **Missing** | Currently `recurringServicesMock`. |
-| `PATCH /maintenance/recurring/:id` | Landlord, Manager | **Missing** | Req: `{ paused: boolean }`. |
+| `GET` | `/api/managers` | L | List landlord's managers |
+| `POST` | `/api/managers` | L | Invite property manager with properties, permissions, costLimitKobo & exclusive flag |
+| `GET` | `/api/managers/{id}` | L | Get manager link detail |
+| `PATCH` | `/api/managers/{id}/permissions` | L | Update manager permissions and cost limit (immediate effect) |
+| `PATCH` | `/api/managers/{id}/properties` | L | Update assigned property scope |
+| `PATCH` | `/api/managers/{id}/status` | L | Suspend or reactivate manager |
+| `DELETE` | `/api/managers/{id}` | L | Remove manager (requires reassignTo when open maintenance exists) |
+| `GET` | `/api/managers/{id}/activity` | L | Manager action log (never message text) |
+| `GET` | `/api/managers/{id}/performance` | L | Manager performance metrics for this landlord only |
+| `GET` | `/api/manager/landlords` | M | Manager's active landlord links |
+| `GET` | `/api/approval-requests` | L,M | List pending/historical approval requests |
+| `POST` | `/api/approval-requests` | M | Request one-time or permanent permission/cost approval |
+| `POST` | `/api/approval-requests/{id}/respond` | L | Respond with approved_once, granted, or declined |
 
-**Pages:** `TenantMaintenance.jsx`, `LandlordMaintenance.jsx`.
+## 6.11 Reviews & Scores (Stage 5 · 5 ops)
 
----
-
-## 11. Chat, Attachments & Support
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /chat/conversations` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns `{ success: true, conversations }`. |
-| `GET /chat/:partnerId` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns `{ success: true, messages }`. |
-| `POST /chat` | Tenant, Landlord, Manager | **Exists (shape matches)** | Req: `{ receiverId, propertyId?, message }`. |
-| `DELETE /chat/:partnerId` | Tenant, Landlord, Manager | **Exists (shape matches)** | Deletes conversation. |
-| `POST /chat/attachments` | Tenant, Landlord, Manager | **Missing** | Currently `chatAttachmentMock`. Multipart image/PDF -> `{ id, name, url, type }`. |
-| `POST /chat/:partnerId/mute` | Tenant, Landlord, Manager | **Missing** | Mutes thread notifications. |
-| `POST /chat/:partnerId/report` | Tenant, Landlord, Manager | **Missing** | Req: `{ reason }`. Creates moderation flag. |
-| `POST /chat/:partnerId/add-landlord` | Tenant | **Missing** | Escalates manager thread to include landlord. |
-| `GET /support` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns user's support messages. |
-| `POST /support` | Tenant, Landlord, Manager | **Exists (shape matches)** | Req: `{ message }`. |
-| `GET /support/admin/threads` | Admin | **Exists (shape differs)** | Frontend expects `status`, `priority`, `assignee` fields on each thread. |
-| `POST /support/admin/reply` | Admin | **Exists (shape matches)** | Req: `{ userId, message }`. |
+| `GET` | `/api/reviews` | Auth | List visible reviews per visibility rules |
+| `POST` | `/api/reviews` | T,L | Submit double-blind review for an ended tenancy (one per side) |
+| `POST` | `/api/reviews/{id}/reply` | Auth | Subject replies once to a published review |
+| `POST` | `/api/reviews/{id}/flag` | Auth | Subject flags a review for admin moderation |
+| `GET` | `/api/scores/{userId}` | Auth | Role-gated computed score (stars, summary, components) |
 
-**Pages:** `TenantChat.jsx`, `Landllordchat.jsx`, `AdminSupportChat.jsx`.
+## 6.12 Notifications (Stage 1 · 9 ops)
 
----
-
-## 12. Notifications & Snooze
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /notifications` | Authenticated | **Exists (shape matches)** | Returns `{ success: true, notifications }`. |
-| `PATCH /notifications/:id/read` | Authenticated | **Exists (shape matches)** | `:id` or `'all'`. |
-| `DELETE /notifications/:id` | Authenticated | **Exists (shape matches)** | `:id` or `'all'`. |
-| `POST /notifications` | Authenticated | **Exists (shape matches)** | Req: `{ userId, type, title, message }`. |
-| `GET /notifications/snooze` | Landlord, Manager | **Missing** | Currently `localStorage` in `LandlordHome.jsx`. Res: `{ snoozed: Record<string, number> }`. |
-| `POST /notifications/snooze` | Landlord, Manager | **Missing** | Req: `{ key, until }`. |
+| `GET` | `/api/notifications` | Auth | List notifications (category, unread, since, cursor) |
+| `GET` | `/api/notifications/unread-counts` | Auth | Single source of truth unread & action counts per category |
+| `POST` | `/api/notifications/{id}/read` | Auth | Mark single notification read |
+| `POST` | `/api/notifications/read-all` | Auth | Mark all notifications read |
+| `DELETE` | `/api/notifications/{id}` | Auth | Soft-delete notification |
+| `POST` | `/api/notifications/seen` | Auth | Mark a page/category seen (stops pulse; resolves updates, keeps actions) |
+| `GET` | `/api/notifications/snooze` | L,M | Get active Needs Attention snoozes |
+| `POST` | `/api/notifications/snooze` | L,M | Snooze Needs Attention item |
+| `POST` | `/api/notifications/test` | Auth | Send test notification across all enabled channels |
 
-**Pages:** `DashboardLayout.jsx`, `LandlordHome.jsx`.
+## 6.13 Admin (Stage 6 · 59 ops)
 
----
-
-## 13. Ratings & Reviews
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
+| Method | Path | Roles | Summary |
 |---|---|---|---|
-| `GET /ratings/user/:userId` | Authenticated / Public | **Exists (shape differs)** | Backend supports UUID/`me`/email + `?type=`; should enforce double-blind visibility (hidden until both parties submit or 14 days pass). |
-| `POST /ratings` | Tenant, Landlord | **Exists (shape differs)** | Should enforce completed-lease-only & one review per side per lease. |
-| `POST /ratings/:id/reply` | Landlord, Tenant | **Missing** | Currently `profileReviewMock`. Req: `{ replyText }`. |
-| `POST /ratings/:id/flag` | Landlord, Tenant | **Missing** | Currently `profileReviewMock`. Req: `{ reason }`. |
-
-**Pages:** `ProfilePage.jsx`, `TenantProfile.jsx`, `LandlordApplications.jsx`, `Tenants.jsx`.
-
----
-
-## 14. Reminders
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `POST /reminders/run` (server cron) | System | **Missing** | Currently `reminderService.js` runs in browser; must become server cron for rent due (7d, 1d, overdue) and lease expiry (60d, 30d). |
-
-**Pages:** `reminderService.js` (should not run on client in live mode).
-
----
-
-## 15. Inspections
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `GET /inspections` | Tenant, Landlord, Manager | **Exists (shape matches)** | Returns inspections list. |
-| `POST /inspections` | Landlord, Manager, Tenant | **Exists (shape matches)** | Req: `{ propertyId, tenantId?, applicationId?, date, time?, location?, notes?, status? }`. |
-| `PATCH /inspections/:id` | Landlord, Manager, Tenant | **Exists (shape matches)** | Updates `status, date, time, location, notes`. |
-
-**Pages:** `InspectionCalendarModal.jsx`, `LandlordApplications.jsx`.
-
----
-
-## 16. Documents & Uploads
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `GET /documents` | Landlord, Manager | **Missing** | Currently `documentsMock`. Lists property/lease documents. |
-| `POST /documents` | Landlord, Manager | **Missing** | Upload document metadata + file. |
-| `PATCH /documents/:id` | Landlord, Manager | **Missing** | Req: `{ name?, sharedWithTenant?, deleted? }`. |
-| `GET /tenant/documents` | Tenant | **Missing** | Currently `tenantDocumentsMock`. |
-| `POST /tenant/documents` | Tenant | **Missing** | Upload reusable verification/application document. |
-| `PATCH /tenant/documents/:id` | Tenant | **Missing** | Req: `{ reuseInApplications: boolean }`. |
-
-**Pages:** `DocumentsPage.jsx`, `TenantDocuments.jsx`.
-
----
-
-## 17. Managers (Invites, Permissions, Approvals, Activity, Acting-For)
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `GET /managers` | Landlord | **Missing** | Currently `managersMock.listManagers`. |
-| `POST /managers/invite` | Landlord | **Missing** | Req: `{ name, email, phone, propertyIds, permissions, exclusive }`. |
-| `GET /managers/:id` | Landlord | **Missing** | Manager detail + scoped properties. |
-| `PATCH /managers/:id/permissions` | Landlord | **Missing** | Req: `{ permissions, exclusive }`. |
-| `PATCH /managers/:id/cost-limit` | Landlord | **Missing** | Req: `{ costLimitNgn }`. |
-| `PATCH /managers/:id/status` | Landlord | **Missing** | Req: `{ status: "active" | "suspended" }`. |
-| `DELETE /managers/:id` | Landlord | **Missing** | Remove manager access. |
-| `GET /managers/:id/activity` | Landlord | **Missing** | Scoped action log (never private chat content). |
-| `GET /managers/:id/performance` | Landlord | **Missing** | Response time, tasks closed, occupancy metrics. |
-| `GET /manager/landlords` | Manager | **Missing** | Returns landlords this manager acts for (`ActingForContext`). |
-| `GET /manager/approvals` | Manager, Landlord | **Missing** | Pending permission/action approval requests. |
-| `POST /manager/approvals` | Manager | **Missing** | Req: `{ permKey, target, note }`. |
-| `POST /landlord/manager-approvals/:id/respond` | Landlord | **Missing** | Req: `{ decision: "approved_once" | "granted" | "declined" }`. |
-
-**Pages:** `ManagersPage.jsx`, `ManagerDetailPage.jsx`, `ActingForContext.jsx`, `usePermissions.js`.
-
----
-
-## 18. Admin
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `GET /admin/properties/pending` | Admin | **Exists (shape matches)** | Also aliased at `GET /admin/properties`. |
-| `GET /admin/properties/requests` | Admin | **Exists (shape matches)** | Deletion/suspension requests. |
-| `POST /admin/properties/:id/review` | Admin | **Exists (shape matches)** | Req: `{ action: "approve"|"reject"|"request_info", reason?, notes? }`. |
-| `POST /admin/properties/:id/approve-deletion` | Admin | **Exists (shape matches)** | Soft-deletes property. |
-| `POST /admin/properties/:id/reject-deletion` | Admin | **Exists (shape matches)** | Clears deletion request. |
-| `POST /admin/properties/:id/approve-suspension` | Admin | **Exists (shape matches)** | Suspends listing. |
-| `POST /admin/properties/:id/reject-suspension` | Admin | **Exists (shape matches)** | Clears suspension request. |
-| `GET /admin/users` | Admin | **Exists (shape differs)** | Backend returns `role: 'Landlord'` capitalized; frontend expects `primary_role` / lowercase + `nin` last-4 + `pendingIdDoc` join. |
-| `PATCH /admin/users/:id/status` | Admin | **Exists (shape matches)** | Req: `{ status, reason? }`. |
-| `DELETE /admin/users/:id` | Admin | **Exists (shape matches)** | Moves user to Recycle Bin (blocked if active tenancy). |
-| `GET /admin/recycle-bin` | Admin | **Exists (shape matches)** | `{ deletedUsers, deletedProperties }`. |
-| `POST /admin/recycle-bin/restore` | Admin | **Exists (shape matches)** | Req: `{ itemType, itemId, restorationFee?, isFeePaidManually? }`. |
-| `GET /admin/verifications` | Admin | **Missing** | List `alternative_id` & `name_correction` verification requests. |
-| `PATCH /admin/verifications/:id` | Admin | **Missing** | Req: `{ status: "approved"|"rejected", note? }`. |
-| `GET /admin/reviews` | Admin | **Missing** | Flagged reviews moderation queue. |
-| `POST /admin/reviews/:id/moderate` | Admin | **Missing** | Req: `{ decision: "kept"|"hidden"|"evidence_requested", reason? }`. |
-| `GET /admin/transactions` | Admin | **Missing** | Platform-wide payment transactions & disputes. |
-| `POST /admin/transactions/:id/refund` | Admin | **Missing** | Triggers Paystack refund + audit log (dual approval). |
-| `GET /admin/audit-log` | Admin | **Missing** | Append-only audit log entries (filterable by action/date/search). |
-| `POST /admin/audit-log` | Admin | **Missing** | Server writes audit logs automatically; endpoint for client-recorded views/exports if needed. |
-| `GET /admin/health` | Admin | **Missing** | NIN provider, Paystack webhook, DB latency, queue depth. |
-| `GET /admin/settings` | Admin | **Missing** | Returns all 6 platform setting sections + version history. |
-| `PUT /admin/settings/:section` | Admin | **Missing** | Saves setting version (requires 2nd admin for risky sections). |
-| `POST /admin/settings/:section/rollback` | Admin | **Missing** | Restores prior settings version. |
-
-**Pages:** `AdminOverview.jsx`, `AdminUsers.jsx`, `AdminListings.jsx`, `AdminRequests.jsx`, `AdminReviews.jsx`, `AdminSupportChat.jsx`, `AdminPayments.jsx`, `AdminAuditLog.jsx`, `AdminSettings.jsx`, `AdminRecycleBin.jsx`.
-
----
-
-## 19. Public
-
-| Method & Path | Roles | Status vs Backend | Differences / Notes |
-|---|---|---|---|
-| `GET /receipts/verify/:code` | Public | **Missing** | Currently `receiptVerificationMock`. Res: `{ found: boolean, receipt?: { code, receiptNumber, amount, date, propertyName } }`. |
-| `GET /health` | Public | **Exists (shape matches)** | Backend `/api/health`. |
-| `GET /properties` & `GET /properties/:id` | Public | **Exists (shape differs)** | Used by `GuestDashboard.jsx` (`/explore`) and `PropertyView.jsx` (`/listings/:id`). |
-
-**Pages:** `VerifyReceiptPage.jsx`, `GuestDashboard.jsx`, `PropertyView.jsx`.
+| `GET` | `/api/admin/overview` | A | Admin overview KPIs, needs-attention counts, sign-up series, service health |
+| `GET` | `/api/admin/users` | A | Search/filter users (q, role, status, needsIdReview) |
+| `GET` | `/api/admin/users/{id}` | A | User detail |
+| `POST` | `/api/admin/users/{id}/suspend` | A | Suspend user with reason & duration (audited) |
+| `POST` | `/api/admin/users/{id}/reactivate` | A | Reactivate user (audited) |
+| `POST` | `/api/admin/users/{id}/password-reset` | A | Trigger password reset email (audited) |
+| `POST` | `/api/admin/users/{id}/resend-verification` | A | Resend email verification (audited) |
+| `DELETE` | `/api/admin/users/{id}` | A | Soft-delete user (blocked with active tenancy, self, or last senior admin) |
+| `GET` | `/api/admin/verifications` | A | List alternative-ID verification queue |
+| `GET` | `/api/admin/verifications/{id}/document` | A | Short-lived signed URL for alternative ID document (audited view) |
+| `POST` | `/api/admin/verifications/{id}/approve` | A | Approve alternative ID verification (audited) |
+| `POST` | `/api/admin/verifications/{id}/reject` | A | Reject alternative ID verification with reason (audited) |
+| `GET` | `/api/admin/listings` | A | List All or Flagged listings |
+| `GET` | `/api/admin/listings/{id}` | A | Inspect listing + screening record |
+| `POST` | `/api/admin/listings/{id}/approve` | A | Approve listing -> live (audited) |
+| `POST` | `/api/admin/listings/{id}/request-changes` | A | Request changes with reason (audited) |
+| `POST` | `/api/admin/listings/{id}/reject` | A | Reject listing with reason (audited) |
+| `POST` | `/api/admin/listings/{id}/pause` | A | Pause listing (audited) |
+| `POST` | `/api/admin/listings/{id}/take-down` | A | Take down listing with reason (audited) |
+| `POST` | `/api/admin/listings/{id}/feature` | A | Toggle featured status (audited) |
+| `GET` | `/api/admin/listings/spot-check` | A | Random sample of auto-approved live listings |
+| `GET` | `/api/admin/reviews` | A | List flagged/all reviews |
+| `POST` | `/api/admin/reviews/{id}/moderate` | A | Moderate review (keep, hide, request_evidence, warn, escalate; never edits text) |
+| `GET` | `/api/admin/support` | A | List support tickets |
+| `GET` | `/api/admin/support/{id}` | A | Get support ticket including internal notes |
+| `POST` | `/api/admin/support/{id}/reply` | A | Send user-visible admin reply |
+| `POST` | `/api/admin/support/{id}/assign` | A | Assign ticket to admin |
+| `POST` | `/api/admin/support/{id}/priority` | A | Update ticket priority |
+| `POST` | `/api/admin/support/{id}/resolve` | A | Resolve support ticket |
+| `POST` | `/api/admin/support/{id}/note` | A | Add internal admin note (never returned to user) |
+| `GET` | `/api/admin/saved-replies` | A | List admin saved replies |
+| `POST` | `/api/admin/saved-replies` | A | Create admin saved reply |
+| `GET` | `/api/admin/payments/stats` | A | Platform income, gross volume, fee stats |
+| `GET` | `/api/admin/payments` | A | List transactions with fee, net & feeBelowProcessingCost flag |
+| `GET` | `/api/admin/payments/{id}` | A | Transaction detail (never card details) |
+| `GET` | `/api/admin/payouts` | A | List landlord payouts |
+| `GET` | `/api/admin/disputes` | A | List payment/invoice disputes |
+| `POST` | `/api/admin/refunds` | A | Request refund (maker step) |
+| `POST` | `/api/admin/refunds/{id}/approve` | A | Approve & execute refund (checker step: different admin; proportional fee reversal) |
+| `POST` | `/api/admin/refunds/{id}/reject` | A | Reject refund request |
+| `POST` | `/api/admin/payments/reconcile` | A | Trigger reconciliation against Paystack (audited) |
+| `GET` | `/api/admin/payments/export` | A | Export transactions CSV (audited) |
+| `GET` | `/api/admin/audit-log` | A senior | List append-only audit logs (reading is itself audited) |
+| `GET` | `/api/admin/audit-log/{id}` | A senior | Get single audit log entry (audited) |
+| `GET` | `/api/admin/audit-log/export` | A senior | Export audit logs CSV (audited) |
+| `GET` | `/api/admin/settings/{key}` | A | Get active & pending platform settings for key |
+| `PUT` | `/api/admin/settings/{key}` | A | Update platform settings (risky keys enter pending_approval) |
+| `POST` | `/api/admin/settings/{key}/approve` | A senior | Second-admin approve risky settings change |
+| `POST` | `/api/admin/settings/{key}/reject` | A senior | Reject pending settings change |
+| `GET` | `/api/admin/settings/{key}/versions` | A | List version history for settings key |
+| `POST` | `/api/admin/settings/{key}/rollback` | A senior | Rollback settings key to previous version |
+| `GET` | `/api/admin/admins` | A senior | List admin users |
+| `POST` | `/api/admin/admins/invite` | A senior | Invite new admin (no NIN; 7-day hashed token) |
+| `PATCH` | `/api/admin/admins/{id}` | A senior | Change admin role (protects last senior admin) |
+| `DELETE` | `/api/admin/admins/{id}` | A senior | Remove admin (protects last senior admin) |
+| `GET` | `/api/admin/recycle-bin` | A | List soft-deleted items with 30-day countdown |
+| `POST` | `/api/admin/recycle-bin/{type}/{id}/restore` | A | Restore soft-deleted item (audited) |
+| `DELETE` | `/api/admin/recycle-bin/{type}/{id}` | A | Permanent delete with reason & typed confirmation (financial/signed records never purged) |
+| `GET` | `/api/admin/health` | A | Detailed service health (DB, identity, Paystack, job runs) |
 

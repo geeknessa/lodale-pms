@@ -21,7 +21,8 @@
     "db:reset:test": "node src/db/migrate.js reset-test",
     "admin:create": "node src/scripts/createAdmin.js",
     "paystack:test-webhook": "node src/scripts/testPaystackWebhook.js",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand"
+    "test": "node tests/runAll.js",
+    "qa:contract": "node --test tests/contract.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
