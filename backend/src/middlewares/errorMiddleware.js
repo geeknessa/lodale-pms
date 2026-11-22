@@ -1,29 +1,57 @@
-export const errorHandler = (err, req, res, _next) => {
-  console.error('[Error Middleware]:', req.method, req.originalUrl, '-', err.message || err);
-  if (err.stack) console.error('[Error Middleware Stack]:', err.stack);
-  if (req.body && Object.keys(req.body).length > 0) {
-    try {
-      const sanitizedBody = { ...req.body };
-      const sensitiveKeys = ['password', 'currentPassword', 'newPassword', 'token', 'bank_account_number', 'tax_id', 'bankAccountNumber', 'taxId'];
-      for (const key of sensitiveKeys) {
-        if (key in sanitizedBody) {
-          sanitizedBody[key] = '[REDACTED]';
-        }
-      }
-      console.error('[Error Middleware Body]:', JSON.stringify(sanitizedBody).substring(0, 500));
-    } catch (_e) {
-      console.error('[Error Middleware Body]: [Unserializable]');
-    }
-  }
+import { logError } from "../utils/logger.js";
 
+const DEFAULT_CODE_BY_STATUS = {
+  400: "VALIDATION_ERROR",
+  401: "UNAUTHENTICATED",
+  403: "FORBIDDEN",
+  404: "NOT_FOUND",
+  409: "CONFLICT",
+  410: "OFFLINE_PAYMENTS_DISABLED",
+  413: "FILE_TOO_LARGE",
+  415: "FILE_TYPE_NOT_ALLOWED",
+  422: "VALIDATION_ERROR",
+  429: "RATE_LIMITED",
+};
+
+export function createApiError(statusCode, code, message, details = {}) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.code = code;
+  err.details = details;
+  return err;
+}
+
+export const errorHandler = (err, req, res, _next) => {
   const statusCode = err.status || err.statusCode || (res.statusCode !== 200 ? res.statusCode : 500);
-  
-  const isPayloadTooLarge = err.type === 'entity.too.large' || statusCode === 413;
-  
+  const isPayloadTooLarge = err.type === "entity.too.large" || statusCode === 413;
+  const code = isPayloadTooLarge
+    ? "FILE_TOO_LARGE"
+    : err.code || DEFAULT_CODE_BY_STATUS[statusCode] || "INTERNAL_ERROR";
+
+  const message = isPayloadTooLarge
+    ? "Request payload exceeds the maximum allowed size."
+    : err.message || "An unexpected server error occurred";
+
+  const details = err.details && typeof err.details === "object" ? err.details : {};
+
+  logError("http.error", {
+    requestId: req.requestId,
+    method: req.method,
+    url: req.originalUrl,
+    statusCode,
+    code,
+    message,
+  });
+
   res.status(statusCode).json({
-    error: isPayloadTooLarge 
-      ? 'Request payload exceeds the maximum 50MB limit. Please compress or remove large images/documents and try again.' 
-      : (err.message || 'An unexpected server error occurred'),
-    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
+    error: {
+      code,
+      message,
+      details,
+    },
+    // Top-level compatibility fields for legacy callers
+    code,
+    message,
+    ...(process.env.NODE_ENV === "development" && err.stack ? { stack: err.stack } : {}),
   });
 };

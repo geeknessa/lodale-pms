@@ -142,20 +142,25 @@ router.post("/disclosure/accept", requireAuth, async (req, res, next) => {
   }
 });
 
-router.get("/acknowledgements", requireAuth, async (req, res, next) => {
+const listAcceptancesHandler = async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, session_id, fee_version, fee_bps, accepted_at, ip, disclosure_text_hash
+      `SELECT id, session_id AS "sessionId", fee_version AS "feeVersion", fee_bps AS "feeBps",
+              accepted_at AS "acceptedAt", ip, disclosure_text_hash AS "disclosureTextHash",
+              session_id, fee_version, fee_bps, accepted_at, disclosure_text_hash
        FROM landlord_fee_acknowledgements
        WHERE user_id = $1
        ORDER BY accepted_at DESC
        LIMIT 50`,
       [req.user.id]
     );
-    res.json({ acknowledgements: rows });
+    res.json({ items: rows, nextCursor: null, total: rows.length, acceptances: rows, acknowledgements: rows });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.get("/acceptances", requireAuth, listAcceptancesHandler);
+router.get("/acknowledgements", requireAuth, listAcceptancesHandler);
 
 export default router;

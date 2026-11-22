@@ -1,6 +1,6 @@
 import express from "express";
 import { z } from "zod";
-import { withTransaction } from "../db/db.js";
+import { pool, withTransaction } from "../db/db.js";
 import { invalidateUserStatusCache, optionalAuth, requireAuth } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -79,6 +79,27 @@ const handleAlternativeId = asyncHandler(async (req, res) => {
     submittedAt: created.submitted_at,
   });
 });
+
+router.get(
+  "/me",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT id, type, document_type AS "documentType", document_kind AS "documentKind",
+              document_file_id AS "documentFileId", status, reason, review_note AS "reviewNote",
+              submitted_at AS "submittedAt", reviewed_at AS "reviewedAt"
+       FROM verification_requests
+       WHERE user_id = $1
+       ORDER BY submitted_at DESC`,
+      [req.user.id]
+    );
+    res.json({
+      verificationStatus: req.user.id_verification_status,
+      latest: rows[0] || null,
+      items: rows,
+    });
+  })
+);
 
 router.post("/", requireAuth, validate({ body: altIdSchema }), handleAlternativeId);
 router.post("/alternative-id", requireAuth, validate({ body: altIdSchema }), handleAlternativeId);

@@ -9,6 +9,8 @@ import { verifyAndConsumeIdentityToken } from "../services/identityProvider.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
 import { invalidateUserStatusCache } from "../middlewares/authMiddleware.js";
 import { getActiveFeeSettings } from "../services/paymentSettlementService.js";
+import { audit } from "../utils/audit.js";
+import { buildOtpAuthUri, decryptSecret, encryptSecret, generateTotpSecret, verifyTotpCode } from "../utils/totp.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 if (!JWT_SECRET) {
@@ -78,10 +80,14 @@ export const authController = {
       phone = "",
       identityToken,
       inviteToken = null,
+      consent,
       consentAccepted = true,
       consentPolicyVersion = "2026-v1",
+      over18,
       over18Confirmed = true,
     } = req.body;
+    const isConsentAccepted = consent !== undefined ? Boolean(consent) : Boolean(consentAccepted);
+    const isOver18Confirmed = over18 !== undefined ? Boolean(over18) : Boolean(over18Confirmed);
 
     let finalEmail = String(email || "").trim().toLowerCase();
     let finalPhone = String(phone || "").trim();
@@ -129,7 +135,7 @@ export const authController = {
     let verifiedAt = null;
 
     if (identityToken) {
-      const idPayload = verifyAndConsumeIdentityToken(identityToken);
+      const idPayload = await verifyAndConsumeIdentityToken(identityToken, pool);
       verifiedFullName = idPayload.fullName;
       ninHash = idPayload.ninHash;
       ninLast4 = idPayload.ninLast4;
@@ -189,9 +195,9 @@ export const authController = {
           ninLast4,
           verifiedFullName,
           verifiedAt,
-          consentAccepted ? new Date() : null,
+          isConsentAccepted ? new Date() : null,
           consentPolicyVersion,
-          over18Confirmed ? new Date() : null,
+          isOver18Confirmed ? new Date() : null,
         ]
       );
       const u = rows[0];
@@ -304,7 +310,9 @@ export const authController = {
     }
 
     if (Number(user.failed_login_attempts || 0) > 0 || user.locked_until) {
-      await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = $1`, [user.id]);
+      await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = $1`, [user.id]);
+    } else {
+      await pool.query(`UPDATE users SET last_login_at = NOW() WHERE id = $1`, [user.id]);
     }
 
     const { rawToken: refreshToken, familyId } = await withTransaction((tx) => issueRefreshToken(tx, user.id, req));
@@ -528,9 +536,344 @@ export const authController = {
 
   toggle2fa: asyncHandler(async (req, res) => {
     const enabled = Boolean(req.body.enabled);
+    if (!enabled && String(req.user.primary_role || req.user.role).toLowerCase() === "admin") {
+      return res.status(403).json({
+        error: { code: "FORBIDDEN", message: "Two-factor authentication cannot be disabled for administrator accounts.", details: {} },
+        code: "FORBIDDEN",
+        message: "Two-factor authentication cannot be disabled for administrator accounts.",
+      });
+    }
     await pool.query(`UPDATE users SET two_factor_enabled = $1 WHERE id = $2`, [enabled, req.user.id]);
     invalidateUserStatusCache(req.user.id);
     res.json({ ok: true, twoFactorEnabled: enabled });
+  }),
+
+  adminLogin: asyncHandler(async (req, res) => {
+    const { email, password, totpCode } = req.body || {};
+    const genericErr = {
+      error: { code: "UNAUTHENTICATED", message: "Invalid email or password.", details: {} },
+      code: "UNAUTHENTICATED",
+      message: "Invalid email or password.",
+    };
+    const user = await UserModel.findByEmail(email);
+    if (!user || user.deleted_at) return res.status(401).json(genericErr);
+
+    const primaryRole = String(user.primary_role || user.role || "").toLowerCase();
+    // Strict login separation: non-admin accounts rejected with identical generic message
+    if (primaryRole !== "admin") return res.status(401).json(genericErr);
+
+    if (user.locked_until && new Date(user.locked_until) > new Date()) {
+      return res.status(429).json({
+        error: { code: "RATE_LIMITED", message: "Too many failed login attempts. Please try again later.", details: {} },
+        code: "RATE_LIMITED",
+      });
+    }
+
+    const isMatch = user.password_hash ? await bcrypt.compare(password, user.password_hash).catch(() => false) : false;
+    if (!isMatch) {
+      const attempts = Number(user.failed_login_attempts || 0) + 1;
+      const lockUntil = attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null;
+      await pool.query(`UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3`, [attempts, lockUntil, user.id]);
+      return res.status(401).json(genericErr);
+    }
+
+    const status = String(user.account_status || "active").toLowerCase();
+    if (status !== "active") {
+      return res.status(403).json({
+        error: { code: "FORBIDDEN", message: "Account is not active.", details: {} },
+        code: "FORBIDDEN",
+      });
+    }
+
+    // If admin has a configured TOTP secret, enforce 2FA challenge unless valid totpCode supplied inline
+    if (user.two_factor_secret_enc) {
+      const secret = decryptSecret(user.two_factor_secret_enc);
+      if (!totpCode || !verifyTotpCode(secret, totpCode)) {
+        const challengeToken = jwt.sign(
+          { typ: "admin_2fa_challenge", sub: user.id, email: user.email },
+          JWT_SECRET,
+          { expiresIn: "5m" }
+        );
+        return res.status(200).json({
+          requiresTwoFactor: true,
+          challengeToken,
+          message: "Enter the 6-digit code from your authenticator app.",
+        });
+      }
+    }
+
+    await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = $1`, [user.id]);
+    const { rawToken: refreshToken, familyId } = await withTransaction((tx) => issueRefreshToken(tx, user.id, req));
+    const token = jwt.sign(
+      {
+        sub: user.id,
+        id: user.id,
+        email: user.email,
+        role: "admin",
+        primary_role: "admin",
+        tv: Number(user.token_version || 0),
+        sid: familyId,
+        tfaVerified: true,
+      },
+      JWT_SECRET,
+      { expiresIn: ACCESS_TTL }
+    );
+    res.json({
+      user: sanitizeUser(user),
+      token,
+      refreshToken,
+      feeAckRequired: false,
+      twoFactorVerified: true,
+    });
+  }),
+
+  setup2fa: asyncHandler(async (req, res) => {
+    const user = await UserModel.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: { code: "NOT_FOUND", message: "User not found.", details: {} } });
+    const secret = generateTotpSecret();
+    const enc = encryptSecret(secret);
+    await pool.query(`UPDATE users SET two_factor_secret_enc = $1 WHERE id = $2`, [enc, user.id]);
+    res.json({
+      secret,
+      otpauthUrl: buildOtpAuthUri(user.email, secret),
+    });
+  }),
+
+  enable2fa: asyncHandler(async (req, res) => {
+    const { code } = req.body || {};
+    const { rows } = await pool.query(`SELECT id, two_factor_secret_enc FROM users WHERE id = $1 AND deleted_at IS NULL`, [req.user.id]);
+    const user = rows[0];
+    if (!user || !user.two_factor_secret_enc) {
+      return res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Run 2FA setup before enabling.", details: {} },
+        code: "VALIDATION_ERROR",
+      });
+    }
+    const secret = decryptSecret(user.two_factor_secret_enc);
+    if (!verifyTotpCode(secret, code)) {
+      return res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid 6-digit verification code.", details: {} },
+        code: "VALIDATION_ERROR",
+      });
+    }
+    await pool.query(`UPDATE users SET two_factor_enabled = TRUE WHERE id = $1`, [user.id]);
+    invalidateUserStatusCache(user.id);
+    await audit.record(pool, {
+      actorId: user.id,
+      actorRole: req.user.role,
+      action: "TWO_FACTOR_ENABLED",
+      entity: "user",
+      entityId: user.id,
+      ip: req.ip,
+    });
+    res.json({ ok: true, twoFactorEnabled: true });
+  }),
+
+  disable2fa: asyncHandler(async (req, res) => {
+    if (String(req.user.primary_role || req.user.role).toLowerCase() === "admin") {
+      return res.status(403).json({
+        error: { code: "FORBIDDEN", message: "Two-factor authentication cannot be disabled for admins.", details: {} },
+        code: "FORBIDDEN",
+      });
+    }
+    await pool.query(`UPDATE users SET two_factor_enabled = FALSE, two_factor_secret_enc = NULL WHERE id = $1`, [req.user.id]);
+    invalidateUserStatusCache(req.user.id);
+    await audit.record(pool, {
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: "TWO_FACTOR_DISABLED",
+      entity: "user",
+      entityId: req.user.id,
+      ip: req.ip,
+    });
+    res.json({ ok: true, twoFactorEnabled: false });
+  }),
+
+  verify2fa: asyncHandler(async (req, res) => {
+    const { challengeToken, code } = req.body || {};
+    let decoded;
+    try {
+      decoded = jwt.verify(challengeToken, JWT_SECRET);
+    } catch {
+      return res.status(401).json({
+        error: { code: "TOKEN_EXPIRED", message: "Two-factor challenge expired. Sign in again.", details: {} },
+        code: "TOKEN_EXPIRED",
+      });
+    }
+    if (decoded.typ !== "admin_2fa_challenge" || !decoded.sub) {
+      return res.status(401).json({
+        error: { code: "UNAUTHENTICATED", message: "Invalid two-factor challenge.", details: {} },
+        code: "UNAUTHENTICATED",
+      });
+    }
+    const { rows: uRows } = await pool.query(`SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL`, [decoded.sub]);
+    const user = uRows[0];
+    if (!user || !user.two_factor_secret_enc) {
+      return res.status(401).json({
+        error: { code: "UNAUTHENTICATED", message: "Invalid two-factor challenge.", details: {} },
+        code: "UNAUTHENTICATED",
+      });
+    }
+    const secret = decryptSecret(user.two_factor_secret_enc);
+    if (!verifyTotpCode(secret, code)) {
+      return res.status(401).json({
+        error: { code: "TWO_FACTOR_REQUIRED", message: "Invalid 6-digit verification code.", details: {} },
+        code: "TWO_FACTOR_REQUIRED",
+      });
+    }
+    await pool.query(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = NOW() WHERE id = $1`, [user.id]);
+    const { rawToken: refreshToken, familyId } = await withTransaction((tx) => issueRefreshToken(tx, user.id, req));
+    const role = String(user.primary_role || user.role || "admin").toLowerCase();
+    const token = jwt.sign(
+      {
+        sub: user.id,
+        id: user.id,
+        email: user.email,
+        role,
+        primary_role: role,
+        tv: Number(user.token_version || 0),
+        sid: familyId,
+        tfaVerified: true,
+      },
+      JWT_SECRET,
+      { expiresIn: ACCESS_TTL }
+    );
+    res.json({
+      user: sanitizeUser(user),
+      token,
+      refreshToken,
+      feeAckRequired: false,
+      twoFactorVerified: true,
+    });
+  }),
+
+  resendEmailVerification: asyncHandler(async (req, res) => {
+    const user = await UserModel.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: { code: "NOT_FOUND", message: "User not found.", details: {} } });
+    if (user.email_verified_at) {
+      return res.json({ ok: true, alreadyVerified: true });
+    }
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    await pool.query(
+      `INSERT INTO email_verifications (user_id, token_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '24 hours')`,
+      [user.id, sha256(rawToken)]
+    );
+    await dispatchNotification({
+      userId: user.id,
+      email: user.email,
+      channels: ["email"],
+      type: "email_verification",
+      title: "Verify your Lodale email",
+      body: `Verify your email address (valid 24 hours): /verify-email?token=${rawToken}`,
+      metadata: { emailVerifyToken: rawToken },
+    });
+    res.json({ ok: true, message: "Verification email sent." });
+  }),
+
+  verifyEmail: asyncHandler(async (req, res) => {
+    const { token } = req.body || {};
+    const tokenHash = sha256(token);
+    const outcome = await withTransaction(async (tx) => {
+      const { rows } = await tx.query(
+        `SELECT * FROM email_verifications WHERE token_hash = $1 FOR UPDATE`,
+        [tokenHash]
+      );
+      if (rows.length === 0 || rows[0].used_at || new Date(rows[0].expires_at) < new Date()) {
+        return { error: "Invalid or expired verification token." };
+      }
+      await tx.query(`UPDATE email_verifications SET used_at = NOW() WHERE id = $1`, [rows[0].id]);
+      await tx.query(`UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`, [rows[0].user_id]);
+      return { ok: true };
+    });
+    if (outcome.error) {
+      return res.status(400).json({ error: { code: "VALIDATION_ERROR", message: outcome.error, details: {} }, code: "VALIDATION_ERROR" });
+    }
+    res.json({ ok: true, verified: true });
+  }),
+
+  changePassword: asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    const user = await UserModel.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: { code: "NOT_FOUND", message: "User not found.", details: {} } });
+    const match = user.password_hash ? await bcrypt.compare(currentPassword, user.password_hash).catch(() => false) : false;
+    if (!match) {
+      return res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Current password is incorrect.", details: {} },
+        code: "VALIDATION_ERROR",
+      });
+    }
+    const hashed = await bcrypt.hash(newPassword, 12);
+    const currentFamily = req.user.sid || null;
+    await withTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE users SET password_hash = $1, token_version = token_version + 1, updated_at = NOW() WHERE id = $2`,
+        [hashed, user.id]
+      );
+      await tx.query(
+        `UPDATE refresh_tokens SET revoked_at = NOW(), revoked_reason = 'password_change'
+         WHERE user_id = $1 AND revoked_at IS NULL AND ($2::text IS NULL OR family_id::text <> $2)`,
+        [user.id, currentFamily]
+      );
+      await audit.record(tx, {
+        actorId: user.id,
+        actorRole: req.user.role,
+        action: "PASSWORD_CHANGED",
+        entity: "user",
+        entityId: user.id,
+        ip: req.ip,
+      });
+      await dispatchNotification(
+        {
+          userId: user.id,
+          email: user.email,
+          channels: ["in_app", "email"],
+          type: "password_changed",
+          eventType: "password_changed",
+          kind: "update",
+          category: "security",
+          title: "Your password was changed",
+          body: "Your Lodale account password was updated. All other sessions were signed out.",
+        },
+        tx
+      );
+    });
+    invalidateUserStatusCache(user.id);
+    res.json({ ok: true, message: "Password updated and other sessions revoked." });
+  }),
+
+  listSessions: asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT DISTINCT ON (family_id)
+              family_id AS id, ip, user_agent, created_at, expires_at
+       FROM refresh_tokens
+       WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+       ORDER BY family_id, created_at DESC`,
+      [req.user.id]
+    );
+    const currentSid = String(req.user.sid || "");
+    const items = rows.map((r) => ({
+      id: r.id,
+      ip: r.ip,
+      userAgent: r.user_agent,
+      createdAt: r.created_at,
+      expiresAt: r.expires_at,
+      current: String(r.id) === currentSid,
+    }));
+    res.json({ items, nextCursor: null, total: items.length });
+  }),
+
+  revokeSession: asyncHandler(async (req, res) => {
+    const { rowCount } = await pool.query(
+      `UPDATE refresh_tokens
+       SET revoked_at = NOW(), revoked_reason = 'user_revoked'
+       WHERE user_id = $1 AND family_id::text = $2 AND revoked_at IS NULL`,
+      [req.user.id, req.params.id]
+    );
+    if (rowCount === 0) {
+      return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found.", details: {} }, code: "NOT_FOUND" });
+    }
+    res.json({ ok: true, revoked: true });
   }),
 
   getMe: asyncHandler(async (req, res) => {
@@ -552,11 +895,38 @@ export const authController = {
     } else if (user.primary_role === "tenant") {
       await ProfileModel.createEmptyTenantProfile(user.id);
     }
+
+    let managerLinks = [];
+    if (user.primary_role === "manager") {
+      const { rows: mRows } = await pool.query(
+        `SELECT ma.id, ma.landlord_id AS "landlordId", ma.status, ma.exclusive,
+                CONCAT(u.first_name, ' ', u.last_name) AS "landlordName"
+         FROM manager_access ma
+         JOIN users u ON u.id = ma.landlord_id
+         WHERE ma.manager_user_id = $1 AND LOWER(ma.status::text) = 'active' AND ma.deleted_at IS NULL`,
+        [user.id]
+      );
+      managerLinks = mRows;
+    }
+
+    const { rows: unreadRows } = await pool.query(
+      `SELECT COALESCE(category, 'system') AS category, COUNT(*)::int AS cnt
+       FROM notifications
+       WHERE user_id = $1 AND deleted_at IS NULL AND resolved_at IS NULL AND (is_read = FALSE OR kind = 'action')
+       GROUP BY COALESCE(category, 'system')`,
+      [user.id]
+    );
+    const unreadCounts = { total: 0 };
+    for (const r of unreadRows) {
+      unreadCounts[r.category] = r.cnt;
+      unreadCounts.total += r.cnt;
+    }
+
     const safeUser = {
       ...sanitizeUser(user),
       feeAckRequired,
       feeSettingsVersion: feeVersion,
     };
-    res.json({ user: safeUser, feeAckRequired, feeSettingsVersion: feeVersion });
+    res.json({ user: safeUser, feeAckRequired, feeSettingsVersion: feeVersion, managerLinks, unreadCounts });
   }),
 };

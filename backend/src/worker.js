@@ -2,7 +2,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { pool } from "./db/db.js";
-import { dispatchNotification } from "./services/notificationDispatcher.js";
+import { dispatchNotification, writeOutbox } from "./services/notificationDispatcher.js";
+import { deleteStoredFile } from "./services/storageService.js";
+import { isLagosQuietHours } from "./services/notificationCatalog.js";
 import { getNow } from "./utils/clock.js";
 import { logError, logInfo } from "./utils/logger.js";
 
@@ -348,8 +350,162 @@ export async function runLeaseExpiryAlerts() {
   });
 }
 
+export async function runScheduledJobsQueue() {
+  return withAdvisoryLock("scheduled_jobs_runner", async (client) => {
+    const now = getNow();
+    const { rows } = await client.query(
+      `SELECT * FROM scheduled_jobs
+       WHERE status = 'pending' AND due_at <= $1
+       ORDER BY due_at ASC
+       LIMIT 50`,
+      [now]
+    );
+    let processed = 0;
+    for (const job of rows) {
+      try {
+        const p = job.payload || {};
+        if (p.notification) {
+          await dispatchNotification(p.notification, client);
+        }
+        await client.query(
+          `UPDATE scheduled_jobs SET status = 'done', attempts = attempts + 1, updated_at = NOW() WHERE id = $1`,
+          [job.id]
+        );
+        processed++;
+      } catch (err) {
+        await client.query(
+          `UPDATE scheduled_jobs
+           SET attempts = attempts + 1,
+               last_error = $2,
+               status = CASE WHEN attempts + 1 >= 5 THEN 'failed' ELSE 'pending' END,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [job.id, err.message]
+        );
+      }
+    }
+    return processed;
+  });
+}
+
+export async function runNotificationDelivery() {
+  return withAdvisoryLock("notification_delivery", async (client) => {
+    const now = getNow();
+    const { rows } = await client.query(
+      `SELECT * FROM notification_deliveries
+       WHERE status = 'queued' AND (next_retry_at IS NULL OR next_retry_at <= $1)
+       ORDER BY created_at ASC
+       LIMIT 100`,
+      [now]
+    );
+    let sent = 0;
+    for (const d of rows) {
+      try {
+        const file = writeOutbox(d.channel, {
+          to: d.recipient_contact,
+          userId: d.user_id,
+          title: d.subject,
+          body: d.body,
+          deliveryId: d.id,
+        });
+        await client.query(
+          `UPDATE notification_deliveries
+           SET status = 'sent', sent_at = NOW(), provider_id = $2, attempts = attempts + 1
+           WHERE id = $1`,
+          [d.id, `outbox:${file}`]
+        );
+        sent++;
+      } catch (err) {
+        await client.query(
+          `UPDATE notification_deliveries
+           SET attempts = attempts + 1,
+               error = $2,
+               status = CASE WHEN attempts + 1 >= 5 THEN 'failed' ELSE 'queued' END,
+               next_retry_at = NOW() + INTERVAL '5 minutes'
+           WHERE id = $1`,
+          [d.id, err.message]
+        );
+      }
+    }
+    return sent;
+  });
+}
+
+export async function runQuietHoursRelease() {
+  return withAdvisoryLock("quiet_hours_release", async (client) => {
+    const now = getNow();
+    if (isLagosQuietHours(now)) return 0;
+    const { rowCount } = await client.query(
+      `UPDATE notification_deliveries
+       SET status = 'queued', next_retry_at = NOW(), updated_at = NOW()
+       WHERE status = 'held_quiet_hours'`
+    );
+    return rowCount || 0;
+  });
+}
+
+export async function runOrphanFilesCleanup() {
+  return withAdvisoryLock("orphan_files_cleanup", async (client) => {
+    const now = getNow();
+    const { rows } = await client.query(
+      `SELECT id, storage_key FROM files
+       WHERE attached_at IS NULL
+         AND deleted_at IS NULL
+         AND purpose NOT IN ('receipts', 'leases', 'invoices', 'id-documents')
+         AND created_at < ($1::timestamptz - INTERVAL '24 hours')
+       LIMIT 100`,
+      [now]
+    );
+    for (const f of rows) {
+      deleteStoredFile(f.storage_key);
+      await client.query(`DELETE FROM files WHERE id = $1`, [f.id]);
+    }
+    return rows.length;
+  });
+}
+
+export async function runRecycleBinPurge() {
+  return withAdvisoryLock("recycle_bin_purge", async (client) => {
+    const now = getNow();
+    // Never purge financial records, signed leases, or receipts
+    const { rows } = await client.query(
+      `SELECT id, storage_key FROM files
+       WHERE deleted_at IS NOT NULL
+         AND deleted_at < ($1::timestamptz - INTERVAL '30 days')
+         AND purpose NOT IN ('receipts', 'leases', 'invoices')
+       LIMIT 100`,
+      [now]
+    );
+    for (const f of rows) {
+      deleteStoredFile(f.storage_key);
+      await client.query(`DELETE FROM files WHERE id = $1`, [f.id]);
+    }
+    return rows.length;
+  });
+}
+
+export async function runTokenCleanup() {
+  return withAdvisoryLock("token_cleanup", async (client) => {
+    const now = getNow();
+    let total = 0;
+    const r1 = await client.query(`DELETE FROM refresh_tokens WHERE expires_at < $1 OR (revoked_at IS NOT NULL AND revoked_at < ($1::timestamptz - INTERVAL '7 days'))`, [now]);
+    const r2 = await client.query(`DELETE FROM password_reset_tokens WHERE expires_at < $1`, [now]);
+    const r3 = await client.query(`DELETE FROM email_verifications WHERE expires_at < $1`, [now]);
+    const r4 = await client.query(`DELETE FROM idempotency_keys WHERE expires_at < $1`, [now]);
+    const r5 = await client.query(`DELETE FROM used_identity_tokens WHERE used_at < ($1::timestamptz - INTERVAL '7 days')`, [now]);
+    total += (r1.rowCount || 0) + (r2.rowCount || 0) + (r3.rowCount || 0) + (r4.rowCount || 0) + (r5.rowCount || 0);
+    return total;
+  });
+}
+
 export async function runAllJobs() {
   const results = {};
+  results.scheduled_jobs = await runScheduledJobsQueue();
+  results.quiet_hours_release = await runQuietHoursRelease();
+  results.notification_delivery = await runNotificationDelivery();
+  results.token_cleanup = await runTokenCleanup();
+  results.orphan_files_cleanup = await runOrphanFilesCleanup();
+  results.recycle_bin_purge = await runRecycleBinPurge();
   results.saved_search_alerts = await runSavedSearchAlerts();
   results.rent_reminders_overdue = await runRentRemindersAndOverdue();
   results.maintenance_auto_close = await runMaintenanceAutoClose();

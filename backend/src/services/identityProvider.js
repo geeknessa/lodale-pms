@@ -5,8 +5,6 @@ import { pool } from "../db/db.js";
 const NIN_SECRET = process.env.NIN_HASH_SECRET || process.env.SERVER_NIN_PEPPER || "lodale-dev-nin-pepper-change-in-prod";
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
 
-const consumedIdentityJtis = new Set();
-
 const MOCK_NINS = {
   "12345678901": { fullName: "Babajide Adeyemi", age: 31 },
   "22222222222": { fullName: "Amina Bello", age: 27 },
@@ -146,26 +144,33 @@ export function issueIdentityToken({ fullName, ninHash, ninLast4 }) {
   );
 }
 
-export function verifyAndConsumeIdentityToken(token) {
+export async function verifyAndConsumeIdentityToken(token, dbClient = pool) {
   let decoded;
   try {
     decoded = jwt.verify(token, JWT_SECRET);
   } catch {
     const err = new Error("Identity token is invalid or expired. Please re-verify your NIN.");
     err.statusCode = 400;
+    err.code = "VALIDATION_ERROR";
     throw err;
   }
   if (decoded.typ !== "nin_identity" || !decoded.jti || !decoded.fullName || !decoded.ninHash) {
     const err = new Error("Invalid identity token.");
     err.statusCode = 400;
+    err.code = "VALIDATION_ERROR";
     throw err;
   }
-  if (consumedIdentityJtis.has(decoded.jti)) {
+  // Atomic single-use consumption persisted in PostgreSQL (used_identity_tokens)
+  const { rowCount } = await dbClient.query(
+    `INSERT INTO used_identity_tokens (jti, used_at) VALUES ($1, NOW()) ON CONFLICT (jti) DO NOTHING`,
+    [decoded.jti]
+  );
+  if (rowCount === 0) {
     const err = new Error("Identity token has already been used.");
-    err.statusCode = 400;
+    err.statusCode = 409;
+    err.code = "CONFLICT";
     throw err;
   }
-  consumedIdentityJtis.add(decoded.jti);
   return decoded;
 }
 

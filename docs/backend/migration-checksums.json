@@ -18,6 +18,8 @@
     "014_platform_fee_and_disclosure.sql": "54fbe9182895a0090d157f7ce342055ec97223420af6cb2e72ca7e581ac21f90",
     "015_clean_system_gaps.sql": "262b07e1a5b62c559a7aed90eabae7bd51e3c9477dc1665c7f7f62549cb4de79",
     "016_fix_reminder_logs_fk.sql": "c07198ea2ce5dcc54df9e112f4b237a1d9cd9fd839e91ecc60381c540dcdbfa1",
-    "017_chat_attachments_and_user_settings.sql": "437837a45a2239b5036e8c8e1f768d7640bbb5f7fc8e6dae5b74daddac755c3c"
-  }
+    "017_chat_attachments_and_user_settings.sql": "437837a45a2239b5036e8c8e1f768d7640bbb5f7fc8e6dae5b74daddac755c3c",
+    "018_stage1_foundations.sql": "3e0b9f104d783fe9e741ebf43a3f5d1ebfffff94e7b8a4e073db620a513d66b4"
+  },
+  "updatedAt": "2026-11-22T14:04:59.986Z"
 }

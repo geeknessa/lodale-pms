@@ -48,10 +48,12 @@ export async function apiClient(endpoint, options = {}) {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    let errorMessage = errorData.error || errorData.message;
+    const nestedError = errorData && typeof errorData.error === 'object' ? errorData.error : null;
+    const errorCode = nestedError?.code || errorData?.code;
+    let errorMessage = nestedError?.message || (typeof errorData.error === 'string' ? errorData.error : null) || errorData.message;
 
-    if (response.status === 403 && errorData?.code === 'FEE_ACK_REQUIRED') {
-      handleFeeAckRedirect(errorData.code);
+    if (response.status === 403 && errorCode === 'FEE_ACK_REQUIRED') {
+      handleFeeAckRedirect(errorCode);
     }
 
     // Convert technical or missing errors into user-friendly messages
@@ -75,7 +77,7 @@ export async function apiClient(endpoint, options = {}) {
 
     const err = new Error(errorMessage);
     err.status = response.status;
-    if (errorData?.code) err.code = errorData.code;
+    if (errorCode) err.code = errorCode;
     err.data = errorData;
     throw err;
   }

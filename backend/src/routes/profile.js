@@ -48,7 +48,9 @@ const userIdParamSchema = z.object({ userId: z.string().min(1) });
 // ── Authenticated user's own role-specific profile ──
 router.get('/', requireAuth, profileController.getMyProfile);
 router.put('/', requireAuth, validate({ body: updateProfileSchema }), profileController.updateMyProfile);
+router.patch('/', requireAuth, validate({ body: updateProfileSchema }), profileController.updateMyProfile);
 router.post('/avatar', requireAuth, profileController.uploadAvatar);
+router.post('/photo', requireAuth, profileController.uploadAvatar);
 
 // ── Authenticated user's persistent settings & passport extras (users.settings_json) ──
 const settingsSectionSchema = z.object({

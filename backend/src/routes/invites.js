@@ -9,6 +9,8 @@ import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
 import { sanitizeUser } from "../controllers/authController.js";
+import { buildOtpAuthUri, encryptSecret, generateTotpSecret } from "../utils/totp.js";
+import { audit } from "../utils/audit.js";
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
@@ -48,82 +50,112 @@ router.get(
   })
 );
 
-// Admin invite acceptance — creates admin account with NO NIN required
-router.post(
-  "/admin/:token/accept",
-  validate({
-    body: z.object({
-      password: z.string().min(8, "Password must be at least 8 characters"),
-      firstName: z.string().optional(),
-      lastName: z.string().optional(),
-    }),
-  }),
-  asyncHandler(async (req, res) => {
-    const tokenHash = hashInviteToken(req.params.token);
-    const result = await withTransaction(async (tx) => {
-      const { rows } = await tx.query(
-        `SELECT * FROM invite_tokens WHERE token_hash = $1 AND role = 'admin' FOR UPDATE`,
-        [tokenHash]
-      );
-      if (rows.length === 0) {
-        const err = new Error("Admin invitation not found.");
-        err.statusCode = 404;
-        throw err;
-      }
-      const inv = rows[0];
-      if (inv.accepted_at || inv.declined_at) {
-        const err = new Error("Invitation has already been used.");
-        err.statusCode = 400;
-        throw err;
-      }
-      if (new Date(inv.expires_at) < new Date()) {
-        const err = new Error("Invitation has expired.");
-        err.statusCode = 400;
-        throw err;
-      }
+// Admin invite acceptance — creates admin account with NO NIN required + TOTP 2FA setup
+const handleCompleteAdminInvite = asyncHandler(async (req, res) => {
+  const tokenHash = hashInviteToken(req.params.token);
+  const result = await withTransaction(async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT * FROM invite_tokens WHERE token_hash = $1 AND role = 'admin' FOR UPDATE`,
+      [tokenHash]
+    );
+    if (rows.length === 0) {
+      const err = new Error("Admin invitation not found.");
+      err.statusCode = 404;
+      err.code = "NOT_FOUND";
+      throw err;
+    }
+    const inv = rows[0];
+    if (inv.accepted_at || inv.declined_at) {
+      const err = new Error("Invitation has already been used.");
+      err.statusCode = 400;
+      err.code = "CONFLICT";
+      throw err;
+    }
+    if (new Date(inv.expires_at) < new Date()) {
+      const err = new Error("Invitation has expired.");
+      err.statusCode = 400;
+      err.code = "VALIDATION_ERROR";
+      throw err;
+    }
 
-      const cleanEmail = String(inv.email).trim().toLowerCase();
-      const { rows: existing } = await tx.query(`SELECT id FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL`, [cleanEmail]);
-      if (existing.length > 0) {
-        const err = new Error("An account with this email already exists.");
-        err.statusCode = 409;
-        throw err;
-      }
+    const cleanEmail = String(inv.email).trim().toLowerCase();
+    const { rows: existing } = await tx.query(`SELECT id FROM users WHERE LOWER(email) = $1 AND deleted_at IS NULL`, [cleanEmail]);
+    if (existing.length > 0) {
+      const err = new Error("An account with this email already exists.");
+      err.statusCode = 409;
+      err.code = "CONFLICT";
+      throw err;
+    }
 
-      const meta = inv.metadata || {};
-      const nameParts = String(inv.invited_name || "").trim().split(/\s+/);
-      const firstName = (req.body.firstName || meta.firstName || nameParts[0] || "Admin").trim();
-      const lastName = (req.body.lastName || meta.lastName || nameParts.slice(1).join(" ") || "User").trim();
-      const roleLevel = inv.role_level || meta.roleLevel || "support";
-      const passwordHash = await bcrypt.hash(req.body.password, 12);
+    const meta = inv.metadata || {};
+    const nameParts = String(inv.invited_name || "").trim().split(/\s+/);
+    const firstName = (req.body.firstName || meta.firstName || nameParts[0] || "Admin").trim();
+    const lastName = (req.body.lastName || meta.lastName || nameParts.slice(1).join(" ") || "User").trim();
+    const roleLevel = String(inv.role_level || meta.roleLevel || "support").toLowerCase() === "senior" ? "senior" : "support";
+    const passwordHash = await bcrypt.hash(req.body.password, 12);
+    const totpSecret = generateTotpSecret();
+    const totpEnc = encryptSecret(totpSecret);
 
-      const { rows: uRows } = await tx.query(
-        `INSERT INTO users (
-           id, first_name, last_name, email, password_hash, role, primary_role,
-           admin_role_level, id_verification_status, verified_full_name, account_status, two_factor_enabled, updated_at
-         )
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'admin', 'admin', $5, 'verified', $6, 'active', TRUE, NOW())
-         RETURNING *`,
-        [firstName, lastName, cleanEmail, passwordHash, roleLevel, `${firstName} ${lastName}`]
-      );
-      const user = uRows[0];
+    const { rows: uRows } = await tx.query(
+      `INSERT INTO users (
+         id, first_name, last_name, email, password_hash, role, primary_role,
+         admin_role_level, id_verification_status, verified_full_name, account_status,
+         two_factor_enabled, two_factor_secret_enc, updated_at
+       )
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, 'admin', 'admin', $5, 'verified', $6, 'active', TRUE, $7, NOW())
+       RETURNING *`,
+      [firstName, lastName, cleanEmail, passwordHash, roleLevel, `${firstName} ${lastName}`, totpEnc]
+    );
+    const user = uRows[0];
 
-      await tx.query(
-        `UPDATE invite_tokens SET accepted_at = NOW(), accepted_by_id = $1 WHERE id = $2`,
-        [user.id, inv.id]
-      );
+    await tx.query(
+      `INSERT INTO admin_profiles (user_id, admin_role, invited_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE SET admin_role = EXCLUDED.admin_role`,
+      [user.id, roleLevel, inv.inviter_id]
+    );
 
-      const token = jwt.sign(
-        { sub: user.id, id: user.id, email: user.email, role: "admin", primary_role: "admin", tv: 0, sid: crypto.randomUUID() },
-        JWT_SECRET,
-        { expiresIn: "1h" }
-      );
-      return { user: sanitizeUser(user), token };
+    await tx.query(
+      `UPDATE invite_tokens SET accepted_at = NOW(), accepted_by_id = $1 WHERE id = $2`,
+      [user.id, inv.id]
+    );
+
+    await audit.record(tx, {
+      actorId: user.id,
+      actorRole: "admin",
+      action: "ADMIN_INVITE_COMPLETED",
+      entity: "user",
+      entityId: user.id,
+      afterState: { email: cleanEmail, adminRole: roleLevel, invitedBy: inv.inviter_id },
+      ip: req.ip,
     });
 
-    res.status(201).json(result);
-  })
-);
+    const token = jwt.sign(
+      { sub: user.id, id: user.id, email: user.email, role: "admin", primary_role: "admin", tv: 0, sid: crypto.randomUUID(), tfaVerified: true },
+      JWT_SECRET,
+      { expiresIn: "1h" }
+    );
+    return {
+      user: sanitizeUser(user),
+      token,
+      twoFactorSetup: {
+        secret: totpSecret,
+        otpauthUrl: buildOtpAuthUri(cleanEmail, totpSecret),
+      },
+    };
+  });
+
+  res.status(201).json(result);
+});
+
+const adminInviteBodySchema = z.object({
+  password: z.string().min(8, "Password must be at least 8 characters"),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
+});
+
+router.post("/admin/:token/complete", validate({ body: adminInviteBodySchema }), handleCompleteAdminInvite);
+router.post("/admin/:token/accept", validate({ body: adminInviteBodySchema }), handleCompleteAdminInvite);
 
 router.get(
   "/:token",
@@ -286,6 +318,26 @@ router.post(
 
     res.json({ ok: true, ...result });
   })
+);
+
+router.post(
+  "/:token/decline",
+  optionalAuth,
+  (req, _res, next) => {
+    req.body = { ...(req.body || {}), decision: "declined" };
+    next();
+  },
+  (req, res, next) => router.handle({ ...req, url: `/${encodeURIComponent(req.params.token)}/respond` }, res, next)
+);
+
+router.post(
+  "/:token/accept",
+  optionalAuth,
+  (req, _res, next) => {
+    req.body = { ...(req.body || {}), decision: "accepted" };
+    next();
+  },
+  (req, res, next) => router.handle({ ...req, url: `/${encodeURIComponent(req.params.token)}/respond` }, res, next)
 );
 
 export default router;

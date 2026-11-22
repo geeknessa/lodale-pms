@@ -19,6 +19,7 @@
     "db:verify": "node src/db/verify.js",
     "db:reset:dev": "node src/scripts/resetDbDev.js",
     "db:reset:test": "node src/db/migrate.js reset-test",
+    "storage:purge": "node src/scripts/storagePurge.js",
     "admin:create": "node src/scripts/createAdmin.js",
     "paystack:test-webhook": "node src/scripts/testPaystackWebhook.js",
     "test": "node tests/runAll.js",

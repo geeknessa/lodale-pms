@@ -32,8 +32,13 @@ import managerRoutes from './routes/managers.js';
 import eventRoutes from './routes/events.js';
 import adminV2Routes from './routes/adminV2.js';
 import feeRoutes from './routes/fees.js';
+import fileRoutes from './routes/files.js';
+import settingsExtensionRoutes from './routes/settingsExtensions.js';
 import { runAllJobs } from './worker.js';
 import { getNow, setDevClock } from './utils/clock.js';
+import { readOutboxMessages } from './services/notificationDispatcher.js';
+import { requireAuth, requireRole } from './middlewares/authMiddleware.js';
+import { idempotencyMiddleware } from './middlewares/idempotencyMiddleware.js';
 import path from 'path';
 import fs from 'fs';
 import { autoApprovalService } from './services/autoApprovalService.js';
@@ -87,7 +92,7 @@ const corsOptions = {
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Acting-For', 'X-Device-Id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Acting-For', 'X-Device-Id', 'Idempotency-Key', 'X-Request-Id']
 };
 
 app.use(cors(corsOptions));
@@ -148,11 +153,19 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/receipts', receiptRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/fees', feeRoutes);
+app.use('/api/files', fileRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api', settingsExtensionRoutes);
 app.use('/api', managerRoutes);
 app.use('/api', bankRoutes);
 
 if (process.env.NODE_ENV !== 'production') {
+  app.get('/api/dev/outbox', requireAuth, requireRole('admin'), (req, res) => {
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit || 50)));
+    const items = readOutboxMessages(limit);
+    res.json({ items, total: items.length });
+  });
+
   app.post('/api/dev/clock', (req, res) => {
     try {
       const { now, reset } = req.body || {};
@@ -163,14 +176,16 @@ if (process.env.NODE_ENV !== 'production') {
     }
   });
 
-  app.post('/api/dev/worker/tick', async (_req, res, next) => {
+  const handleDevTick = async (_req, res, next) => {
     try {
       const result = await runAllJobs();
       res.json({ ok: true, now: getNow().toISOString(), result });
     } catch (err) {
       next(err);
     }
-  });
+  };
+  app.post('/api/dev/worker/tick', handleDevTick);
+  app.post('/api/dev/jobs/tick', handleDevTick);
 }
 
 app.get('/api/files/signed/:token', (req, res) => {

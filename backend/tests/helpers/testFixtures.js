@@ -1,5 +1,6 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
+import { listMigrationFiles } from "../../src/db/migrate.js";
 
 export const TEST_PASSWORD = "TestUserPass#2026";
 
@@ -20,11 +21,11 @@ export function pointProcessToItDb() {
 }
 
 export async function resetItTablesClean(pool, runMigrations) {
+  const latestMig = listMigrationFiles().at(-1) || "018_stage1_foundations.sql";
   const { rows: migCheck } = await pool
-    .query(`SELECT COUNT(*)::int AS n FROM schema_migrations WHERE filename = '017_chat_attachments_and_user_settings.sql'`)
+    .query(`SELECT COUNT(*)::int AS n FROM schema_migrations WHERE filename = $1`, [latestMig])
     .catch(() => ({ rows: [{ n: 0 }] }));
   if (!migCheck[0]?.n) {
-    await pool.query("DROP SCHEMA IF EXISTS spanr CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
     await runMigrations(pool);
   }
   const { rows } = await pool.query(
@@ -54,6 +55,42 @@ export async function resetItTablesClean(pool, runMigrations) {
          pending_change = NULL,
          updated_at = NOW()`
   );
+}
+
+export async function createTestUser(
+  pool,
+  { role = "tenant", email, firstName = "Test", lastName = "User", verificationStatus = "verified", password = TEST_PASSWORD }
+) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to create test user in production!");
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  const cleanEmail = String(email).trim().toLowerCase();
+  const { rows } = await pool.query(
+    `INSERT INTO users (
+       id, first_name, last_name, email, password_hash, role, primary_role,
+       id_verification_status, verified_full_name, verified_at, account_status,
+       two_factor_enabled, admin_role_level, consent_accepted_at, over_18_confirmed_at, updated_at
+     )
+     VALUES (
+       gen_random_uuid(), $1, $2, $3, $4, $5::text, $5::text,
+       $6::text, $7, CASE WHEN $6::text = 'verified' THEN NOW() ELSE NULL END, 'active',
+       CASE WHEN $5::text = 'admin' THEN TRUE ELSE FALSE END,
+       CASE WHEN $5::text = 'admin' THEN 'senior' ELSE NULL END,
+       NOW(), NOW(), NOW()
+     )
+     RETURNING id, email, first_name, last_name, primary_role`,
+    [firstName, lastName, cleanEmail, passwordHash, role, verificationStatus, `${firstName} ${lastName}`]
+  );
+  const u = rows[0];
+  if (role === "landlord") {
+    await pool.query(`INSERT INTO landlord_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [u.id]);
+  } else if (role === "tenant") {
+    await pool.query(`INSERT INTO tenant_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [u.id]);
+  } else if (role === "admin") {
+    await pool.query(`INSERT INTO admin_profiles (user_id, admin_role) VALUES ($1, 'senior') ON CONFLICT DO NOTHING`, [u.id]);
+  }
+  return u;
 }
 
 /**

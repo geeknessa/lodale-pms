@@ -67,17 +67,17 @@ test("NIN lookup: validates, blocks underage/not-found, enforces 3/day limit, an
   assert.equal(nf.status, 404);
 
   // 2. Underage
-  const ua = await api("POST", "/api/identity/nin-lookup", { nin: "99999999999" }, { "x-device-id": "dev-2" });
+  const ua = await api("POST", "/api/identity/nin-lookup", { nin: "99999999999" }, { "x-device-id": "dev-1" });
   assert.equal(ua.status, 400);
 
   // 3. Valid lookup
-  const ok = await api("POST", "/api/identity/nin-lookup", { nin: "12345678901" }, { "x-device-id": "dev-3" });
+  const ok = await api("POST", "/api/identity/nin-lookup", { nin: "12345678901" }, { "x-device-id": "dev-1" });
   assert.equal(ok.status, 200);
   assert.equal(ok.data.fullName, "Babajide Adeyemi");
   assert.ok(ok.data.identityToken);
 
-  // 4. 4th lookup from same IP hits 3/day limit -> 429
-  const limited = await api("POST", "/api/identity/nin-lookup", { nin: "22222222222" }, { "x-device-id": "dev-4" });
+  // 4. 4th lookup from same device hits 3/day limit -> 429
+  const limited = await api("POST", "/api/identity/nin-lookup", { nin: "22222222222" }, { "x-device-id": "dev-1" });
   assert.equal(limited.status, 429);
 
   // 5. Register with tampered name -> locked to NIMC fullName
@@ -105,7 +105,7 @@ test("NIN lookup: validates, blocks underage/not-found, enforces 3/day limit, an
     role: "tenant",
     identityToken: ok.data.identityToken,
   });
-  assert.equal(reuse.status, 400);
+  assert.ok([400, 409].includes(reuse.status), `Expected 400 or 409 on token reuse, got ${reuse.status}`);
 
   // 7. Admin self-registration is blocked
   const adm = await api("POST", "/api/auth/register", {

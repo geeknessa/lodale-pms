@@ -115,8 +115,10 @@ export const requireAuth = async (req, res, next) => {
       const isFeeAckExempt =
         rawUrl.startsWith("/api/auth") ||
         rawUrl.startsWith("/api/fees") ||
+        rawUrl.startsWith("/api/verifications") ||
         rawUrl.startsWith("/api/health") ||
         rawUrl.startsWith("/api/webhooks") ||
+        rawUrl.startsWith("/api/verify") ||
         rawUrl.startsWith("/api/receipts/verify") ||
         rawUrl.includes("/pay-restoration-fee");
       if (!isFeeAckExempt) {
@@ -291,20 +293,109 @@ export const resolveScope = async (req, res, next) => {
   return next();
 };
 
+const PERMISSION_ALIASES = {
+  view_assigned: ["view_assigned", "view_properties"],
+  edit_property: ["edit_property", "edit_properties"],
+  edit_properties: ["edit_property", "edit_properties"],
+  publish_listing: ["publish_listing", "publish_listings"],
+  publish_listings: ["publish_listing", "publish_listings"],
+  review_applications: ["review_applications"],
+  decide_applications: ["decide_applications"],
+  handle_maintenance: ["handle_maintenance", "manage_repairs"],
+  manage_repairs: ["handle_maintenance", "manage_repairs"],
+  generate_invoices: ["generate_invoices", "manage_invoices", "create_invoices"],
+  manage_invoices: ["generate_invoices", "manage_invoices", "create_invoices"],
+  view_financials: ["view_financials", "view_finance"],
+  create_leases: ["create_leases"],
+  sign_leases: ["sign_leases", "sign_leases_as_landlord"],
+  end_tenancy: ["end_tenancy", "manage_tenancies"],
+  manage_tenancies: ["end_tenancy", "manage_tenancies"],
+};
+
 export const requirePermission = (permKey) => (req, res, next) => {
-  if (!req.user) return res.status(401).json({ error: "Unauthorized" });
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "Authentication is required.", details: {} },
+      code: "UNAUTHENTICATED",
+      message: "Authentication is required.",
+    });
+  }
   if (req.user.role === "landlord" || req.user.role === "admin") return next();
   if (req.user.role === "manager") {
-    if (!req.scope || !req.scope.permissions || !req.scope.permissions[permKey]) {
+    const keysToCheck = PERMISSION_ALIASES[permKey] || [permKey];
+    const hasPerm =
+      req.scope?.permissions &&
+      keysToCheck.some((k) => Boolean(req.scope.permissions[k]));
+    if (!hasPerm) {
       return res.status(403).json({
-        error: `Permission "${permKey}" is required for this action.`,
+        error: {
+          code: "PERMISSION_REQUIRED",
+          message: `Permission "${permKey}" is required for this action.`,
+          details: { permKey },
+        },
         code: "PERMISSION_REQUIRED",
         permKey,
+        message: `Permission "${permKey}" is required for this action.`,
       });
     }
     return next();
   }
-  return res.status(403).json({ error: "Forbidden" });
+  return res.status(403).json({
+    error: { code: "FORBIDDEN", message: "Forbidden", details: {} },
+    code: "FORBIDDEN",
+  });
+};
+
+export const requireAdminSenior = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        error: { code: "UNAUTHENTICATED", message: "Authentication is required.", details: {} },
+        code: "UNAUTHENTICATED",
+      });
+    }
+    if (req.user.role !== "admin") {
+      return res.status(403).json({
+        error: { code: "FORBIDDEN", message: "Senior administrator role required.", details: {} },
+        code: "FORBIDDEN",
+      });
+    }
+    const { rows } = await pool.query(
+      `SELECT COALESCE(ap.admin_role, u.admin_role_level, 'senior') AS admin_role
+       FROM users u
+       LEFT JOIN admin_profiles ap ON ap.user_id = u.id
+       WHERE u.id = $1`,
+      [req.user.id]
+    );
+    const adminRole = String(rows[0]?.admin_role || "support").toLowerCase();
+    if (adminRole !== "senior") {
+      return res.status(403).json({
+        error: { code: "FORBIDDEN", message: "Senior administrator privileges are required for this action.", details: {} },
+        code: "FORBIDDEN",
+      });
+    }
+    req.user.adminRole = adminRole;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};
+
+export const requireAdmin2fa = (req, res, next) => {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({
+      error: { code: "FORBIDDEN", message: "Administrator access required.", details: {} },
+      code: "FORBIDDEN",
+    });
+  }
+  // If an admin has TOTP configured (two_factor_secret_enc set), require tfaVerified claim in token
+  if (req.user.tfaRequired && !req.user.tfaVerified) {
+    return res.status(401).json({
+      error: { code: "TWO_FACTOR_REQUIRED", message: "Two-factor authentication verification is required.", details: {} },
+      code: "TWO_FACTOR_REQUIRED",
+    });
+  }
+  return next();
 };
 
 export const requireFeeAck = async (req, res, next) => {
