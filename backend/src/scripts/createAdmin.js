@@ -88,17 +88,26 @@ async function main() {
           WHERE id = $5`,
         [firstName, lastName, passwordHash, `${firstName} ${lastName}`, existing[0].id]
       );
+      await pool.query(
+        `INSERT INTO admin_profiles (user_id, admin_role) VALUES ($1, 'senior')
+         ON CONFLICT (user_id) DO UPDATE SET admin_role = 'senior', updated_at = NOW()`,
+        [existing[0].id]
+      ).catch(() => {});
       console.log(`[admin:create] Updated existing admin user: ${email} (id: ${existing[0].id})`);
     } else {
       const { rows } = await pool.query(
         `INSERT INTO users (
            id, first_name, last_name, email, password_hash, role, primary_role,
-           id_verification_status, verified_full_name, account_status, updated_at
+           id_verification_status, verified_full_name, account_status, admin_role_level, updated_at
          )
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'admin', 'admin', 'verified', $5, 'active', NOW())
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'admin', 'admin', 'verified', $5, 'active', 'senior', NOW())
          RETURNING id`,
         [firstName, lastName, email, passwordHash, `${firstName} ${lastName}`]
       );
+      await pool.query(
+        `INSERT INTO admin_profiles (user_id, admin_role) VALUES ($1, 'senior') ON CONFLICT DO NOTHING`,
+        [rows[0].id]
+      ).catch(() => {});
       console.log(`[admin:create] Created admin user: ${email} (id: ${rows[0].id})`);
     }
   } catch (err) {

@@ -36,9 +36,9 @@ async function main() {
   }
 
   const dbName = getDatabaseName();
-  if (!/^lodale(_dev|_test)?$/.test(dbName)) {
+  if (!/^lodale_(dev|it)$/.test(dbName)) {
     console.error(
-      `[db:reset:dev] REFUSED: database "${dbName || "(unset)"}" does not match /^lodale(_dev|_test)?$/.`
+      `[db:reset:dev] REFUSED: database "${dbName || "(unset)"}" is not allowed. Only "lodale_dev" or "lodale_it" may be reset.`
     );
     process.exit(1);
   }

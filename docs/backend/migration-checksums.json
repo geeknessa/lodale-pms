@@ -24,7 +24,8 @@
     "020_stage3_applications_leases_documents.sql": "9b1bb8c5684f6cb1f935364f0f9eedde18c40c159b8efd5c89eaf30291b9ebfb",
     "021_stage4_billing_payments_receipts.sql": "611cc102361dd4821731bd3940aa7870e0f4693f7e5dc40f34895e64520a68a9",
     "022_stage5_ops_chat_managers_reviews.sql": "37ae406659bac342100906a332c5ff1357b0d0261e367876beb065246713f512",
-    "023_stage6_admin.sql": "1c94edc2cde2857892a65ff4d34015d821967e5ee79e1edc610a70a3afc96be5"
+    "023_stage6_admin.sql": "1c94edc2cde2857892a65ff4d34015d821967e5ee79e1edc610a70a3afc96be5",
+    "024_stage7_indexes.sql": "ef96d4330a119f77798d59436e86d03d7e99c17d5bbcb2f620cb7d3e3e5ec4f5"
   },
-  "updatedAt": "2026-11-22T15:31:03.393Z"
+  "updatedAt": "2026-11-22T15:35:14.671Z"
 }

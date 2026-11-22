@@ -111,22 +111,25 @@ export const PropertyModel = {
     const finalBathrooms = parseInteger(bathrooms, 1);
     const finalPropertyType = (sanitizedPropertyType || data.property_type || 'single_house').toString().trim().toLowerCase().replace(/\s+/g, '_');
 
+    const rentNum = Number(rent_amount) || 0;
+    const rentKobo = data.rent_amount_kobo !== undefined ? Number(data.rent_amount_kobo) : Math.round(rentNum * 100);
+
     const insertRes = await pool.query(`
       INSERT INTO properties (
         landlord_id, title, slug, description, property_type, address_line1, city, state, 
-        bedrooms, bathrooms, rent_amount, status, ownership_doc, ownership_doc_url, 
+        bedrooms, bathrooms, rent_amount, rent_amount_kobo, status, ownership_doc, ownership_doc_url, 
         ownership_doc_type, latitude, longitude, rules, images, cover_image,
         is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
         minimum_income_required, requires_guarantor,
         verification_score, approval_type, risk_level, verification_results, approved_at,
         auto_approve_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $34, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
       RETURNING *
     `, [
       effectiveLandlordId, title, slug, description || '',
       finalPropertyType, address_line1, city || 'Abuja', state || 'Abuja',
-      finalBedrooms, finalBathrooms, Number(rent_amount) || 0, status || 'pending_review',
+      finalBedrooms, finalBathrooms, rentNum, status || 'pending_review',
       ownership_doc || null, ownership_doc_url || null, ownership_doc_type || null,
       latitude ? Number(latitude) : null, longitude ? Number(longitude) : null,
       rules || null,
@@ -136,7 +139,8 @@ export const PropertyModel = {
       verification_score, approval_type, risk_level,
       typeof verification_results === 'object' && verification_results !== null ? JSON.stringify(verification_results) : verification_results,
       approved_at,
-      auto_approve_at
+      auto_approve_at,
+      rentKobo
     ]);
     const property = insertRes.rows[0];
 

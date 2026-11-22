@@ -5,7 +5,7 @@ import path from "node:path";
 import http from "node:http";
 import dotenv from "dotenv";
 
-import { pointProcessToItDb } from "./helpers/testFixtures.js";
+import { pointProcessToItDb, resetItTablesClean } from "./helpers/testFixtures.js";
 
 dotenv.config({ path: path.resolve("backend/.env") });
 process.env.NODE_ENV = "test";
@@ -43,8 +43,7 @@ async function registerVerifiedUser(email, nin, role) {
 }
 
 test.before(async () => {
-  await pool.query("DROP SCHEMA IF EXISTS spanr CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-  await runMigrations(pool);
+  await resetItTablesClean(pool, runMigrations);
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -68,6 +67,7 @@ test("Money library: exact kobo arithmetic & plan splits", () => {
 
 test("Stage 3: Invoices, Paystack initialize, webhook HMAC & idempotency, concurrency receipts, public verify, refunds", async () => {
   const landlord = await registerVerifiedUser("s3-ll@example.com", "33333333333", "landlord");
+  await api("POST", "/api/fees/disclosure/accept", { accepted: true }, landlord.token);
   const tenant = await registerVerifiedUser("s3-tn@example.com", "12345678901", "tenant");
   const otherTenant = await registerVerifiedUser("s3-tn2@example.com", "22222222222", "tenant");
 
@@ -171,8 +171,8 @@ test("Stage 3: Invoices, Paystack initialize, webhook HMAC & idempotency, concur
     const pRef = `LDL-PAR-${i}-${Date.now()}`;
     parallelRefs.push(pRef);
     await pool.query(
-      `INSERT INTO payment_transactions (reference, tenant_id, landlord_id, invoice_ids, amount_kobo, status)
-       VALUES ($1, $2, $3, $4::uuid[], 100000, 'pending')`,
+      `INSERT INTO payment_transactions (reference, tenant_id, landlord_id, invoice_ids, amount_kobo, platform_fee_kobo, landlord_net_kobo, status)
+       VALUES ($1, $2, $3, $4::uuid[], 100000, 3000, 97000, 'pending')`,
       [pRef, tenant.user.id, landlord.user.id, [gen1[1].id]]
     );
   }
@@ -193,10 +193,10 @@ test("Stage 3: Invoices, Paystack initialize, webhook HMAC & idempotency, concur
   assert.equal(perf.status, 200);
   assert.ok(perf.data.collectedKobo >= 35000000);
 
-  // Legacy pay blocked when PAYMENTS_PROVIDER=paystack
+  // Legacy pay disabled -> 410 OFFLINE_PAYMENTS_DISABLED
   process.env.PAYMENTS_PROVIDER = "paystack";
   const leg = await api("POST", `/api/rent/pay/${gen1[2].id}`, { amount: 350000 }, tenant.token);
-  assert.equal(leg.status, 403);
+  assert.equal(leg.status, 410);
   process.env.PAYMENTS_PROVIDER = "fake";
 });
 
