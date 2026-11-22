@@ -22,7 +22,8 @@
     "018_stage1_foundations.sql": "3e0b9f104d783fe9e741ebf43a3f5d1ebfffff94e7b8a4e073db620a513d66b4",
     "019_stage2_properties_listings_search.sql": "5bbd3ab6aa0fa83772f11fe0cad3a6be94b8402686fe2be180b6ce5eebaa3987",
     "020_stage3_applications_leases_documents.sql": "9b1bb8c5684f6cb1f935364f0f9eedde18c40c159b8efd5c89eaf30291b9ebfb",
-    "021_stage4_billing_payments_receipts.sql": "611cc102361dd4821731bd3940aa7870e0f4693f7e5dc40f34895e64520a68a9"
+    "021_stage4_billing_payments_receipts.sql": "611cc102361dd4821731bd3940aa7870e0f4693f7e5dc40f34895e64520a68a9",
+    "022_stage5_ops_chat_managers_reviews.sql": "37ae406659bac342100906a332c5ff1357b0d0261e367876beb065246713f512"
   },
-  "updatedAt": "2026-11-22T15:15:00.456Z"
+  "updatedAt": "2026-11-22T15:22:44.501Z"
 }

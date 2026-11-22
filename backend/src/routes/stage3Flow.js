@@ -2578,8 +2578,8 @@ router.post(
         if (linkRows[0]) {
           await tx
             .query(
-              `INSERT INTO approval_requests (landlord_id, manager_user_id, manager_access_id, permission_key, target_type, target_id, note, status)
-               VALUES ($1, $2, $3, 'sign_leases', 'lease', $4, 'Requested permission to countersign lease', 'pending')`,
+              `INSERT INTO approval_requests (landlord_id, manager_user_id, manager_access_id, permission_key, target_type, target_id, note, status, updated_at)
+               VALUES ($1, $2, $3, 'sign_leases', 'lease', $4, 'Requested permission to countersign lease', 'pending', NOW())`,
               [l.landlord_id, req.user.id, linkRows[0].id, l.id]
             )
             .catch(() => {});

@@ -77,7 +77,7 @@ test("Stage 5.1: Chat attachments upload, validation, signed download, and messa
     { fileBase64: "data:text/plain;base64,SGVsbG8gd29ybGQhISEh", fileName: "evil.txt" },
     tnToken
   );
-  assert.equal(badUp.status, 400);
+  assert.equal(badUp.status, 415);
 
   // Valid PNG accepted
   const okUp = await api(

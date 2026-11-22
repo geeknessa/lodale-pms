@@ -11,6 +11,7 @@ import { generateInvoicesForLease } from "./services/billingService.js";
 import { verifyTransaction } from "./services/paystackClient.js";
 import { applyPaymentSettlement } from "./services/paymentSettlementService.js";
 import { ensureTenantReceiptPdf } from "./documents/receiptPdf.js";
+import { recomputeUserScore } from "./services/scoresService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -729,6 +730,62 @@ export async function runReconciliation() {
   });
 }
 
+export async function runRecurringServices() {
+  return withAdvisoryLock("recurring_services", async (client) => {
+    const now = getNow();
+    const todayStr = now.toISOString().slice(0, 10);
+    const { rows } = await client.query(
+      `SELECT rs.*, p.title AS property_title
+       FROM recurring_services rs
+       JOIN properties p ON p.id = rs.property_id
+       WHERE rs.paused = FALSE AND rs.next_due_date <= $1::date`,
+      [todayStr]
+    );
+    for (const s of rows) {
+      await dispatchNotification(
+        {
+          userId: s.landlord_id,
+          landlordId: s.landlord_id,
+          type: "recurring_service_due",
+          eventKey: "recurring_service_due",
+          kind: "action",
+          category: "maintenance",
+          title: `Recurring service due: ${s.title}`,
+          body: `${s.title} for ${s.property_title} is due on ${s.next_due_date}.`,
+          entityType: "recurring_service",
+          entityId: s.id,
+        },
+        client
+      );
+      const step =
+        s.frequency === "weekly" ? "7 days" : s.frequency === "monthly" ? "1 month" : s.frequency === "quarterly" ? "3 months" : "1 year";
+      await client.query(
+        `UPDATE recurring_services SET next_due_date = (next_due_date + $1::interval)::date, updated_at = NOW() WHERE id = $2`,
+        [step, s.id]
+      );
+    }
+    return rows.length;
+  });
+}
+
+export async function runDoubleBlindReviewReveal() {
+  return withAdvisoryLock("double_blind_review_reveal", async (client) => {
+    const now = getNow();
+    const { rows } = await client.query(
+      `UPDATE ratings
+       SET status = 'published', published_at = NOW(), revealed_at = NOW()
+       WHERE status = 'pending_both' AND created_at <= ($1::timestamptz - INTERVAL '14 days')
+       RETURNING id, ratee_id, rating_type`,
+      [now]
+    );
+    for (const r of rows) {
+      const role = r.rating_type === "tenant_rates_landlord" ? "landlord" : "tenant";
+      await recomputeUserScore(client, r.ratee_id, role);
+    }
+    return rows.length;
+  });
+}
+
 export async function runAllJobs() {
   const results = {};
   results.scheduled_jobs = await runScheduledJobsQueue();
@@ -742,6 +799,8 @@ export async function runAllJobs() {
   results.payment_expiry = await runPaymentExpiry();
   results.receipt_pdf_rendering = await runReceiptPdfRendering();
   results.reconciliation = await runReconciliation();
+  results.recurring_services = await runRecurringServices();
+  results.double_blind_review_reveal = await runDoubleBlindReviewReveal();
   results.saved_search_alerts = await runSavedSearchAlerts();
   results.rent_reminders_overdue = await runRentRemindersAndOverdue();
   results.maintenance_auto_close = await runMaintenanceAutoClose();
