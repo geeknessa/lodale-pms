@@ -225,8 +225,8 @@ export default function NotificationsPage() {
               type="button"
               onClick={() => setCategory(c.id)}
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${active
-                  ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
-                  : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+                ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
+                : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
                 }`}
             >
               {c.label}

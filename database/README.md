@@ -19,8 +19,6 @@ npm run db:migrate                  # Apply all pending migrations in transactio
 npm run db:status                   # Show applied/pending migrations and verify all checksums (exits non-zero on drift)
 node src/db/migrate.js status --fail-on-drift  # CI check for migration drift
 npm run db:verify                   # Verify all foreign keys (zero orphans), unique emails, valid roles, and money consistency
-npm run db:seed:demo                # Seed the demo story (disabled when NODE_ENV=production)
-npm run db:reset:test               # Reset and migrate the test database (*_test or NODE_ENV=test only)
 ```
 
 ## Backup & Restore

@@ -30,7 +30,7 @@ import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
 import { resetApp } from "../lib/resetApp";
-import { now } from "../lib/time";
+import { now, nowDate } from "../lib/time";
 import { formatRelativeTime } from "../lib/notifications/renderer";
 import { playNotificationSound, registerSoundGestureListener } from "../lib/notifications/sound";
 import { clearTourSeen } from "../config/tours";
@@ -118,7 +118,7 @@ function formatToday() {
   }).format(nowDate());
 }
 
-function isSameDemoDay(iso) {
+function isSameDay(iso) {
   if (!iso) return false;
   const d = new Date(iso);
   const n = new Date(now());
@@ -649,8 +649,8 @@ export default function DashboardLayout({ role = "landlord" }) {
                         (() => {
                           const currentMs = now();
                           const latest = notifications.slice(0, 8);
-                          const today = latest.filter((n) => isSameDemoDay(n.createdAt || n.created_at));
-                          const earlier = latest.filter((n) => !isSameDemoDay(n.createdAt || n.created_at));
+                          const today = latest.filter((n) => isSameDay(n.createdAt || n.created_at));
+                          const earlier = latest.filter((n) => !isSameDay(n.createdAt || n.created_at));
                           const renderSection = (label, items) =>
                             items.length > 0 && (
                               <div key={label} className="py-1">

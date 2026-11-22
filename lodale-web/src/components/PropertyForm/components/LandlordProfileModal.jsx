@@ -42,7 +42,7 @@ export default function LandlordProfileModal({
           <div className="flex justify-between items-center text-[13px]">
             <span className="text-slate-400 dark:text-slate-400 font-medium">Email Address</span>
             <span className="text-slate-900 dark:text-white font-semibold">
-              {sessionStorage.getItem("lastLoggedInEmail") || "ada.k@lodale.com"}
+              {sessionStorage.getItem("lastLoggedInEmail") || "Not provided"}
             </span>
           </div>
           <div className="flex justify-between items-center text-[13px]">
@@ -51,9 +51,9 @@ export default function LandlordProfileModal({
               {(() => {
                 try {
                   const p = JSON.parse(sessionStorage.getItem("currentUserProfile") || "{}");
-                  return p.phone || "+234 803 123 4567";
+                  return p.phone || "Not provided";
                 } catch {
-                  return "+234 803 123 4567";
+                  return "Not provided";
                 }
               })()}
             </span>

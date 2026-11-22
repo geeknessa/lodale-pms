@@ -147,7 +147,7 @@ router.patch(
            AND (category = $2 OR LOWER(COALESCE(type, '')) LIKE '%' || $2 || '%')`,
         [req.user.id, category]
       );
-    } else {
+    } else if (!req.body.route) {
       await pool.query(
         `UPDATE notifications
          SET seen_at = COALESCE(seen_at, NOW()),

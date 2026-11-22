@@ -134,7 +134,7 @@ export default function AdminSettings() {
       .then((rows) => {
         if (Array.isArray(rows)) setAdminRoster(rows);
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   useEffect(() => {
@@ -160,7 +160,7 @@ export default function AdminSettings() {
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const sectionMeta = SECTIONS.find((s) => s.id === tab);

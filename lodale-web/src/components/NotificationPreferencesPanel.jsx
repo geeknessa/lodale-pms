@@ -50,7 +50,7 @@ export default function NotificationPreferencesPanel() {
           soundEnabled: isSoundEnabled(userId) || Boolean(res.soundEnabled),
         });
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       active = false;
     };

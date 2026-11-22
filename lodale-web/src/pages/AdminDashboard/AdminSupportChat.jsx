@@ -268,8 +268,8 @@ export default function AdminSupportChat() {
                           <div key={m.id || idx} className={`flex ${isAdmin ? "justify-end" : "justify-start"}`}>
                             <div
                               className={`max-w-[78%] rounded-[14px] px-3.5 py-2 text-sm ${isAdmin
-                                  ? "bg-[var(--lodale-primary)] text-white"
-                                  : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)]"
+                                ? "bg-[var(--lodale-primary)] text-white"
+                                : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)]"
                                 }`}
                             >
                               {m.message}

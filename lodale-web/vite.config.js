@@ -18,10 +18,8 @@ export default defineConfig(({ mode }) => {
         name: 'lodale-env-banner',
         configureServer() {
           console.log('[Lodale Web Env]', {
-            VITE_DATA_MODE: env.VITE_DATA_MODE || 'live',
             VITE_API_BASE_URL: env.VITE_API_BASE_URL || 'http://localhost:5050/api',
-            VITE_PAYMENTS_PROVIDER: env.VITE_PAYMENTS_PROVIDER || (env.VITE_DATA_MODE === 'mock' ? 'mock' : 'paystack'),
-            VITE_IDENTITY_PROVIDER: env.VITE_IDENTITY_PROVIDER || (env.VITE_DATA_MODE === 'mock' ? 'mock' : 'live'),
+            VITE_PAYMENTS_PROVIDER: env.VITE_PAYMENTS_PROVIDER || 'paystack',
             VITE_PAYSTACK_PUBLIC_KEY: maskPublicKey(env.VITE_PAYSTACK_PUBLIC_KEY),
           })
         },

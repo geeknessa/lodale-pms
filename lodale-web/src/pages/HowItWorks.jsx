@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ShieldCheck,
   FileText,
@@ -91,6 +92,7 @@ const LANDLORD_STEPS = [
 ];
 
 export default function HowItWorks() {
+  const navigate = useNavigate();
   const [role, setRole] = useState("tenant");
   const [activeStep, setActiveStep] = useState(0);
   const mockContainerRef = useRef(null);

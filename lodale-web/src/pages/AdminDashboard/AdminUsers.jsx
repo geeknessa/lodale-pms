@@ -216,7 +216,7 @@ export default function AdminUsers() {
                   const targets = users.filter((u) => selectedIds.includes(u.id) && u.email);
                   await Promise.all(
                     targets.map((u) =>
-                      apiClient("/auth/forgot-password", { method: "POST", body: { email: u.email } }).catch(() => {})
+                      apiClient("/auth/forgot-password", { method: "POST", body: { email: u.email } }).catch(() => { })
                     )
                   );
                   triggerToast(`Account follow-up sent to ${targets.length} user(s).`, "info");

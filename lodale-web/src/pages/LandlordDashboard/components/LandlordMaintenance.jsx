@@ -225,11 +225,10 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
                   key={chip.id}
                   type="button"
                   onClick={() => setStatusFilter(chip.id)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${
-                    active
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${active
                       ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
                       : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
-                  }`}
+                    }`}
                 >
                   <span>{chip.label}</span>
                   <span className={`tabular-nums ${active ? "text-white/85" : "text-[var(--lodale-ink-muted)]"}`}>

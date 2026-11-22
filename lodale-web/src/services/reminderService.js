@@ -14,7 +14,7 @@ export const reminderService = {
     try {
       const stored = localStorage.getItem(STORAGE_KEY_SETTINGS);
       if (stored) return JSON.parse(stored);
-    } catch {
+    } catch (e) {
       console.error("Error reading reminder settings:", e);
     }
     // Default fallback configuration
@@ -49,7 +49,7 @@ export const reminderService = {
     try {
       localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
       return true;
-    } catch {
+    } catch (e) {
       console.error("Error saving reminder settings:", e);
       return false;
     }
@@ -71,7 +71,7 @@ export const reminderService = {
         log.push(dispatchId);
         localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(log));
       }
-    } catch {
+    } catch (e) {
       console.error("Error recording dispatch log:", e);
     }
   },
@@ -92,7 +92,7 @@ export const reminderService = {
         }));
       }
       return [];
-    } catch {
+    } catch (e) {
       console.warn("Failed to fetch notification logs:", e);
       return [];
     }
@@ -372,7 +372,7 @@ export const reminderService = {
             await chatService.sendMessage(tenantId, `[LEASE RENEWAL]: ${message}`);
             this.recordDispatch(dispatchId);
             dispatchedCount++;
-          } catch {
+          } catch (e) {
             console.warn("Failed to dispatch renewal nudge", e);
           }
         }
@@ -427,7 +427,7 @@ export const reminderService = {
 
             this.recordDispatch(feeDispatchId);
             feesAssessed++;
-          } catch {
+          } catch (e) {
             console.warn("Failed to generate late fee invoice", e);
           }
         }

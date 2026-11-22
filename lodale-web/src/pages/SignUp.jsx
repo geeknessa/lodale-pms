@@ -206,7 +206,7 @@ export default function SignUp({ inviteContext = null }) {
             documentType: pendingAltIdPayload.documentType,
             note: `Submitted file: ${pendingAltIdPayload.fileName}`,
           },
-        }).catch(() => {});
+        }).catch(() => { });
       }
       if (guidedTour) safeSetItem("local", "lodale_start_tour", "true");
       setStep(steps.indexOf("Welcome"));

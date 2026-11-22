@@ -12,9 +12,7 @@ cp .env.example .env   # fill in DATABASE_URL, JWT_SECRET, etc.
 npm run db:migrate     # apply pending migrations in backend/src/db/migrations/
 npm run db:status      # check applied vs pending migrations
 npm run db:verify      # check all FKs, unique emails, roles, and money consistency
-npm run db:seed:demo   # seed demo accounts (disabled in NODE_ENV=production)
-npm run db:reset:dev -- --confirm=lodale  # backup via pg_dump + truncate all data tables (dev only)
-npm run db:reset:test  # reset & migrate *_test database only
+npm run db:reset:dev -- --confirm=lodale_dev  # backup via pg_dump + truncate all data tables (dev only)
 npm run admin:create   # create/update an admin account (reads ADMIN_EMAIL/ADMIN_PASSWORD or prompts)
 ```
 
@@ -28,7 +26,7 @@ npm run admin:create   # create/update an admin account (reads ADMIN_EMAIL/ADMIN
 ```bash
 npm run dev            # start API server in watch mode (port 5050, uses DATABASE_URL from .env)
 npm start              # start API server
-npm run db:setup:it    # create, migrate, seed, and verify scratch database "lodale_it" (keeps lodale_dev clean)
+npm run db:setup:it    # create, migrate, and verify empty scratch database "lodale_it" (no demo seed)
 npm run dev:it         # start second API instance on port 5051 against "lodale_it" (CORS includes http://localhost:5174)
 npm run worker         # start background job worker (advisory-locked)
 npm run paystack:test-webhook  # send locally signed charge.success webhook

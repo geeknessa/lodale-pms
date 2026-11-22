@@ -211,7 +211,7 @@ export default function TenantApplications() {
         guarantorPhone: form.guarantorPhone,
         guarantorEmail: form.guarantorEmail,
       });
-      await apiClient(`/applications/drafts/${form.propertyId}`, { method: "DELETE" }).catch(() => {});
+      await apiClient(`/applications/drafts/${form.propertyId}`, { method: "DELETE" }).catch(() => { });
       setDrafts(await fetchDrafts());
       triggerToast("Application submitted.", "success");
       setApplyOpen(false);
@@ -339,7 +339,7 @@ export default function TenantApplications() {
                     variant="ghost"
                     aria-label="Delete draft"
                     onClick={async () => {
-                      await apiClient(`/applications/drafts/${d.propertyId || d.id}`, { method: "DELETE" }).catch(() => {});
+                      await apiClient(`/applications/drafts/${d.propertyId || d.id}`, { method: "DELETE" }).catch(() => { });
                       setDrafts(await fetchDrafts());
                     }}
                   >

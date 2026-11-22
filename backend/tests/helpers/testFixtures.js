@@ -1,3 +1,4 @@
+import "dotenv/config";
 import bcrypt from "bcryptjs";
 
 export const TEST_PASSWORD = "TestUserPass#2026";

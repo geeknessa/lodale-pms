@@ -21,7 +21,10 @@ export const propertyService = {
    * Get properties owned by a specific landlord (including pending/draft/info_requested)
    */
   async getLandlordProperties(landlordId) {
-    if (!landlordId) return [];
+    const role = typeof window !== 'undefined' ? window.sessionStorage?.getItem('userRole') : null;
+    if (role === 'manager' || !landlordId) {
+      return await apiClient('/properties/landlord');
+    }
     return await apiClient(`/properties/landlord/${landlordId}`);
   },
 
