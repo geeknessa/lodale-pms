@@ -93,8 +93,26 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
     }
   }
 
-  // 6. Reused photos (cover_image or images matching another landlord's active listing)
-  if (imgs.length > 0) {
+  // 6. Reused photos: check BOTH cover_image URL match AND SHA-256 file_hashes across other landlords
+  const { rows: imgRows } = await dbClient.query(
+    `SELECT sha256 FROM property_images WHERE property_id = $1 AND sha256 IS NOT NULL
+     UNION
+     SELECT sha256 FROM file_hashes WHERE property_id = $1 AND sha256 IS NOT NULL`,
+    [prop.id]
+  );
+  const propHashes = imgRows.map((r) => r.sha256).filter(Boolean);
+  if (propHashes.length > 0) {
+    const { rows: dupHash } = await dbClient.query(
+      `SELECT id FROM file_hashes
+       WHERE property_id <> $1 AND landlord_id <> $2 AND sha256 = ANY($3::text[])
+       LIMIT 1`,
+      [prop.id, prop.landlord_id, propHashes]
+    );
+    if (dupHash.length > 0) {
+      reasons.push("Reused photo SHA-256 detected from another landlord listing");
+    }
+  }
+  if (imgs.length > 0 && !reasons.some((r) => r.includes("Reused photo"))) {
     const { rows: dupPhoto } = await dbClient.query(
       `SELECT id FROM properties
        WHERE id <> $1 AND landlord_id <> $2 AND deleted_at IS NULL
@@ -107,14 +125,15 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
     }
   }
 
-  // 7. Rent significantly below area average (requires >= 5 live listings in same city & type), OR impossibly low (< ₦20,000/yr)
+  // 7. Rent significantly below area median (requires >= 5 live listings in same city & type), OR impossibly low (< ₦20,000/yr)
   const rentKobo = Number(prop.rent_amount_kobo || Math.round(Number(prop.rent_amount || 0) * 100));
   if (rentKobo > 0 && rentKobo < 2000000) {
     reasons.push("Listing rent is suspiciously low and requires manual review");
   }
   if (rentKobo > 0 && prop.city) {
     const { rows: peers } = await dbClient.query(
-      `SELECT COUNT(*)::int AS cnt, AVG(rent_amount_kobo)::bigint AS avg_kobo
+      `SELECT COUNT(*)::int AS cnt,
+              PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY rent_amount_kobo)::bigint AS median_kobo
        FROM properties
        WHERE id <> $1 AND deleted_at IS NULL
          AND LOWER(COALESCE(status, '')) IN ('approved', 'active', 'live')
@@ -124,11 +143,11 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
       [prop.id, prop.city, prop.property_type || null]
     );
     const cnt = peers[0]?.cnt || 0;
-    const avgKobo = Number(peers[0]?.avg_kobo || 0);
-    if (cnt >= 5 && avgKobo > 0) {
-      const minAllowed = Math.round((avgKobo * (100 - Number(rules.belowAvgThresholdPct || 45))) / 100);
+    const medianKobo = Number(peers[0]?.median_kobo || 0);
+    if (cnt >= 5 && medianKobo > 0) {
+      const minAllowed = Math.round((medianKobo * (100 - Number(rules.belowAvgThresholdPct || 45))) / 100);
       if (rentKobo < minAllowed) {
-        reasons.push(`Rent is more than ${rules.belowAvgThresholdPct}% below area average`);
+        reasons.push(`Rent is more than ${rules.belowAvgThresholdPct}% below area median`);
       }
     }
   }

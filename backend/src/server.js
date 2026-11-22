@@ -34,6 +34,7 @@ import adminV2Routes from './routes/adminV2.js';
 import feeRoutes from './routes/fees.js';
 import fileRoutes from './routes/files.js';
 import settingsExtensionRoutes from './routes/settingsExtensions.js';
+import listingsAndDashboardsRoutes from './routes/listingsAndDashboards.js';
 import { runAllJobs } from './worker.js';
 import { getNow, setDevClock } from './utils/clock.js';
 import { readOutboxMessages } from './services/notificationDispatcher.js';
@@ -121,10 +122,9 @@ process.on('unhandledRejection', (reason) => {
   console.error('[Server Unhandled Rejection]:', reason);
 });
 
-// Initialize Database and Services
+// Initialize Database and Services (listing screening runs synchronously via screeningService.js)
 if (process.env.NODE_ENV !== 'test') {
   initDb();
-  autoApprovalService.startAutoApprovalWorker(10000);
 }
 
 // Routes
@@ -148,6 +148,7 @@ app.use('/api/inspections', inspectionRoutes);
 app.use('/api/viewings', inspectionRoutes);
 app.use('/api/ratings', ratingRoutes);
 app.use('/api/searches', searchRoutes);
+app.use('/api/saved-searches', searchRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/receipts', receiptRoutes);
@@ -155,6 +156,7 @@ app.use('/api/finance', financeRoutes);
 app.use('/api/fees', feeRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api', listingsAndDashboardsRoutes);
 app.use('/api', settingsExtensionRoutes);
 app.use('/api', managerRoutes);
 app.use('/api', bankRoutes);
