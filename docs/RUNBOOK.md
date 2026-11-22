@@ -47,10 +47,10 @@ Copy `backend/.env.example` to `backend/.env` and supply real values:
 | `ADMIN_EMAIL` | Optional non-interactive email for `npm run admin:create`. |
 | `ADMIN_PASSWORD` | Optional non-interactive password for `npm run admin:create` (min 8 chars). |
 | `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME` | Optional display name for `npm run admin:create`. |
-| `IDENTITY_PROVIDER` | `mock` (dev/sandbox deterministic NINs) or `real` (production NIMC/Dojah/SmileID). |
-| `IDENTITY_API_URL` | Live identity verification endpoint URL (when `IDENTITY_PROVIDER=real`). |
-| `IDENTITY_API_KEY` | Live identity provider API key (when `IDENTITY_PROVIDER=real`). |
-| `PAYMENTS_PROVIDER` | `paystack` (recommended, uses Paystack test/live keys) or `fake` (dev fallback only). |
+| `IDENTITY_PROVIDER` | `real` (required in `production`; production rejects `mock` with `503`). Non-production dev/test may use sandbox NIN lookup until live NIMC/Dojah credentials are supplied. |
+| `IDENTITY_API_URL` | Live identity verification endpoint URL (required when `IDENTITY_PROVIDER=real`). |
+| `IDENTITY_API_KEY` | Live identity provider API key (required when `IDENTITY_PROVIDER=real`). |
+| `PAYMENTS_PROVIDER` | `paystack` (required in `production`; uses Paystack test/live keys; production rejects `fake` with `503`). |
 | `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` in staging/dev, `sk_live_...` in production). Server-only — **never** expose to frontend. |
 | `PAYSTACK_PUBLIC_KEY` | Paystack public key (`pk_test_...` / `pk_live_...`). |
 | `PAYSTACK_CALLBACK_URL` | Browser return URL after Paystack checkout (e.g. `http://localhost:5173/payments/callback`). |
@@ -66,17 +66,15 @@ Copy `backend/.env.example` to `backend/.env` and supply real values:
 
 | Variable | Purpose / Notes |
 |---|---|
-| `VITE_DATA_MODE` | `live` (default — connects to Express API; zero mock/demo UI). |
-| `VITE_API_BASE_URL` | Backend API base URL (e.g. `http://localhost:5050/api` or `https://api.lodale.ng/api`). |
-| `VITE_PAYMENTS_PROVIDER` | `paystack` in live mode. |
-| `VITE_IDENTITY_PROVIDER` | `live` (calls `/api/identity/nin-lookup` on the backend). |
+| `VITE_API_BASE_URL` | Backend API base URL (e.g. `http://localhost:5050/api` or `https://api.lodale.ng/api`). Frontend is live-only (no mock/demo mode). |
+| `VITE_PAYMENTS_PROVIDER` | `paystack`. |
 | `VITE_PAYSTACK_PUBLIC_KEY` | Optional public key (`pk_test_...` / `pk_live_...`). **Never** put any secret key in `lodale-web`. |
 
 ---
 
 ## 4. Database Migrations & Integrity Checks
 
-Canonical migrations live **only** in `backend/src/db/migrations/` (`000_baseline.sql` through `016_fix_reminder_logs_fk.sql`). Checksums are locked in `docs/backend/migration-checksums.json`.
+Canonical migrations live **only** in `backend/src/db/migrations/` (`000_baseline.sql` through `017_chat_attachments_and_user_settings.sql`). Checksums are locked in `docs/backend/migration-checksums.json`.
 
 **Rule:** Never edit an already-applied migration. Always add a new numbered `.sql` file and update `docs/backend/migration-checksums.json`.
 
@@ -124,16 +122,19 @@ For production, build the frontend (`npm --prefix lodale-web run build`), run `n
 
 ## 7. Running All Tests & Quality Checks
 
-### Unit & Migration Lockfile Tests (Backend)
+### Unit, Production Guard, Migration Lockfile & Live API Tests (Backend)
 
 ```bash
-node --test backend/tests/fees.test.js backend/tests/migrationChecksums.test.js
+node --test backend/tests/fees.test.js backend/tests/migrationChecksums.test.js backend/tests/productionGuards.test.js
+node --test backend/tests/stage5LiveEndpoints.test.js
+node --test backend/tests/stage4ManagersAdmin.test.js
+node --test backend/tests/platformFee.test.js
 ```
 
 ### Live Integration Environment (`lodale_it` — ports `5051` & `5174`)
 
 ```bash
-# Terminal 1: Prepare clean migrated + verified lodale_it and start backend on 5051
+# Terminal 1: Prepare clean empty migrated + verified lodale_it (no demo seed) and start backend on 5051
 npm --prefix backend run db:setup:it
 npm --prefix backend run dev:it
 
@@ -155,9 +156,9 @@ $env:PLAYWRIGHT_BASE_URL="http://localhost:5174"; $env:PLAYWRIGHT_API_BASE="http
 npx --prefix lodale-web playwright test --config=lodale-web/playwright.config.js qa/journeys
 ```
 
-### Full UI Quality Suite (Audit, Fonts, Buttons, Typing, Lint, Build)
+### Full UI Quality Suite (Conformance, Audit, Fonts, Buttons, Typing, Lint, Build)
 
-*Seed `lodale_it` first with `npm --prefix backend run db:setup:it`.*
+*QA specs automatically reset `lodale_it` to empty and bootstrap isolated test accounts via real API registration + `admin:create` (zero demo accounts).*
 
 ```bash
 # PowerShell (Windows)

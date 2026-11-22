@@ -12,7 +12,6 @@
     "preview": "vite preview",
     "qa:audit": "node qa/run-audit.mjs",
     "qa:audit:quick": "node qa/run-audit.mjs --quick",
-    "qa:data": "npx playwright test qa/dataIntegrity.spec.js",
     "qa:journeys": "npx playwright test qa/journeys",
     "qa:buttons": "node qa/run-fb.mjs buttons",
     "qa:fonts": "node qa/run-fb.mjs fonts"

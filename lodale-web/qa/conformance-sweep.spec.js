@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "@playwright/test";
+import { ensureLiveItBootstrapped } from "./helpers/bootstrapLiveIt.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -20,73 +21,57 @@ const PUBLIC_PAGES = [
 ];
 
 const ROLE_PAGES = {
-  tenant: {
-    loginUrl: "/login",
-    email: "demo-tenant-babajide@lodale.demo",
-    pages: [
-      { id: "T1_home", url: "/dashboard/tenant/home" },
-      { id: "T2_search", url: "/dashboard/tenant/search" },
-      { id: "T3_applications", url: "/dashboard/tenant/applications" },
-      { id: "T4_documents", url: "/dashboard/tenant/documents" },
-      { id: "T5_maintenance", url: "/dashboard/tenant/maintenance" },
-      { id: "T6_chat", url: "/dashboard/tenant/chat" },
-      { id: "T7_receipts", url: "/dashboard/tenant/receipts" },
-      { id: "T8_settings", url: "/dashboard/tenant/settings" },
-      { id: "T9_profile", url: "/dashboard/tenant/profile" },
-      { id: "T_notifications", url: "/dashboard/tenant/notifications" },
-    ],
-  },
-  landlord: {
-    loginUrl: "/login",
-    email: "demo-landlord@lodale.demo",
-    pages: [
-      { id: "L1_home", url: "/dashboard/landlord/home" },
-      { id: "L2_properties", url: "/dashboard/landlord/properties" },
-      { id: "L3_tenants", url: "/dashboard/landlord/tenants" },
-      { id: "L4_applications", url: "/dashboard/landlord/applications" },
-      { id: "L5_maintenance", url: "/dashboard/landlord/maintenance" },
-      { id: "L6_performance", url: "/dashboard/landlord/finance/performance" },
-      { id: "L7_receipts", url: "/dashboard/landlord/finance/receipts" },
-      { id: "L8_documents", url: "/dashboard/landlord/documents" },
-      { id: "L9_managers", url: "/dashboard/landlord/managers" },
-      { id: "L10_chat", url: "/dashboard/landlord/chat" },
-      { id: "L11_settings", url: "/dashboard/landlord/settings" },
-      { id: "L12_profile", url: "/dashboard/landlord/profile" },
-      { id: "L_notifications", url: "/dashboard/landlord/notifications" },
-    ],
-  },
-  manager: {
-    loginUrl: "/login",
-    email: "demo-manager@lodale.demo",
-    pages: [
-      { id: "M1_home", url: "/dashboard/manager/home" },
-      { id: "M2_properties", url: "/dashboard/manager/properties" },
-      { id: "M3_tenants", url: "/dashboard/manager/tenants" },
-      { id: "M4_applications", url: "/dashboard/manager/applications" },
-      { id: "M5_maintenance", url: "/dashboard/manager/maintenance" },
-      { id: "M6_performance", url: "/dashboard/manager/finance/performance" },
-      { id: "M6_receipts", url: "/dashboard/manager/finance/receipts" },
-      { id: "M7_documents", url: "/dashboard/manager/documents" },
-      { id: "M8_chat", url: "/dashboard/manager/chat" },
-      { id: "M9_settings", url: "/dashboard/manager/settings" },
-      { id: "M10_profile", url: "/dashboard/manager/profile" },
-    ],
-  },
-  admin: {
-    loginUrl: "/login/admin",
-    email: "demo-admin@lodale.demo",
-    pages: [
-      { id: "A1_overview", url: "/admin/overview" },
-      { id: "A2_users", url: "/admin/users" },
-      { id: "A3_listings", url: "/admin/listings" },
-      { id: "A4_reviews", url: "/admin/reviews" },
-      { id: "A5_support", url: "/admin/support" },
-      { id: "A6_payments", url: "/admin/payments" },
-      { id: "A7_audit_log", url: "/admin/audit-log" },
-      { id: "A8_settings", url: "/admin/settings" },
-      { id: "A_profile", url: "/admin/profile" },
-    ],
-  },
+  tenant: [
+    { id: "T1_home", url: "/dashboard/tenant/home" },
+    { id: "T2_search", url: "/dashboard/tenant/search" },
+    { id: "T3_applications", url: "/dashboard/tenant/applications" },
+    { id: "T4_documents", url: "/dashboard/tenant/documents" },
+    { id: "T5_maintenance", url: "/dashboard/tenant/maintenance" },
+    { id: "T6_chat", url: "/dashboard/tenant/chat" },
+    { id: "T7_receipts", url: "/dashboard/tenant/receipts" },
+    { id: "T8_settings", url: "/dashboard/tenant/settings" },
+    { id: "T9_profile", url: "/dashboard/tenant/profile" },
+    { id: "T_notifications", url: "/dashboard/tenant/notifications" },
+  ],
+  landlord: [
+    { id: "L1_home", url: "/dashboard/landlord/home" },
+    { id: "L2_properties", url: "/dashboard/landlord/properties" },
+    { id: "L3_tenants", url: "/dashboard/landlord/tenants" },
+    { id: "L4_applications", url: "/dashboard/landlord/applications" },
+    { id: "L5_maintenance", url: "/dashboard/landlord/maintenance" },
+    { id: "L6_performance", url: "/dashboard/landlord/finance/performance" },
+    { id: "L7_receipts", url: "/dashboard/landlord/finance/receipts" },
+    { id: "L8_documents", url: "/dashboard/landlord/documents" },
+    { id: "L9_managers", url: "/dashboard/landlord/managers" },
+    { id: "L10_chat", url: "/dashboard/landlord/chat" },
+    { id: "L11_settings", url: "/dashboard/landlord/settings" },
+    { id: "L12_profile", url: "/dashboard/landlord/profile" },
+    { id: "L_notifications", url: "/dashboard/landlord/notifications" },
+  ],
+  manager: [
+    { id: "M1_home", url: "/dashboard/manager/home" },
+    { id: "M2_properties", url: "/dashboard/manager/properties" },
+    { id: "M3_tenants", url: "/dashboard/manager/tenants" },
+    { id: "M4_applications", url: "/dashboard/manager/applications" },
+    { id: "M5_maintenance", url: "/dashboard/manager/maintenance" },
+    { id: "M6_performance", url: "/dashboard/manager/finance/performance" },
+    { id: "M6_receipts", url: "/dashboard/manager/finance/receipts" },
+    { id: "M7_documents", url: "/dashboard/manager/documents" },
+    { id: "M8_chat", url: "/dashboard/manager/chat" },
+    { id: "M9_settings", url: "/dashboard/manager/settings" },
+    { id: "M10_profile", url: "/dashboard/manager/profile" },
+  ],
+  admin: [
+    { id: "A1_overview", url: "/admin/overview" },
+    { id: "A2_users", url: "/admin/users" },
+    { id: "A3_listings", url: "/admin/listings" },
+    { id: "A4_reviews", url: "/admin/reviews" },
+    { id: "A5_support", url: "/admin/support" },
+    { id: "A6_payments", url: "/admin/payments" },
+    { id: "A7_audit_log", url: "/admin/audit-log" },
+    { id: "A8_settings", url: "/admin/settings" },
+    { id: "A_profile", url: "/admin/profile" },
+  ],
 };
 
 async function visitAndCapture(page, id, url) {
@@ -109,7 +94,7 @@ async function visitAndCapture(page, id, url) {
   page.on("response", onResponse);
 
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
-  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => { });
   await page.waitForTimeout(450);
 
   const metrics = await page.evaluate(() => {
@@ -146,6 +131,7 @@ test("Live conformance capture across all roles and pages on lodale_it", async (
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
 
+  const boot = await ensureLiveItBootstrapped({ force: true });
   const results = [];
 
   // Public pages
@@ -159,13 +145,14 @@ test("Live conformance capture across all roles and pages on lodale_it", async (
   }
 
   // Role pages
-  for (const [role, cfg] of Object.entries(ROLE_PAGES)) {
+  for (const [role, pages] of Object.entries(ROLE_PAGES)) {
+    const creds = boot.accounts[role];
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
 
-    await page.goto(cfg.loginUrl, { waitUntil: "domcontentloaded" });
-    await page.locator("#login-email").fill(cfg.email);
-    await page.locator("#login-password").fill("Demo@1234");
+    await page.goto(creds.url, { waitUntil: "domcontentloaded" });
+    await page.locator("#login-email").fill(creds.email);
+    await page.locator("#login-password").fill(creds.password);
     await page.locator("form button[type='submit']").click();
 
     if (role === "landlord") {
@@ -193,7 +180,7 @@ test("Live conformance capture across all roles and pages on lodale_it", async (
     } else if (role === "manager") {
       await page.waitForURL(/\/dashboard\/manager/, { timeout: 15000 });
       await page.waitForTimeout(400);
-      const chooseBtn = page.getByRole("button", { name: /Deji Adeyemi/i });
+      const chooseBtn = page.getByRole("button", { name: new RegExp(boot.landlordName, "i") });
       if (await chooseBtn.isVisible().catch(() => false)) {
         await chooseBtn.click();
         await page.waitForTimeout(400);
@@ -202,7 +189,7 @@ test("Live conformance capture across all roles and pages on lodale_it", async (
       await page.waitForURL(/\/dashboard\/tenant/, { timeout: 15000 });
     }
 
-    for (const p of cfg.pages) {
+    for (const p of pages) {
       results.push(await visitAndCapture(page, p.id, p.url));
     }
 
