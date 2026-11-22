@@ -287,29 +287,145 @@ export async function runOfferExpiry() {
     const now = getNow();
     const { rows } = await client.query(
       `UPDATE property_applications
-       SET status = 'withdrawn', rejection_reason = COALESCE(rejection_reason, 'Offer expired after 72 hours')
-       WHERE status = 'approved' AND offer_expires_at IS NOT NULL AND offer_expires_at < $1
-       RETURNING id, tenant_id`,
+       SET status = 'offer_expired', closed_reason = COALESCE(closed_reason, 'Offer expired after acceptance window'), updated_at = NOW()
+       WHERE LOWER(status) IN ('approved', 'offer_sent') AND offer_expires_at IS NOT NULL AND offer_expires_at < $1
+       RETURNING id, tenant_id, landlord_id`,
       [now]
     );
     for (const row of rows) {
-      await dispatchNotification(
-        {
-          userId: row.tenant_id,
-          type: "offer_expired",
-          eventType: "offer_expiring",
-          kind: "update",
-          category: "applications",
-          title: "Rental offer expired",
-          body: "Your 72-hour acceptance window has elapsed.",
-          link: "/dashboard/tenant/applications",
-          entityType: "application",
-          entityId: row.id,
-        },
-        client
-      );
+      await client.query(
+        `INSERT INTO application_events (application_id, type, data) VALUES ($1, 'offer_expired', '{}'::jsonb)`,
+        [row.id]
+      ).catch(() => {});
+      for (const uid of [row.tenant_id, row.landlord_id].filter(Boolean)) {
+        await dispatchNotification(
+          {
+            userId: uid,
+            type: "offer_expired",
+            eventKey: "offer_expired",
+            eventType: "offer_expired",
+            kind: "update",
+            category: "applications",
+            title: "Rental offer expired",
+            body: "The rental offer acceptance window has elapsed.",
+            link: "/dashboard/tenant/applications",
+            entityType: "application",
+            entityId: row.id,
+          },
+          client
+        );
+      }
     }
     return rows.length;
+  });
+}
+
+export async function runGuarantorExpiry() {
+  return withAdvisoryLock("guarantor_expiry", async (client) => {
+    const now = getNow();
+    const { rows } = await client.query(
+      `UPDATE guarantor_requests
+       SET status = 'expired'
+       WHERE status = 'sent' AND expires_at < $1
+       RETURNING id, application_id, name`,
+      [now]
+    );
+    for (const row of rows) {
+      const { rows: appRows } = await client.query(
+        `SELECT pa.tenant_id, p.landlord_id, p.title FROM property_applications pa JOIN properties p ON p.id = pa.property_id WHERE pa.id = $1`,
+        [row.application_id]
+      );
+      if (appRows[0]) {
+        for (const uid of [appRows[0].tenant_id, appRows[0].landlord_id]) {
+          await dispatchNotification(
+            {
+              userId: uid,
+              type: "guarantor_expired",
+              eventKey: "guarantor_expired",
+              kind: "update",
+              category: "applications",
+              title: "Guarantor link expired",
+              body: `Guarantor confirmation link for ${row.name} (${appRows[0].title}) expired after 5 days.`,
+              entityType: "application",
+              entityId: row.application_id,
+            },
+            client
+          );
+        }
+      }
+    }
+    return rows.length;
+  });
+}
+
+export async function runTenancyStart() {
+  return withAdvisoryLock("tenancy_start", async (client) => {
+    const now = getNow();
+    const todayStr = now.toISOString().slice(0, 10);
+    // Activate ready tenancies whose start_date <= today
+    const { rows: readyList } = await client.query(
+      `SELECT t.*, p.title AS property_title
+       FROM tenancies t
+       LEFT JOIN properties p ON p.id = COALESCE(t.property_id, t.listing_id)
+       WHERE LOWER(t.status) = 'ready' AND t.start_date IS NOT NULL AND t.start_date <= $1::date`,
+      [todayStr]
+    );
+    let activated = 0;
+    for (const t of readyList) {
+      await client.query(`UPDATE tenancies SET status = 'active', activated_at = NOW(), updated_at = NOW() WHERE id = $1`, [t.id]);
+      await client.query(`UPDATE leases SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW() WHERE tenancy_id = $1`, [t.id]);
+      if (t.unit_id) {
+        await client.query(`UPDATE property_units SET status = 'occupied', occupancy = 'occupied' WHERE id = $1`, [t.unit_id]);
+      }
+      if (t.application_id) {
+        await client.query(`UPDATE property_applications SET status = 'active', updated_at = NOW() WHERE id = $1`, [t.application_id]);
+      }
+      // Close competing open applications on the same unit
+      if (t.unit_id) {
+        const { rows: competing } = await client.query(
+          `UPDATE property_applications
+           SET status = 'closed_unit_let', closed_reason = 'Unit no longer available', updated_at = NOW()
+           WHERE unit_id = $1 AND tenant_id <> $2
+             AND LOWER(COALESCE(status,'')) NOT IN ('rejected','withdrawn','offer_declined','offer_expired','offer_withdrawn','closed_unit_let','active')
+           RETURNING id, tenant_id`,
+          [t.unit_id, t.tenant_id]
+        );
+        for (const c of competing) {
+          await dispatchNotification(
+            {
+              userId: c.tenant_id,
+              type: "unit_no_longer_available",
+              eventKey: "unit_no_longer_available",
+              kind: "update",
+              category: "applications",
+              title: "Unit no longer available",
+              body: `The unit you applied for at ${t.property_title || "this property"} has been let.`,
+              entityType: "application",
+              entityId: c.id,
+            },
+            client
+          );
+        }
+      }
+      for (const uid of [t.tenant_id, t.landlord_id].filter(Boolean)) {
+        await dispatchNotification(
+          {
+            userId: uid,
+            type: "tenancy_started",
+            eventKey: "tenancy_started",
+            kind: "update",
+            category: "documents",
+            title: uid === t.tenant_id ? "Welcome home! Tenancy started" : "Tenancy is now active",
+            body: `Tenancy for ${t.property_title || "the property"} is now active.`,
+            entityType: "tenancy",
+            entityId: t.id,
+          },
+          client
+        );
+      }
+      activated++;
+    }
+    return activated;
   });
 }
 
@@ -511,6 +627,8 @@ export async function runAllJobs() {
   results.maintenance_auto_close = await runMaintenanceAutoClose();
   results.auto_pause_searches = await runAutoPauseSearches();
   results.offer_expiry = await runOfferExpiry();
+  results.guarantor_expiry = await runGuarantorExpiry();
+  results.tenancy_start = await runTenancyStart();
   results.lease_expiry_alerts = await runLeaseExpiryAlerts();
   logInfo("worker.tick", results);
   return results;

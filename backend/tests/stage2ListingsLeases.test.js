@@ -4,7 +4,7 @@ import path from "node:path";
 import http from "node:http";
 import dotenv from "dotenv";
 
-import { pointProcessToItDb } from "./helpers/testFixtures.js";
+import { pointProcessToItDb, resetItTablesClean } from "./helpers/testFixtures.js";
 
 dotenv.config({ path: path.resolve("backend/.env") });
 process.env.NODE_ENV = "test";
@@ -43,8 +43,7 @@ async function registerVerifiedUser(email, nin, role) {
 }
 
 test.before(async () => {
-  await pool.query("DROP SCHEMA IF EXISTS spanr CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
-  await runMigrations(pool);
+  await resetItTablesClean(pool, runMigrations);
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -58,6 +57,8 @@ test.after(async () => {
 test("Stage 2: Property CRUD, IDOR, screening, search, saved searches, applications, leases, reviews, worker", async () => {
   const landlordA = await registerVerifiedUser("la@example.com", "33333333333", "landlord");
   const landlordB = await registerVerifiedUser("lb@example.com", "55555555555", "landlord");
+  await api("POST", "/api/fees/disclosure/accept", { accepted: true }, landlordA.token);
+  await api("POST", "/api/fees/disclosure/accept", { accepted: true }, landlordB.token);
   const tenant = await registerVerifiedUser("ten@example.com", "12345678901", "tenant");
 
   // Unverified tenant for requireVerified test
@@ -164,8 +165,13 @@ test("Stage 2: Property CRUD, IDOR, screening, search, saved searches, applicati
   const addRes = await api("POST", `/api/leases/${leaseId}/addendum`, { text: "Parking space #4 included" }, landlordA.token);
   assert.equal(addRes.status, 201);
 
-  // End tenancy with deposit calculation
-  const endRes = await api("POST", `/api/leases/${leaseId}/end`, { reason: "Lease term completed", deductionsKobo: 5000000 }, landlordA.token);
+  // End tenancy with deposit calculation (waiving unpaid test invoices with written reason)
+  const endRes = await api(
+    "POST",
+    `/api/leases/${leaseId}/end`,
+    { reason: "Lease term completed", waiveUnpaid: true, waiveReason: "Test end settlement", deductionsKobo: 5000000 },
+    landlordA.token
+  );
   assert.equal(endRes.status, 200);
   assert.equal(endRes.data.refundKobo, 30000000);
 
