@@ -1,28 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
+import { createIsolatedTestFixtures, pointProcessToItDb, resetItTablesClean, TEST_PASSWORD } from "./helpers/testFixtures.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 // Point DATABASE_URL in process memory ONLY to lodale_it (never touch lodale, lodale_test, or lodale_dev)
-const baseUrl = process.env.DATABASE_URL || "postgresql://postgres@localhost:5432/lodale_dev";
-const parsedUrl = new URL(baseUrl);
-parsedUrl.pathname = "/lodale_it";
-process.env.DATABASE_URL = parsedUrl.toString();
+pointProcessToItDb();
 process.env.NODE_ENV = "test";
 process.env.PAYMENTS_PROVIDER = "fake";
 process.env.PAYSTACK_WEBHOOK_SECRET = process.env.PAYSTACK_WEBHOOK_SECRET || "test_webhook_secret_key_for_it";
 
-const runItEnvScript = path.resolve(__dirname, "../src/scripts/runItEnv.js");
-execFileSync(process.execPath, [runItEnvScript, "setup"], { stdio: "ignore" });
-
 const { default: app } = await import("../src/server.js");
 const { pool } = await import("../src/db/db.js");
+const { runMigrations } = await import("../src/db/migrate.js");
 
 let server;
 let apiBase = "";
@@ -50,6 +45,8 @@ function signWebhookPayload(payloadObj) {
 }
 
 test.before(async () => {
+  await resetItTablesClean(pool, runMigrations);
+  await createIsolatedTestFixtures(pool);
   await new Promise((resolve) => {
     server = app.listen(0, () => {
       const { port } = server.address();
@@ -64,14 +61,12 @@ test.after(async () => {
     await new Promise((resolve) => server.close(resolve));
   }
   await pool.end();
-  // Restore clean seed state on lodale_it after pool closes
-  execFileSync(process.execPath, [runItEnvScript, "setup"], { stdio: "ignore" });
 });
 
 test("1. Landlord fee disclaimer gate (requireFeeAck) per session and fee version, manager & admin exempt", async () => {
   // Sign in as landlord Deji
   const login1 = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-landlord@lodale.demo", password: "Demo@1234" },
+    body: { email: "ll1.it@example.com", password: TEST_PASSWORD },
   });
   assert.equal(login1.status, 200);
   assert.equal(login1.data.feeAckRequired, true);
@@ -107,7 +102,7 @@ test("1. Landlord fee disclaimer gate (requireFeeAck) per session and fee versio
 
   // New login creates a new session (sid) -> blocked again until accepted
   const login2 = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-landlord@lodale.demo", password: "Demo@1234" },
+    body: { email: "ll1.it@example.com", password: TEST_PASSWORD },
   });
   assert.equal(login2.status, 200);
   assert.equal(login2.data.feeAckRequired, true);
@@ -117,7 +112,7 @@ test("1. Landlord fee disclaimer gate (requireFeeAck) per session and fee versio
 
   // Manager is NOT blocked by requireFeeAck
   const mgrLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-manager@lodale.demo", password: "Demo@1234" },
+    body: { email: "mgr1.it@example.com", password: TEST_PASSWORD },
   });
   assert.equal(mgrLogin.status, 200);
   assert.equal(mgrLogin.data.feeAckRequired, false);
@@ -126,7 +121,7 @@ test("1. Landlord fee disclaimer gate (requireFeeAck) per session and fee versio
 
   // Admin is NOT blocked by requireFeeAck
   const adminLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-admin@lodale.demo", password: "Demo@1234" },
+    body: { email: "admin1.it@example.com", password: TEST_PASSWORD },
   });
   assert.equal(adminLogin.status, 200);
   const adminRev = await requestJson("GET", "/admin/revenue", { token: adminLogin.data.token });
@@ -135,7 +130,7 @@ test("1. Landlord fee disclaimer gate (requireFeeAck) per session and fee versio
 
 test("2. Fee settings 2nd-admin approval increments fees.version and forces landlord re-acceptance", async () => {
   const landlordLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-landlord@lodale.demo", password: "Demo@1234" },
+    body: { email: "ll1.it@example.com", password: TEST_PASSWORD },
   });
   const landlordToken = landlordLogin.data.token;
   const disc1 = await requestJson("GET", "/fees/disclosure", { token: landlordToken });
@@ -150,7 +145,7 @@ test("2. Fee settings 2nd-admin approval increments fees.version and forces land
 
   // Admin 1 proposes fee change (300 bps -> 350 bps)
   const admin1Login = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-admin@lodale.demo", password: "Demo@1234" },
+    body: { email: "admin1.it@example.com", password: TEST_PASSWORD },
   });
   const admin1Token = admin1Login.data.token;
 
@@ -167,18 +162,8 @@ test("2. Fee settings 2nd-admin approval increments fees.version and forces land
   assert.equal(propRes.status, 200);
   assert.equal(propRes.data.requiresSecondAdmin, true);
 
-  // Create/use second admin in DB to approve the risky change
-  const { rows: admin2Rows } = await pool.query(
-    `INSERT INTO users (id, first_name, last_name, email, password_hash, role, primary_role, id_verification_status, account_status)
-     SELECT gen_random_uuid(), 'Second', 'Admin', 'admin2@lodale.demo', password_hash, 'admin', 'admin', 'verified', 'active'
-     FROM users WHERE email = 'demo-admin@lodale.demo'
-     ON CONFLICT (email) DO UPDATE SET account_status = 'active'
-     RETURNING id`
-  );
-  assert.ok(admin2Rows[0].id);
-
   const admin2Login = await requestJson("POST", "/auth/login", {
-    body: { email: "admin2@lodale.demo", password: "Demo@1234" },
+    body: { email: "admin2.it@example.com", password: TEST_PASSWORD },
   });
   const admin2Token = admin2Login.data.token;
 
@@ -206,7 +191,7 @@ test("2. Fee settings 2nd-admin approval increments fees.version and forces land
 test("3. Payment initialize (₦350,000 -> fee ₦10,500, net ₦339,500), webhook idempotency, split mismatch -> needs_review, and refund reversal", async () => {
   // Login as tenant Babajide
   const tenantLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-tenant-babajide@lodale.demo", password: "Demo@1234" },
+    body: { email: "tenant1.it@example.com", password: TEST_PASSWORD },
   });
   assert.equal(tenantLogin.status, 200);
   const tenantToken = tenantLogin.data.token;
@@ -219,16 +204,16 @@ test("3. Payment initialize (₦350,000 -> fee ₦10,500, net ₦339,500), webho
   );
   assert.ok(unpaidInv, "Expected an unpaid ₦350,000 invoice for Babajide");
 
-  // Initialize payment
+  // Initialize payment (tenant response MUST NOT expose fee fields; DB stores exact 3% split)
   const initRes = await requestJson("POST", "/payments/initialize", {
     token: tenantToken,
     body: { invoiceIds: [unpaidInv.id] },
   });
   assert.equal(initRes.status, 201);
   assert.equal(initRes.data.amountKobo, 35000000);
-  assert.equal(initRes.data.platformFeeBps, 300);
-  assert.equal(initRes.data.platformFeeKobo, 1050000); // ₦10,500 = 1,050,000 kobo
-  assert.equal(initRes.data.landlordNetKobo, 33950000); // ₦339,500 = 33,950,000 kobo
+  assert.equal(initRes.data.platformFeeBps, undefined);
+  assert.equal(initRes.data.platformFeeKobo, undefined);
+  assert.equal(initRes.data.landlordNetKobo, undefined);
   const reference = initRes.data.reference;
 
   // Send Paystack charge.success webhook twice to verify idempotency
@@ -278,18 +263,27 @@ test("3. Payment initialize (₦350,000 -> fee ₦10,500, net ₦339,500), webho
   assert.equal(ledgerRows[0].status, "earned");
   assert.equal(Number(ledgerRows[0].fee_kobo), 1050000);
 
-  // Test refund reversal: admin refunds the transaction -> appends a 'reversed' row in platform_fee_ledger
+  // Test refund reversal (2-admin maker-checker): admin1 requests, admin2 approves -> appends 'reversed' row
   const adminLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-admin@lodale.demo", password: "Demo@1234" },
+    body: { email: "admin1.it@example.com", password: TEST_PASSWORD },
   });
   const adminToken = adminLogin.data.token;
 
-  const refundRes = await requestJson("POST", `/admin/transactions/${paymentId}/refund`, {
+  const refundReq = await requestJson("POST", `/admin/transactions/${paymentId}/refund`, {
     token: adminToken,
     body: { reason: "Integration test refund reversal" },
   });
-  assert.equal(refundRes.status, 200);
-  assert.equal(Number(refundRes.data.reversedFeeKobo), 1050000);
+  assert.equal(refundReq.status, 201);
+  assert.equal(refundReq.data.requiresSecondAdmin, true);
+
+  const admin2Login = await requestJson("POST", "/auth/login", {
+    body: { email: "admin2.it@example.com", password: TEST_PASSWORD },
+  });
+  const refundApprove = await requestJson("POST", `/refunds/${refundReq.data.id}/approve`, {
+    token: admin2Login.data.token,
+  });
+  assert.equal(refundApprove.status, 200);
+  assert.equal(Number(refundApprove.data.reversedFeeKobo), 1050000);
 
   const { rows: ledgerAfterRefund } = await pool.query(
     `SELECT status, fee_kobo FROM platform_fee_ledger WHERE payment_id = $1 ORDER BY created_at ASC`,
@@ -304,7 +298,7 @@ test("3. Payment initialize (₦350,000 -> fee ₦10,500, net ₦339,500), webho
 
 test("4. Wrong amount or split mismatch sets payment status to needs_review", async () => {
   const tenantLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-tenant-babajide@lodale.demo", password: "Demo@1234" },
+    body: { email: "tenant1.it@example.com", password: TEST_PASSWORD },
   });
   const tenantToken = tenantLogin.data.token;
 
@@ -347,7 +341,7 @@ test("4. Wrong amount or split mismatch sets payment status to needs_review", as
 
 test("5. Offline payment endpoints return 410 Gone and production payout blocker returns 400 PAYOUT_ACCOUNT_REQUIRED", async () => {
   const landlordLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-landlord@lodale.demo", password: "Demo@1234" },
+    body: { email: "ll1.it@example.com", password: TEST_PASSWORD },
   });
   const landlordToken = landlordLogin.data.token;
   const disc = await requestJson("GET", "/fees/disclosure", { token: landlordToken });
@@ -371,7 +365,7 @@ test("5. Offline payment endpoints return 410 Gone and production payout blocker
   assert.equal(off2.data.code, "OFFLINE_PAYMENTS_DISABLED");
 
   const tenantLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-tenant-babajide@lodale.demo", password: "Demo@1234" },
+    body: { email: "tenant1.it@example.com", password: TEST_PASSWORD },
   });
   const off3 = await requestJson("POST", "/rent/receipts/00000000-0000-0000-0000-000000000001/confirm", {
     token: tenantLogin.data.token,
@@ -382,7 +376,7 @@ test("5. Offline payment endpoints return 410 Gone and production payout blocker
 
   // Test payout blocker in production mode when landlord has no payout account
   const pendingLandlordLogin = await requestJson("POST", "/auth/login", {
-    body: { email: "demo-landlord-pending@lodale.demo", password: "Demo@1234" },
+    body: { email: "llpending.it@example.com", password: TEST_PASSWORD },
   });
   const pendingToken = pendingLandlordLogin.data.token;
   const discPending = await requestJson("GET", "/fees/disclosure", { token: pendingToken });

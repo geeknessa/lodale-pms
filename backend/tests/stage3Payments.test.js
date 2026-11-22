@@ -5,14 +5,12 @@ import path from "node:path";
 import http from "node:http";
 import dotenv from "dotenv";
 
+import { pointProcessToItDb } from "./helpers/testFixtures.js";
+
 dotenv.config({ path: path.resolve("backend/.env") });
 process.env.NODE_ENV = "test";
 process.env.PAYSTACK_SECRET_KEY = ""; // force fake/test webhook secret
-if (process.env.DATABASE_URL) {
-  const u = new URL(process.env.DATABASE_URL);
-  u.pathname = `/${process.env.TEST_DB_NAME || "lodale_test"}`;
-  process.env.DATABASE_URL = u.toString();
-}
+pointProcessToItDb();
 
 const { default: app } = await import("../src/server.js");
 const { pool, withTransaction } = await import("../src/db/db.js");
@@ -69,9 +67,9 @@ test("Money library: exact kobo arithmetic & plan splits", () => {
 });
 
 test("Stage 3: Invoices, Paystack initialize, webhook HMAC & idempotency, concurrency receipts, public verify, refunds", async () => {
-  const landlord = await registerVerifiedUser("s3-ll@lodale.demo", "33333333333", "landlord");
-  const tenant = await registerVerifiedUser("s3-tn@lodale.demo", "12345678901", "tenant");
-  const otherTenant = await registerVerifiedUser("s3-tn2@lodale.demo", "22222222222", "tenant");
+  const landlord = await registerVerifiedUser("s3-ll@example.com", "33333333333", "landlord");
+  const tenant = await registerVerifiedUser("s3-tn@example.com", "12345678901", "tenant");
+  const otherTenant = await registerVerifiedUser("s3-tn2@example.com", "22222222222", "tenant");
 
   // Create property & lease directly in DB for billing tests
   const { rows: propRows } = await pool.query(

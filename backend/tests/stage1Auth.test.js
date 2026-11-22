@@ -5,13 +5,11 @@ import path from "node:path";
 import http from "node:http";
 import dotenv from "dotenv";
 
+import { pointProcessToItDb } from "./helpers/testFixtures.js";
+
 dotenv.config({ path: path.resolve("backend/.env") });
 process.env.NODE_ENV = "test";
-if (process.env.DATABASE_URL) {
-  const u = new URL(process.env.DATABASE_URL);
-  u.pathname = `/${process.env.TEST_DB_NAME || "lodale_test"}`;
-  process.env.DATABASE_URL = u.toString();
-}
+pointProcessToItDb();
 
 const { default: app } = await import("../src/server.js");
 const { pool } = await import("../src/db/db.js");
@@ -84,7 +82,7 @@ test("NIN lookup: validates, blocks underage/not-found, enforces 3/day limit, an
 
   // 5. Register with tampered name -> locked to NIMC fullName
   const reg = await api("POST", "/api/auth/register", {
-    email: "babajide.test@lodale.demo",
+    email: "babajide.test@example.com",
     password: "Password123!",
     firstName: "Tampered",
     lastName: "Name",
@@ -100,7 +98,7 @@ test("NIN lookup: validates, blocks underage/not-found, enforces 3/day limit, an
 
   // 6. Reusing the same identityToken is rejected
   const reuse = await api("POST", "/api/auth/register", {
-    email: "other@lodale.demo",
+    email: "other@example.com",
     password: "Password123!",
     firstName: "A",
     lastName: "B",
@@ -111,7 +109,7 @@ test("NIN lookup: validates, blocks underage/not-found, enforces 3/day limit, an
 
   // 7. Admin self-registration is blocked
   const adm = await api("POST", "/api/auth/register", {
-    email: "eviladmin@lodale.demo",
+    email: "eviladmin@example.com",
     password: "Password123!",
     firstName: "Evil",
     lastName: "Admin",
@@ -125,7 +123,7 @@ test("Duplicate NIN for same role is blocked with 409", async () => {
   const l1 = await api("POST", "/api/identity/nin-lookup", { nin: "22222222222" }, { "x-device-id": "dev-dup-1" });
   assert.equal(l1.status, 200);
   const r1 = await api("POST", "/api/auth/register", {
-    email: "amina1@lodale.demo",
+    email: "amina1@example.com",
     password: "Password123!",
     role: "tenant",
     identityToken: l1.data.identityToken,
@@ -135,7 +133,7 @@ test("Duplicate NIN for same role is blocked with 409", async () => {
   const l2 = await api("POST", "/api/identity/nin-lookup", { nin: "22222222222" }, { "x-device-id": "dev-dup-2" });
   assert.equal(l2.status, 200);
   const r2 = await api("POST", "/api/auth/register", {
-    email: "amina2@lodale.demo",
+    email: "amina2@example.com",
     password: "Password123!",
     role: "tenant",
     identityToken: l2.data.identityToken,
@@ -145,7 +143,7 @@ test("Duplicate NIN for same role is blocked with 409", async () => {
 
 test("Login, refresh rotation, reuse detection, and logout", async () => {
   const login = await api("POST", "/api/auth/login", {
-    email: "babajide.test@lodale.demo",
+    email: "babajide.test@example.com",
     password: "Password123!",
   });
   assert.equal(login.status, 200);
@@ -169,8 +167,8 @@ test("Login, refresh rotation, reuse detection, and logout", async () => {
 });
 
 test("Forgot password neutral ack and single-use reset token via outbox", async () => {
-  const f1 = await api("POST", "/api/auth/forgot-password", { email: "babajide.test@lodale.demo" });
-  const f2 = await api("POST", "/api/auth/forgot-password", { email: "nobody@lodale.demo" });
+  const f1 = await api("POST", "/api/auth/forgot-password", { email: "babajide.test@example.com" });
+  const f2 = await api("POST", "/api/auth/forgot-password", { email: "nobody@example.com" });
   assert.equal(f1.status, 200);
   assert.equal(f2.status, 200);
   assert.deepEqual(f1.data, f2.data);
@@ -223,7 +221,7 @@ test("Phone OTP never returns code, verifies from outbox, enforces 5 attempts", 
 
 test("Alternative ID upload sets pending_review without leaking secrets", async () => {
   const reg = await api("POST", "/api/auth/register", {
-    email: "unverified@lodale.demo",
+    email: "unverified@example.com",
     password: "Password123!",
     firstName: "Kemi",
     lastName: "Ogunleye",

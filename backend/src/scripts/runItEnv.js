@@ -68,7 +68,6 @@ const scriptMap = {
   migrate: ["src/db/migrate.js", "migrate"],
   status: ["src/db/migrate.js", "status"],
   verify: ["src/db/verify.js"],
-  seed: ["src/db/seedDemo.js"],
   "admin:create": ["src/scripts/createAdmin.js"],
   setup: null,
   "reset-empty": null,
@@ -103,7 +102,7 @@ async function resetItDatabaseEmpty() {
            versions = '[]'::jsonb,
            pending_change = NULL,
            updated_at = NOW()`
-    ).catch(() => {});
+    ).catch(() => { });
   } finally {
     await pool.end();
   }
@@ -132,9 +131,8 @@ async function runNodeScript(args) {
 
 if (mode === "setup") {
   await runNodeScript(scriptMap.migrate);
-  await runNodeScript(scriptMap.seed);
   await runNodeScript(scriptMap.verify);
-  console.log(`[it-env] Integration database "${itDbName}" is migrated, seeded, and verified.`);
+  console.log(`[it-env] Integration database "${itDbName}" is migrated and verified (empty — no demo seed).`);
 } else if (mode === "reset-empty") {
   await runNodeScript(scriptMap.migrate);
   await resetItDatabaseEmpty();

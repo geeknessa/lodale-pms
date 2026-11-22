@@ -4,13 +4,11 @@ import path from "node:path";
 import http from "node:http";
 import dotenv from "dotenv";
 
+import { pointProcessToItDb } from "./helpers/testFixtures.js";
+
 dotenv.config({ path: path.resolve("backend/.env") });
 process.env.NODE_ENV = "test";
-if (process.env.DATABASE_URL) {
-  const u = new URL(process.env.DATABASE_URL);
-  u.pathname = `/${process.env.TEST_DB_NAME || "lodale_test"}`;
-  process.env.DATABASE_URL = u.toString();
-}
+pointProcessToItDb();
 
 const { default: app } = await import("../src/server.js");
 const { pool } = await import("../src/db/db.js");
@@ -58,13 +56,13 @@ test.after(async () => {
 });
 
 test("Stage 2: Property CRUD, IDOR, screening, search, saved searches, applications, leases, reviews, worker", async () => {
-  const landlordA = await registerVerifiedUser("la@lodale.demo", "33333333333", "landlord");
-  const landlordB = await registerVerifiedUser("lb@lodale.demo", "55555555555", "landlord");
-  const tenant = await registerVerifiedUser("ten@lodale.demo", "12345678901", "tenant");
+  const landlordA = await registerVerifiedUser("la@example.com", "33333333333", "landlord");
+  const landlordB = await registerVerifiedUser("lb@example.com", "55555555555", "landlord");
+  const tenant = await registerVerifiedUser("ten@example.com", "12345678901", "tenant");
 
   // Unverified tenant for requireVerified test
   const unvTenant = await api("POST", "/api/auth/register", {
-    email: "unv@lodale.demo",
+    email: "unv@example.com",
     password: "Password123!",
     firstName: "Unv",
     lastName: "User",
