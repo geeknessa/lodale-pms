@@ -82,7 +82,11 @@ export async function applyPaymentSettlement(
   ) {
     await tx.query(
       `UPDATE payment_transactions
-       SET status = 'needs_review', failure_reason = $1, provider_ref = COALESCE($2, provider_ref), updated_at = NOW()
+       SET status = 'needs_review',
+           failure_reason = $1,
+           needs_review_reason = $1,
+           provider_ref = COALESCE($2, provider_ref),
+           updated_at = NOW()
        WHERE id = $3`,
       [
         `Amount/currency mismatch: expected ${txn.amount_kobo} NGN, got ${amountKobo} ${currency}`,
@@ -188,6 +192,30 @@ export async function applyPaymentSettlement(
        WHERE id = $3`,
       [nextPaid, nextStatus, inv.id]
     );
+    await tx.query(
+      `INSERT INTO payment_invoices (payment_id, invoice_id, amount_kobo)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (payment_id, invoice_id) DO NOTHING`,
+      [txn.id, inv.id, applyKobo]
+    );
+    // If this was a move_in invoice and now paid, advance application -> ready_for_move_in & tenancy -> ready (§7.3.6 & §7.9)
+    if (nextStatus === "paid" && String(inv.invoice_type || "").toLowerCase() === "move_in") {
+      if (inv.application_id) {
+        await tx.query(
+          `UPDATE property_applications SET status = 'ready_for_move_in', updated_at = NOW()
+           WHERE id = $1 AND LOWER(status) = 'awaiting_move_in_payment'`,
+          [inv.application_id]
+        );
+      }
+      if (inv.lease_id) {
+        await tx.query(
+          `UPDATE tenancies SET status = 'ready', updated_at = NOW()
+           WHERE id IN (SELECT tenancy_id FROM leases WHERE id = $1 AND tenancy_id IS NOT NULL)
+             AND LOWER(status) IN ('pending', 'awaiting_payment')`,
+          [inv.lease_id]
+        );
+      }
+    }
     remainingKobo -= applyKobo;
   }
 
@@ -307,6 +335,7 @@ export async function reverseFeeForRefund(
     [txn.id]
   );
 
+  let ledgerEntry = null;
   if (reversalFeeKobo > 0) {
     const { rows: reversedRows } = await tx.query(
       `INSERT INTO platform_fee_ledger (id, payment_id, landlord_id, fee_kobo, status, created_at, reversed_at, reason)
@@ -314,12 +343,48 @@ export async function reverseFeeForRefund(
        RETURNING *`,
       [txn.id, txn.landlord_id, reversalFeeKobo, reason]
     );
-    return {
-      found: true,
-      reversedFeeKobo: reversalFeeKobo,
-      ledgerEntry: reversedRows[0],
-    };
+    ledgerEntry = reversedRows[0] || null;
   }
 
-  return { found: true, reversedFeeKobo: 0, ledgerEntry: null };
+  // Create immutable reversal receipt row referencing original receipt (§5.3 / §7.3)
+  const { rows: origRcp } = await tx.query(
+    `SELECT * FROM receipts WHERE transaction_id = $1 AND reversal_of IS NULL ORDER BY created_at ASC LIMIT 1`,
+    [txn.id]
+  );
+  if (origRcp[0]) {
+    const revNum = await nextReceiptNumber(tx, txn.landlord_id);
+    const revCode = generateVerificationCode();
+    const revNetKobo = Math.max(0, actualRefundKobo - reversalFeeKobo);
+    await tx.query(
+      `INSERT INTO receipts (
+         id, receipt_number, verification_code, invoice_id, transaction_id,
+         tenant_id, landlord_id, amount_kobo, platform_fee_bps, fee_basis_kobo,
+         platform_fee_kobo, landlord_net_kobo, fee_settings_version,
+         payment_method, confirmation_status, reversal_of, reversal_of_id, paid_at, created_at
+       )
+       VALUES (
+         gen_random_uuid(), $1, $2, $3, $4,
+         $5, $6, $7, $8, $9,
+         $10, $11, $12,
+         'refund', 'reversed', $13, $13, NOW(), NOW()
+       )`,
+      [
+        revNum,
+        revCode,
+        origRcp[0].invoice_id,
+        txn.id,
+        origRcp[0].tenant_id,
+        origRcp[0].landlord_id,
+        actualRefundKobo,
+        origRcp[0].platform_fee_bps,
+        actualRefundKobo,
+        reversalFeeKobo,
+        revNetKobo,
+        origRcp[0].fee_settings_version,
+        origRcp[0].id,
+      ]
+    );
+  }
+
+  return { found: true, reversedFeeKobo: reversalFeeKobo, ledgerEntry };
 }

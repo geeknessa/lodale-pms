@@ -7,6 +7,10 @@ import { deleteStoredFile } from "./services/storageService.js";
 import { isLagosQuietHours } from "./services/notificationCatalog.js";
 import { getNow } from "./utils/clock.js";
 import { logError, logInfo } from "./utils/logger.js";
+import { generateInvoicesForLease } from "./services/billingService.js";
+import { verifyTransaction } from "./services/paystackClient.js";
+import { applyPaymentSettlement } from "./services/paymentSettlementService.js";
+import { ensureTenantReceiptPdf } from "./documents/receiptPdf.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -614,6 +618,117 @@ export async function runTokenCleanup() {
   });
 }
 
+export async function runInvoiceGeneration() {
+  return withAdvisoryLock("invoice_generation", async (client) => {
+    const now = getNow();
+    const horizon = new Date(now.getTime() + 14 * 86400000).toISOString().slice(0, 10);
+    const { rows: leases } = await client.query(
+      `SELECT * FROM leases
+       WHERE deleted_at IS NULL
+         AND LOWER(COALESCE(status,'')) IN ('active', 'fully_signed')
+         AND (start_date IS NULL OR start_date <= $1::date)`,
+      [horizon]
+    );
+    let created = 0;
+    for (const l of leases) {
+      const gen = await generateInvoicesForLease(client, l);
+      created += gen.length;
+    }
+    return created;
+  });
+}
+
+export async function runPendingPaymentsRecheck() {
+  return withAdvisoryLock("pending_payments_recheck", async (client) => {
+    const { rows: pending } = await client.query(
+      `SELECT * FROM payment_transactions
+       WHERE LOWER(status) IN ('pending', 'initiated')
+         AND created_at > NOW() - INTERVAL '24 hours'
+       ORDER BY created_at ASC LIMIT 50`
+    );
+    let settled = 0;
+    for (const txn of pending) {
+      const verified = await verifyTransaction(txn.reference).catch(() => null);
+      if (verified && verified.status === "success") {
+        await applyPaymentSettlement(client, {
+          reference: txn.reference,
+          amountKobo: Number(verified.amount),
+          currency: verified.currency || "NGN",
+          channel: verified.channel || "paystack",
+          providerRef: String(verified.id || verified.reference || ""),
+          paystackFeeKobo: verified.fees !== undefined ? Number(verified.fees) : null,
+        });
+        settled++;
+      }
+    }
+    return settled;
+  });
+}
+
+export async function runPaymentExpiry() {
+  return withAdvisoryLock("payment_expiry", async (client) => {
+    const now = getNow();
+    const { rowCount } = await client.query(
+      `UPDATE payment_transactions
+       SET status = 'expired', failure_reason = COALESCE(failure_reason, 'Payment session expired after 24 hours'), updated_at = NOW()
+       WHERE LOWER(status) IN ('initiated', 'pending')
+         AND COALESCE(initiated_at, created_at) < ($1::timestamptz - INTERVAL '24 hours')`,
+      [now]
+    );
+    return rowCount || 0;
+  });
+}
+
+export async function runReceiptPdfRendering() {
+  return withAdvisoryLock("receipt_pdf_rendering", async (client) => {
+    const { rows } = await client.query(
+      `SELECT id FROM receipts WHERE pdf_file_id IS NULL ORDER BY created_at ASC LIMIT 50`
+    );
+    let rendered = 0;
+    for (const r of rows) {
+      await ensureTenantReceiptPdf(client, r.id);
+      rendered++;
+    }
+    return rendered;
+  });
+}
+
+export async function runReconciliation() {
+  return withAdvisoryLock("daily_reconciliation", async (client) => {
+    const { rows: runRow } = await client.query(
+      `INSERT INTO reconciliation_runs (started_at, status) VALUES (NOW(), 'running') RETURNING id`
+    );
+    const runId = runRow[0].id;
+    const { rows: txns } = await client.query(
+      `SELECT pt.id, pt.reference, pt.amount_kobo, pt.platform_fee_kobo, pt.landlord_net_kobo, pt.status,
+              (SELECT COUNT(*)::int FROM receipts r WHERE r.transaction_id = pt.id AND r.reversal_of IS NULL) AS receipt_count,
+              (SELECT COALESCE(SUM(fee_kobo), 0)::bigint FROM platform_fee_ledger pfl WHERE pfl.payment_id = pt.id AND pfl.status = 'earned') AS ledger_fee
+       FROM payment_transactions pt
+       WHERE pt.status = 'success'
+       ORDER BY pt.created_at DESC LIMIT 500`
+    );
+    const mismatches = [];
+    for (const t of txns) {
+      if (Number(t.landlord_net_kobo) !== Number(t.amount_kobo) - Number(t.platform_fee_kobo)) {
+        mismatches.push({ reference: t.reference, issue: "net_math_mismatch" });
+      }
+      if (Number(t.receipt_count) < 1) {
+        mismatches.push({ reference: t.reference, issue: "missing_receipt" });
+      }
+      if (Number(t.ledger_fee) !== Number(t.platform_fee_kobo)) {
+        mismatches.push({ reference: t.reference, issue: "ledger_fee_mismatch" });
+      }
+    }
+    await client.query(
+      `UPDATE reconciliation_runs
+       SET finished_at = NOW(), checked_count = $1, mismatch_count = $2, mismatches = $3::jsonb, status = 'completed'
+       WHERE id = $4`,
+      [txns.length, mismatches.length, JSON.stringify(mismatches), runId]
+    );
+    return txns.length;
+  });
+}
+
 export async function runAllJobs() {
   const results = {};
   results.scheduled_jobs = await runScheduledJobsQueue();
@@ -622,6 +737,11 @@ export async function runAllJobs() {
   results.token_cleanup = await runTokenCleanup();
   results.orphan_files_cleanup = await runOrphanFilesCleanup();
   results.recycle_bin_purge = await runRecycleBinPurge();
+  results.invoice_generation = await runInvoiceGeneration();
+  results.pending_payments_recheck = await runPendingPaymentsRecheck();
+  results.payment_expiry = await runPaymentExpiry();
+  results.receipt_pdf_rendering = await runReceiptPdfRendering();
+  results.reconciliation = await runReconciliation();
   results.saved_search_alerts = await runSavedSearchAlerts();
   results.rent_reminders_overdue = await runRentRemindersAndOverdue();
   results.maintenance_auto_close = await runMaintenanceAutoClose();

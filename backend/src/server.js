@@ -36,6 +36,7 @@ import fileRoutes from './routes/files.js';
 import settingsExtensionRoutes from './routes/settingsExtensions.js';
 import listingsAndDashboardsRoutes from './routes/listingsAndDashboards.js';
 import stage3FlowRoutes from './routes/stage3Flow.js';
+import stage4BillingRoutes from './routes/stage4Billing.js';
 import { runAllJobs } from './worker.js';
 import { getNow, setDevClock } from './utils/clock.js';
 import { readOutboxMessages } from './services/notificationDispatcher.js';
@@ -139,8 +140,9 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/support', supportRoutes);
-// Canonical Stage 3 routes (Viewings, Applications state machine, Guarantor, Tenancies, Leases, Verify Agreement, Document Download)
+// Canonical Stage 3 & Stage 4 routes
 app.use('/api', stage3FlowRoutes);
+app.use('/api', stage4BillingRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/leases', leaseRoutes);

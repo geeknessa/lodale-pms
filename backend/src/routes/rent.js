@@ -140,6 +140,20 @@ router.post(
 
 // Offline cash/transfer payment recording is disabled: all rent and tenancy fees must be paid through Lodale
 router.post(
+  "/record-payment",
+  requireAuth,
+  (_req, res) => {
+    return res.status(410).json({
+      error: {
+        code: "OFFLINE_PAYMENTS_DISABLED",
+        message: "All rent and tenancy fees must be paid through Lodale. Offline or cash payment recording is disabled.",
+      },
+      code: "OFFLINE_PAYMENTS_DISABLED",
+    });
+  }
+);
+
+router.post(
   "/invoices/:id/offline-payment",
   requireAuth,
   (_req, res) => {
