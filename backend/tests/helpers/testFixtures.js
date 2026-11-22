@@ -39,7 +39,7 @@ export async function resetItTablesClean(pool, runMigrations) {
   }
   await pool.query(
     `DELETE FROM platform_settings WHERE section <> 'fees'`
-  ).catch(() => {});
+  ).catch(() => { });
   await pool.query(
     `INSERT INTO platform_settings (section, current_value, versions, pending_change, updated_at)
      VALUES (

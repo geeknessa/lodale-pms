@@ -65,8 +65,7 @@ export const profileService = {
         { key: 'firstName', label: 'First Name', alt: 'first_name' },
         { key: 'lastName', label: 'Last Name', alt: 'last_name' },
         { key: 'email', label: 'Email Address' },
-        { key: 'phone', label: 'Phone Number', alt: 'phone_number' },
-        { key: 'address', label: 'Residential Address' }
+        { key: 'phone', label: 'Phone Number', alt: 'phone_number' }
       ];
     } else {
       requiredKeys = [

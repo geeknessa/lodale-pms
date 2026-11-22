@@ -96,18 +96,28 @@ function getNavAttention(itemId, categoryCounts, notifications, role) {
     }
   }
 
+  const activeNotifs = Array.isArray(notifications)
+    ? notifications.filter((n) => !n.deletedAt && !n.resolved_at && (n.kind === "action" || (!n.is_read && !n.seen_at)))
+    : [];
+
   const urgent =
     count > 0 &&
-    Array.isArray(notifications) &&
-    notifications.some(
+    activeNotifs.some(
       (n) =>
-        !n.is_read &&
-        !n.deletedAt &&
         cats.includes(String(n.category || "").toLowerCase()) &&
         isUrgentNotification(n)
     );
 
-  return { count, urgent };
+  const hasUnseen =
+    count > 0 &&
+    activeNotifs.some(
+      (n) =>
+        !n.seen_at &&
+        !n.is_read &&
+        cats.includes(String(n.category || "").toLowerCase())
+    );
+
+  return { count, urgent, hasUnseen };
 }
 
 function formatToday() {
@@ -141,7 +151,7 @@ export default function DashboardLayout({ role = "landlord" }) {
     };
   }, []);
 
-  const { notifications, unreadCount, categoryCounts, markAsRead, markAllAsRead } = useNotifications({
+  const { notifications, unreadCount, categoryCounts, markAsRead, markAllAsRead, refresh: refreshNotifications } = useNotifications({
     onNewNotification: (n) => {
       if (n?.title) {
         triggerToast(n.title, "info");
@@ -247,11 +257,13 @@ export default function DashboardLayout({ role = "landlord" }) {
     if (location.pathname) {
       import("../lib/apiClient")
         .then(({ apiClient }) =>
-          apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } }).catch(() => { })
+          apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } })
+            .then(() => refreshNotifications())
+            .catch(() => { })
         )
         .catch(() => { });
     }
-  }, [location.pathname]);
+  }, [location.pathname, refreshNotifications]);
 
   const contextualPrimaryAction = (() => {
     if (role === "landlord" || role === "manager") {
@@ -344,11 +356,13 @@ export default function DashboardLayout({ role = "landlord" }) {
                               className="inline-flex items-center gap-1.5"
                               aria-label={`${item.label}: ${groupAtt.count} unread`}
                             >
-                              <span
-                                data-attention-pulse="true"
-                                data-attention-urgent={groupAtt.urgent ? "true" : "false"}
-                                className={`lodale-pulse-dot ${groupAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
-                              />
+                              {groupAtt.hasUnseen && (
+                                <span
+                                  data-attention-pulse="true"
+                                  data-attention-urgent={groupAtt.urgent ? "true" : "false"}
+                                  className={`lodale-pulse-dot ${groupAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                                />
+                              )}
                               <span
                                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${groupAtt.urgent
                                   ? "bg-[var(--lodale-danger)] text-white"
@@ -387,24 +401,15 @@ export default function DashboardLayout({ role = "landlord" }) {
                                 <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{child.label}</span>
                               </span>
-                              {childAtt.count > 0 && (
+                               {childAtt.count > 0 && (
                                 <span
-                                  className="inline-flex items-center gap-1.5 shrink-0"
                                   aria-label={`${child.label}: ${childAtt.count} unread`}
+                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ${childAtt.urgent
+                                    ? "bg-[var(--lodale-danger)] text-white"
+                                    : "bg-[var(--lodale-accent)] text-[#07130D]"
+                                    }`}
                                 >
-                                  <span
-                                    data-attention-pulse="true"
-                                    data-attention-urgent={childAtt.urgent ? "true" : "false"}
-                                    className={`lodale-pulse-dot ${childAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
-                                  />
-                                  <span
-                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${childAtt.urgent
-                                      ? "bg-[var(--lodale-danger)] text-white"
-                                      : "bg-[var(--lodale-accent)] text-[#07130D]"
-                                      }`}
-                                  >
-                                    {childAtt.count > 99 ? "99+" : childAtt.count}
-                                  </span>
+                                  {childAtt.count > 99 ? "99+" : childAtt.count}
                                 </span>
                               )}
                             </NavLink>
@@ -449,11 +454,13 @@ export default function DashboardLayout({ role = "landlord" }) {
                       className="inline-flex items-center gap-1.5 shrink-0"
                       aria-label={`${item.label}: ${att.count} unread`}
                     >
-                      <span
-                        data-attention-pulse="true"
-                        data-attention-urgent={att.urgent ? "true" : "false"}
-                        className={`lodale-pulse-dot ${att.urgent ? "lodale-pulse-dot-urgent" : ""}`}
-                      />
+                      {att.hasUnseen && (
+                        <span
+                          data-attention-pulse="true"
+                          data-attention-urgent={att.urgent ? "true" : "false"}
+                          className={`lodale-pulse-dot ${att.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                        />
+                      )}
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${att.urgent
                           ? "bg-[var(--lodale-danger)] text-white"

@@ -16,10 +16,17 @@ export const applyForProperty = async (req, res) => {
     occupation,
     maritalStatus,
     dependants,
+    moveInDate,
+    preferredMoveInDate,
     guarantorName,
     guarantorPhone,
     guarantorRelationship,
-    guarantorEmail
+    guarantorEmail,
+    idDocName,
+    idDocUrl,
+    incomeDocName,
+    incomeDocUrl,
+    unitName,
   } = req.body;
   const tenantId = req.user.id;
 
@@ -31,13 +38,17 @@ export const applyForProperty = async (req, res) => {
     // 1. Upsert Tenant Profile details if provided
     const safeIncome = (monthlyIncome !== undefined && monthlyIncome !== null && monthlyIncome !== "") ? String(monthlyIncome) : null;
     const safeDependants = (dependants !== undefined && dependants !== "") ? Number(dependants) : null;
+    const rawMoveIn = moveInDate || preferredMoveInDate || null;
+    const safeMoveIn = rawMoveIn && !Number.isNaN(new Date(rawMoveIn).getTime())
+      ? new Date(rawMoveIn).toISOString().slice(0, 10)
+      : null;
 
     await pool.query(
       `INSERT INTO tenant_profiles (
          user_id, monthly_income, employment_status, employer_name, occupation,
-         marital_status, number_of_dependants, guarantor_name, guarantor_phone,
-         guarantor_relationship, guarantor_email, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+         marital_status, number_of_dependants, preferred_move_in_date,
+         guarantor_name, guarantor_phone, guarantor_relationship, guarantor_email, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
        ON CONFLICT (user_id) DO UPDATE SET
          monthly_income = COALESCE(EXCLUDED.monthly_income, tenant_profiles.monthly_income),
          employment_status = COALESCE(EXCLUDED.employment_status, tenant_profiles.employment_status),
@@ -45,10 +56,11 @@ export const applyForProperty = async (req, res) => {
          occupation = COALESCE(EXCLUDED.occupation, tenant_profiles.occupation),
          marital_status = COALESCE(EXCLUDED.marital_status, tenant_profiles.marital_status),
          number_of_dependants = COALESCE(EXCLUDED.number_of_dependants, tenant_profiles.number_of_dependants),
-         guarantor_name = EXCLUDED.guarantor_name,
-         guarantor_phone = EXCLUDED.guarantor_phone,
-         guarantor_relationship = EXCLUDED.guarantor_relationship,
-         guarantor_email = EXCLUDED.guarantor_email,
+         preferred_move_in_date = COALESCE(EXCLUDED.preferred_move_in_date, tenant_profiles.preferred_move_in_date),
+         guarantor_name = COALESCE(EXCLUDED.guarantor_name, tenant_profiles.guarantor_name),
+         guarantor_phone = COALESCE(EXCLUDED.guarantor_phone, tenant_profiles.guarantor_phone),
+         guarantor_relationship = COALESCE(EXCLUDED.guarantor_relationship, tenant_profiles.guarantor_relationship),
+         guarantor_email = COALESCE(EXCLUDED.guarantor_email, tenant_profiles.guarantor_email),
          updated_at = NOW()`,
       [
         tenantId,
@@ -58,6 +70,7 @@ export const applyForProperty = async (req, res) => {
         occupation || null,
         maritalStatus || null,
         safeDependants,
+        safeMoveIn,
         guarantorName || null,
         guarantorPhone || null,
         guarantorRelationship || null,
@@ -65,12 +78,41 @@ export const applyForProperty = async (req, res) => {
       ]
     );
 
-    // 2. Insert application record (including unit_id when supplied)
+    const formPayload = {
+      occupation: occupation || null,
+      employerName: employerName || employer || null,
+      monthlyIncome: safeIncome,
+      moveInDate: safeMoveIn,
+      guarantorName: guarantorName || null,
+      guarantorPhone: guarantorPhone || null,
+      guarantorEmail: guarantorEmail || null,
+      guarantorRelationship: guarantorRelationship || null,
+      idDocName: idDocName || null,
+      idDocUrl: idDocUrl || null,
+      incomeDocName: incomeDocName || null,
+      incomeDocUrl: incomeDocUrl || null,
+      unitName: unitName || null,
+      notes: notes || null,
+    };
+
+    // 2. Insert application record (including unit_id, guarantor snapshot & form payload)
     const newApp = await pool.query(
-      `INSERT INTO property_applications (property_id, unit_id, tenant_id, notes) 
-       VALUES ($1, $2, $3, $4) 
+      `INSERT INTO property_applications (
+         property_id, unit_id, tenant_id, notes,
+         guarantor_name, guarantor_phone, guarantor_email, form
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
        RETURNING *`,
-      [propertyId, unitId || null, tenantId, notes || null]
+      [
+        propertyId,
+        unitId || null,
+        tenantId,
+        notes || null,
+        guarantorName || null,
+        guarantorPhone || null,
+        guarantorEmail || null,
+        JSON.stringify(formPayload),
+      ]
     );
 
     // 3. Dispatch action notification to landlord (and any active assigned managers)
@@ -241,6 +283,10 @@ export const getLandlordApplications = async (req, res) => {
          a.property_id,
          a.unit_id,
          a.tenant_id,
+         a.form,
+         a.guarantor_name as app_guarantor_name,
+         a.guarantor_phone as app_guarantor_phone,
+         a.guarantor_email as app_guarantor_email,
          a.info_request_message,
          a.info_response,
          a.manager_recommendation,
@@ -253,6 +299,7 @@ export const getLandlordApplications = async (req, res) => {
          u.first_name,
          u.last_name,
          u.email,
+         COALESCE(u.phone_number, u.phone) as tenant_phone,
          u.avatar_url,
          tp.occupation,
          tp.employer_name,
@@ -260,6 +307,7 @@ export const getLandlordApplications = async (req, res) => {
          tp.monthly_income,
          tp.marital_status,
          tp.number_of_dependants,
+         tp.preferred_move_in_date,
          tp.guarantor_name,
          tp.guarantor_phone,
          tp.guarantor_relationship,
@@ -312,18 +360,48 @@ export const getLandlordApplications = async (req, res) => {
         };
       }
 
+      const form = app.form && typeof app.form === 'object' ? app.form : {};
+      const fullName = `${app.first_name || ''} ${app.last_name || ''}`.trim() || app.email || 'Applicant';
+      const effOccupation = form.occupation || app.occupation || null;
+      const effEmployer = form.employerName || app.employer_name || null;
+      const effIncome = form.monthlyIncome || app.monthly_income || null;
+      const effMoveIn = form.moveInDate || app.preferred_move_in_date || null;
+      const effGuarantorName = app.app_guarantor_name || form.guarantorName || app.guarantor_name || null;
+      const effGuarantorPhone = app.app_guarantor_phone || form.guarantorPhone || app.guarantor_phone || null;
+      const effGuarantorEmail = app.app_guarantor_email || form.guarantorEmail || app.guarantor_email || null;
+      const effGuarantorRel = form.guarantorRelationship || app.guarantor_relationship || null;
+
       return {
         id: app.id,
+        property_id: app.property_id,
         propertyId: app.property_id,
+        property_title: app.property_title,
         propertyTitle: app.property_title,
         propertyRentAmount: app.property_rent_amount,
         propertyRentPeriod: app.property_rent_period,
+        tenant_id: app.tenant_id,
         tenantId: app.tenant_id,
+        first_name: app.first_name,
+        last_name: app.last_name,
         tenant_first_name: app.first_name,
         tenant_last_name: app.last_name,
+        tenant_name: fullName,
+        email: app.email,
+        phone: app.tenant_phone || null,
+        occupation: effOccupation,
+        employer_name: effEmployer,
+        employment_status: app.employment_status || null,
+        monthly_income: effIncome ? Number(effIncome) : null,
+        preferred_move_in_date: effMoveIn,
+        guarantor_name: effGuarantorName,
+        guarantor_phone: effGuarantorPhone,
+        guarantor_email: effGuarantorEmail,
+        guarantor_relationship: effGuarantorRel,
+        form,
         status: app.status,
-        notes: app.notes,
+        notes: app.notes || form.notes || null,
         rejectionReason: app.rejection_reason,
+        created_at: app.created_at,
         createdAt: app.created_at,
         date: new Date(app.created_at).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
         activeLease,
@@ -338,19 +416,21 @@ export const getLandlordApplications = async (req, res) => {
         tenant: {
           firstName: app.first_name,
           lastName: app.last_name,
-          name: `${app.first_name} ${app.last_name}`,
+          name: fullName,
           email: app.email,
+          phone: app.tenant_phone || null,
           avatar: app.avatar_url,
-          occupation: app.occupation,
-          employerName: app.employer_name,
+          occupation: effOccupation,
+          employerName: effEmployer,
           employmentStatus: app.employment_status,
-          monthlyIncome: parseFloat(app.monthly_income) || 0,
+          monthlyIncome: parseFloat(effIncome) || 0,
+          preferredMoveInDate: effMoveIn,
           maritalStatus: app.marital_status,
           dependants: app.number_of_dependants,
-          guarantorName: app.guarantor_name,
-          guarantorPhone: app.guarantor_phone,
-          guarantorRelationship: app.guarantor_relationship,
-          guarantorEmail: app.guarantor_email
+          guarantorName: effGuarantorName,
+          guarantorPhone: effGuarantorPhone,
+          guarantorRelationship: effGuarantorRel,
+          guarantorEmail: effGuarantorEmail
         }
       };
     });

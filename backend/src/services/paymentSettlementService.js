@@ -216,6 +216,30 @@ export async function applyPaymentSettlement(
         );
       }
     }
+    if (nextStatus === "paid") {
+      try {
+        await tx.query("SAVEPOINT sp_resolve_inv_notif");
+        await tx.query(
+          `UPDATE notifications
+           SET resolved_at = COALESCE(resolved_at, NOW()),
+               is_read = TRUE,
+               read_at = COALESCE(read_at, NOW())
+           WHERE user_id = $1
+             AND deleted_at IS NULL
+             AND resolved_at IS NULL
+             AND (
+               (entity_type = 'invoice' AND entity_id::text = $2::text)
+               OR (reference_type = 'invoice' AND reference_id::text = $2::text)
+               OR ($3::text IS NOT NULL AND entity_type = 'lease' AND entity_id::text = $3::text AND category IN ('finance', 'payments'))
+               OR type IN ('lease_fully_signed', 'invoice_due', 'invoice_overdue', 'invoice_created')
+             )`,
+          [txn.tenant_id, inv.id, inv.lease_id || null]
+        );
+        await tx.query("RELEASE SAVEPOINT sp_resolve_inv_notif");
+      } catch {
+        await tx.query("ROLLBACK TO SAVEPOINT sp_resolve_inv_notif").catch(() => {});
+      }
+    }
     remainingKobo -= applyKobo;
   }
 

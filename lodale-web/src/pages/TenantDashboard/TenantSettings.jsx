@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import {
   Bell,
   Check,
@@ -185,8 +184,8 @@ export default function TenantSettings() {
                       <Input id="tacc-email" label="Email" type="email" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--lodale-border)]">
-                      <Input id="tacc-cpw" label="Current Password" type="password" value={account.currentPassword} onChange={(e) => setAccount((a) => ({ ...a, currentPassword: e.target.value }))} />
-                      <Input id="tacc-npw" label="New Password" type="password" value={account.newPassword} onChange={(e) => setAccount((a) => ({ ...a, newPassword: e.target.value }))} />
+                      <Input id="tacc-cpw" label="Current Password" type="password" autoComplete="new-password" value={account.currentPassword} onChange={(e) => setAccount((a) => ({ ...a, currentPassword: e.target.value }))} />
+                      <Input id="tacc-npw" label="New Password" type="password" autoComplete="new-password" value={account.newPassword} onChange={(e) => setAccount((a) => ({ ...a, newPassword: e.target.value }))} />
                     </div>
                     <div className="flex justify-end"><Button type="submit">Save Account</Button></div>
                   </form>
@@ -406,7 +405,6 @@ export default function TenantSettings() {
         requireText="DELETE"
         confirmLabel="Delete Account"
       />
-      <NotificationPreferencesPanel />
     </div>
   );
 }

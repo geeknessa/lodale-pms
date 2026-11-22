@@ -69,6 +69,10 @@ export default function ReceiptDetailDrawer({
 
   const receivedFrom = receipt.tenantDisplay || receipt.tenant_name || receipt.tenantName || "Tenant";
   const receivedBy = receipt.landlordDisplay || receipt.landlord_name || receipt.landlordName || "Lodale Property Owner";
+  const branding = receipt.landlord_branding || receipt.landlordBranding || {};
+  const logoUrl = branding.logoUrl || "";
+  const signatureName = branding.signatureName || receivedBy;
+  const footerText = branding.footerText || "";
   const propertyLabel = receipt.propertyDisplay || receipt.property_title || receipt.propertyName || "Property";
   const unitLabel = receipt.unitDisplay || receipt.unit_name || receipt.unit_number || "";
   const methodRaw = receipt.methodDisplay || receipt.payment_method || receipt.method || "Bank Transfer";
@@ -140,8 +144,13 @@ export default function ReceiptDetailDrawer({
       }
     >
       <div className="space-y-5" data-testid="receipt-detail-drawer">
-        {/* Top summary: Receipt # + Status + Amount in figures & words */}
+        {/* Top summary: Logo + Receipt # + Status + Amount in figures & words */}
         <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 space-y-2">
+          {logoUrl && (
+            <div className="pb-2 border-b border-[var(--lodale-border)]">
+              <img src={logoUrl} alt="Landlord logo" className="h-9 max-w-[140px] object-contain" />
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs font-bold text-[var(--lodale-ink-muted)]">
               {receiptNumber}
@@ -249,6 +258,21 @@ export default function ReceiptDetailDrawer({
                 </span>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* Landlord Signature & Branding Note */}
+        <div className="flex items-end justify-between gap-4 rounded-[16px] border border-[var(--lodale-border)] px-4 py-3">
+          <p className="text-xs text-[var(--lodale-ink-muted)]">
+            {footerText || "Issued electronically via Lodale."}
+          </p>
+          <div className="text-right shrink-0">
+            <p className="font-serif italic text-lg text-[var(--lodale-ink)] leading-none border-b border-[var(--lodale-ink-muted)]/40 pb-1 px-2">
+              {signatureName}
+            </p>
+            <p className="text-[10px] uppercase tracking-wider text-[var(--lodale-ink-muted)] mt-1">
+              Landlord Signature
+            </p>
           </div>
         </div>
 

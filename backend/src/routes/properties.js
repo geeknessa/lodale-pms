@@ -74,11 +74,28 @@ router.post(
       req.body.images = req.body.photos;
     }
     if (Array.isArray(req.body.units) && req.body.units.length > 0) {
+      const planMap = {
+        annual: "annual",
+        annually: "annual",
+        yearly: "annual",
+        "1_year": "annual",
+        bi_annual: "bi_annual",
+        "bi-annual": "bi_annual",
+        biannual: "bi_annual",
+        "bi-annually": "bi_annual",
+        bi_annually: "bi_annual",
+        "semi-annual": "bi_annual",
+        semi_annual: "bi_annual",
+        quarterly: "quarterly",
+        monthly: "monthly",
+      };
       for (const u of req.body.units) {
-        const plan = String(u.payment_plan || u.rent_period || "").toLowerCase();
-        if (!["annual", "bi_annual", "bi-annual", "quarterly", "monthly"].includes(plan)) {
+        const rawPlan = String(u.payment_plan || u.rent_period || "").trim().toLowerCase();
+        const normalizedPlan = planMap[rawPlan];
+        if (!normalizedPlan) {
           return res.status(400).json({ error: `Unit "${u.unit_name || "unit"}" requires a valid payment_plan (annual, bi_annual, quarterly, monthly).` });
         }
+        u.payment_plan = normalizedPlan;
       }
       if (!req.body.rent_amount || Number(req.body.rent_amount) <= 0) {
         const firstRent = Number(req.body.units[0]?.rent_amount || 0);

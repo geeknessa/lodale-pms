@@ -53,6 +53,7 @@ router.patch(
 
       const uaHash = crypto.createHash("sha256").update(req.headers["user-agent"] || "").digest("hex");
       const ip = req.ip || null;
+      const typedName = typeof req.body?.typedName === "string" ? req.body.typedName.trim() : "";
 
       if (isTenant) {
         if (l.tenant_signed_at) {
@@ -74,6 +75,45 @@ router.patch(
           `UPDATE leases SET landlord_signed_at = NOW(), landlord_signed_ip = $1, landlord_user_agent_hash = $2, updated_at = NOW() WHERE id = $3`,
           [ip, uaHash, l.id]
         );
+      }
+
+      const { rows: uRows } = await tx.query(`SELECT first_name, last_name FROM users WHERE id = $1`, [req.user.id]);
+      const fallbackName = `${uRows[0]?.first_name || ""} ${uRows[0]?.last_name || ""}`.trim() || req.user.role;
+      const recordedSignatureName = typedName || fallbackName;
+      try {
+        await tx.query("SAVEPOINT sp_lease_sig");
+        await tx.query(
+          `INSERT INTO lease_signatures (lease_id, user_id, signer_role, typed_name, declaration_accepted, method, ip, user_agent_hash)
+           VALUES ($1, $2, $3, $4, TRUE, 'typed_name', $5, $6)`,
+          [l.id, req.user.id, isTenant ? "tenant" : "landlord", recordedSignatureName, ip, uaHash]
+        );
+        await tx.query("RELEASE SAVEPOINT sp_lease_sig");
+      } catch {
+        await tx.query("ROLLBACK TO SAVEPOINT sp_lease_sig").catch(() => {});
+      }
+
+      // Resolve any pending lease/application action notifications for the signing user immediately
+      try {
+        await tx.query("SAVEPOINT sp_resolve_lease_notif");
+        await tx.query(
+          `UPDATE notifications
+           SET resolved_at = COALESCE(resolved_at, NOW()),
+               is_read = TRUE,
+               read_at = COALESCE(read_at, NOW())
+           WHERE user_id = $1
+             AND deleted_at IS NULL
+             AND resolved_at IS NULL
+             AND (
+               (entity_type = 'lease' AND entity_id::text = $2::text)
+               OR (reference_type = 'lease' AND reference_id::text = $2::text)
+               OR ($3::text IS NOT NULL AND entity_type = 'application' AND entity_id::text = $3::text)
+               OR category IN ('documents', 'leases')
+             )`,
+          [req.user.id, l.id, l.application_id || null]
+        );
+        await tx.query("RELEASE SAVEPOINT sp_resolve_lease_notif");
+      } catch {
+        await tx.query("ROLLBACK TO SAVEPOINT sp_resolve_lease_notif").catch(() => {});
       }
 
       const { rows: afterRows } = await tx.query(`SELECT * FROM leases WHERE id = $1`, [l.id]);
@@ -336,6 +376,12 @@ router.post(
         err.statusCode = 403;
         throw err;
       }
+      if (!l.tenant_signed_at || !l.landlord_signed_at) {
+        const err = new Error("Both tenant and landlord must sign the lease before it can be activated.");
+        err.statusCode = 409;
+        err.code = "SIGNATURES_REQUIRED";
+        throw err;
+      }
 
       const { rows: updatedRows } = await tx.query(
         `UPDATE leases SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW() WHERE id = $1 RETURNING *`,
@@ -529,6 +575,12 @@ router.post(
       if (String(l.landlord_id) !== String(req.scope.landlordId)) {
         const err = new Error("Forbidden");
         err.statusCode = 403;
+        throw err;
+      }
+      if (!l.tenant_signed_at || !l.landlord_signed_at) {
+        const err = new Error("Both tenant and landlord must sign the lease before it can be activated.");
+        err.statusCode = 409;
+        err.code = "SIGNATURES_REQUIRED";
         throw err;
       }
 

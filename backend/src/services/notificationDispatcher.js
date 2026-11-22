@@ -239,7 +239,7 @@ export async function dispatchNotification(
            VALUES ($1, $2, $3, $4, $5, $6, 'skipped_by_preference')`,
           [notificationId, userId, ch, contact, title, body]
         )
-        .catch(() => {});
+        .catch(() => { });
       results[ch] = { ok: true, status: "skipped_by_preference" };
       continue;
     }
@@ -251,7 +251,7 @@ export async function dispatchNotification(
            VALUES ($1, $2, $3, $4, $5, $6, 'queued', NOW() + INTERVAL '15 minutes')`,
           [notificationId, userId, ch, contact, title, body]
         )
-        .catch(() => {});
+        .catch(() => { });
       results[ch] = { ok: true, status: "queued_rate_limited" };
       continue;
     }
@@ -264,7 +264,7 @@ export async function dispatchNotification(
            VALUES ($1, $2, $3, $4, $5, $6, 'held_quiet_hours')`,
           [notificationId, userId, ch, contact, title, body]
         )
-        .catch(() => {});
+        .catch(() => { });
       results[ch] = { ok: true, status: "held_quiet_hours" };
       continue;
     }
@@ -294,7 +294,7 @@ export async function dispatchNotification(
          VALUES ($1, $2, $3, $4, $5, $6, 'sent', NOW(), $7, 1)`,
         [notificationId, userId, ch, contact, title, body, providerId]
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 
   return results;

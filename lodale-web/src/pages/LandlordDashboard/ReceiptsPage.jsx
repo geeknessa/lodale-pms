@@ -82,6 +82,7 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [tab, setTab] = useState("invoices");
   const handledOpenRef = useRef("");
   const [invoices, setInvoices] = useState([]);
+  const [realReceipts, setRealReceipts] = useState([]);
   const [properties, setProperties] = useState([]);
   const [leases, setLeases] = useState([]);
 
@@ -114,19 +115,26 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
 
   // Receipt drawer
   const [selectedReceipt, setSelectedReceipt] = useState(null);
+  const [landlordBranding, setLandlordBranding] = useState({ logoUrl: "", signatureName: "", footerText: "" });
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const [invRes, propRes, leaseRes] = await Promise.all([
+      const [invRes, rcpRes, propRes, leaseRes, settingsRes] = await Promise.all([
         rentService.getMyInvoices().catch(() => []),
+        apiClient("/receipts").catch(() => []),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
         leaseService.getMyLeases().catch(() => []),
+        apiClient("/profile/settings").catch(() => ({ settings: {} })),
       ]);
       setInvoices(Array.isArray(invRes) ? invRes : invRes?.invoices || []);
+      setRealReceipts(Array.isArray(rcpRes) ? rcpRes : rcpRes?.receipts || []);
       setProperties(Array.isArray(propRes) ? propRes : propRes?.properties || []);
       setLeases(Array.isArray(leaseRes) ? leaseRes : leaseRes?.leases || []);
+      if (settingsRes?.settings?.invoice_branding) {
+        setLandlordBranding((prev) => ({ ...prev, ...settingsRes.settings.invoice_branding }));
+      }
     } catch (e) {
       setErr(errorMessage(e, "Unable to load invoices and receipts."));
     } finally {
@@ -160,34 +168,43 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const receipts = useMemo(() => {
     const paid = enrichedInvoices.filter((i) => i.statusMeta.label === "Paid" || i.statusMeta.label === "Part-paid");
     return paid.map((inv, idx) => {
-      const receiptNumber = inv.receipt_number || `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
-      const code = verificationCodeFor(inv, idx);
-      const date = inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
+      const matchedRcp = realReceipts.find((r) => String(r.invoice_id || "") === String(inv.id));
+      const receiptNumber = matchedRcp?.receipt_number || inv.receipt_number || `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
+      const code = matchedRcp?.verification_code || verificationCodeFor(inv, idx);
+      const date = matchedRcp?.paid_at || inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
+      const amt = matchedRcp?.amount_kobo != null ? Number(matchedRcp.amount_kobo) / 100 : inv.amountNum;
+      const feeKobo = matchedRcp?.platform_fee_kobo ?? inv.platform_fee_kobo;
+      const netKobo = matchedRcp?.landlord_net_kobo ?? inv.landlord_net_kobo;
       return {
         ...inv,
+        receipt_id: matchedRcp?.id || inv.receipt_id || inv.id,
+        amountNum: amt,
+        platform_fee_kobo: feeKobo,
+        landlord_net_kobo: netKobo,
+        landlord_branding: matchedRcp?.landlord_branding || inv.landlord_branding,
         receiptNumber,
         verificationCode: code,
-        methodDisplay: inv.payment_method || "Paystack",
+        methodDisplay: matchedRcp?.payment_method || inv.payment_method || "Paystack",
         paidDate: date,
         recordedBy: recordedByLabel(inv),
         feeNum:
-          inv.platform_fee_kobo !== undefined
-            ? Number(inv.platform_fee_kobo) / 100
+          feeKobo !== undefined
+            ? Number(feeKobo) / 100
             : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
               ? Number(inv.lodale_fee)
-              : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000),
+              : Math.round((amt * Number(inv.platform_fee_bps || 300)) / 10000),
         netNum:
-          inv.landlord_net_kobo !== undefined
-            ? Number(inv.landlord_net_kobo) / 100
-            : inv.amountNum -
-            (inv.platform_fee_kobo !== undefined
-              ? Number(inv.platform_fee_kobo) / 100
+          netKobo !== undefined
+            ? Number(netKobo) / 100
+            : amt -
+            (feeKobo !== undefined
+              ? Number(feeKobo) / 100
               : inv.lodale_fee !== undefined && Number(inv.lodale_fee) > 0
                 ? Number(inv.lodale_fee)
-                : Math.round((inv.amountNum * Number(inv.platform_fee_bps || 300)) / 10000)),
+                : Math.round((amt * Number(inv.platform_fee_bps || 300)) / 10000)),
       };
     });
-  }, [enrichedInvoices]);
+  }, [enrichedInvoices, realReceipts]);
 
   const tenantOptions = useMemo(() => {
     const seen = new Set();
@@ -613,8 +630,13 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
       >
         {genPreview ? (
           <div className="space-y-4 rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4">
-            <div className="flex items-center justify-between">
-              <p className="font-display text-lg font-bold text-[var(--lodale-ink)]">Invoice Preview</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {landlordBranding.logoUrl && (
+                  <img src={landlordBranding.logoUrl} alt="Landlord logo" className="h-9 max-w-[130px] object-contain" />
+                )}
+                <p className="font-display text-lg font-bold text-[var(--lodale-ink)]">Invoice Preview</p>
+              </div>
               <Badge variant="info">{genType}</Badge>
             </div>
             <div className="space-y-2 border-t border-[var(--lodale-border)] pt-3">
@@ -630,6 +652,21 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
               </div>
             </div>
             {genNote && <p className="text-xs text-[var(--lodale-ink-muted)]">Note: {genNote}</p>}
+            <div className="border-t border-[var(--lodale-border)] pt-3 flex items-end justify-between gap-4">
+              <p className="text-xs text-[var(--lodale-ink-muted)]">
+                {landlordBranding.footerText || "Please pay securely through Lodale."}
+              </p>
+              {landlordBranding.signatureName && (
+                <div className="text-right shrink-0">
+                  <p className="font-serif italic text-lg text-[var(--lodale-ink)] leading-none border-b border-[var(--lodale-ink-muted)]/40 pb-1 px-2">
+                    {landlordBranding.signatureName}
+                  </p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--lodale-ink-muted)] mt-1">
+                    Landlord Signature
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="space-y-4">

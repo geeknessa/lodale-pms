@@ -189,7 +189,7 @@ export default function LandlordHome() {
   const metrics = useMemo(() => {
     const liveCount = properties.filter((p) => ["approved", "active", "live"].includes(String(p.status).toLowerCase())).length;
     const reviewCount = properties.filter((p) => ["pending", "pending_review", "in_review"].includes(String(p.status).toLowerCase())).length;
-    const activeLeases = leases.filter((l) => ["active", "signed"].includes(String(l.status).toLowerCase()));
+    const activeLeases = leases.filter((l) => ["active", "signed", "fully_signed", "executed", "ready_for_move_in"].includes(String(l.status).toLowerCase()));
     const pendingApps = applications.filter((a) => ["pending", "submitted", "under_review"].includes(String(a.status).toLowerCase()));
 
     const now = new Date();

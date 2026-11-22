@@ -211,16 +211,28 @@ export async function handlePropertySubmit({
     lease_start_date: leaseStartDate,
     available_from: availableFrom,
     blocks: blocksList,
-    units: unitsList.length > 0 ? unitsList : [
+    units: (unitsList.length > 0 ? unitsList : [
       {
         unit_name: "Main Unit",
         bedrooms: numericBedrooms,
         bathrooms: numericBathrooms,
         rent_amount: numericRent,
-        rent_period: rentCycle || "annually",
+        rent_period: rentCycle || "annual",
         status: "vacant"
       }
-    ],
+    ]).map((u) => {
+      const rawPlan = String(u.payment_plan || u.rent_period || rentCycle || "annual").trim().toLowerCase();
+      const normalizedPlan =
+        rawPlan === "annually" || rawPlan === "yearly" ? "annual"
+        : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
+        : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
+        : "annual";
+      return {
+        ...u,
+        payment_plan: normalizedPlan,
+        rent_period: normalizedPlan,
+      };
+    }),
     ...(dbUserId ? { landlord_id: dbUserId } : {}),
   };
 
@@ -268,16 +280,28 @@ export async function handlePropertySubmit({
     house_rules: selectedHouseRules,
     ownershipDoc: ownershipDocString,
     blocks: blocksList,
-    units: unitsList.length > 0 ? unitsList : [
+    units: (unitsList.length > 0 ? unitsList : [
       {
         unit_name: "Main Unit",
         bedrooms: numericBedrooms,
         bathrooms: numericBathrooms,
         rent_amount: numericRent,
-        rent_period: rentCycle || "annually",
+        rent_period: rentCycle || "annual",
         status: "vacant"
       }
-    ],
+    ]).map((u) => {
+      const rawPlan = String(u.payment_plan || u.rent_period || rentCycle || "annual").trim().toLowerCase();
+      const normalizedPlan =
+        rawPlan === "annually" || rawPlan === "yearly" ? "annual"
+        : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
+        : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
+        : "annual";
+      return {
+        ...u,
+        payment_plan: normalizedPlan,
+        rent_period: normalizedPlan,
+      };
+    }),
     createdAt: new Date().toISOString()
   };
 

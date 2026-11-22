@@ -18,6 +18,7 @@ export function buildReceiptDocumentModel(receipt, invoice = null) {
     receipt.landlord_name ||
     [receipt.landlord_first_name, receipt.landlord_last_name].filter(Boolean).join(" ").trim() ||
     "Landlord";
+  const branding = receipt.landlord_branding || receipt.landlordBranding || {};
   return {
     id: receipt.id,
     receiptNumber: receipt.receipt_number || receipt.receiptNumber || `RCP-${String(receipt.id || "").toUpperCase()}`,
@@ -26,6 +27,9 @@ export function buildReceiptDocumentModel(receipt, invoice = null) {
     date: receipt.paid_at || receipt.date || receipt.created_at,
     payerName,
     payeeName,
+    logoUrl: branding.logoUrl || "",
+    signatureName: branding.signatureName || payeeName,
+    footerText: branding.footerText || "",
     propertyName: receipt.property_title || receipt.propertyName || receipt.property_name || invoice?.property_name || "Property",
     description: receipt.invoice_notes || invoice?.description || "Rent & Tenancy Payment",
     method: receipt.payment_method || receipt.method || "Paystack",

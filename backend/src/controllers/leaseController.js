@@ -2,24 +2,24 @@ import { pool } from '../db/db.js';
 
 export const generateLease = async (req, res) => {
   try {
-    const { 
-      propertyId, 
-      tenantId, 
-      applicationId, 
-      startDate, 
-      endDate, 
-      rentAmount, 
-      rentPeriod, 
+    const {
+      propertyId,
+      tenantId,
+      applicationId,
+      startDate,
+      endDate,
+      rentAmount,
+      rentPeriod,
       securityDeposit,
       customClauses,
       includePets,
       includeSmoking,
       includeLateFee
     } = req.body;
-    const landlordId = req.user.id; // from authMiddleware
+    const landlordId = req.scope?.landlordId || req.user.id; // from authMiddleware / resolveScope
 
     // Basic validation
-    if (!propertyId || !tenantId || !startDate || !endDate || !rentAmount || !rentPeriod) {
+    if (!propertyId || !tenantId || !startDate || !endDate || rentAmount === undefined || rentAmount === null || Number(rentAmount) <= 0 || !rentPeriod) {
       return res.status(400).json({ error: 'Missing required lease fields' });
     }
 
@@ -39,28 +39,89 @@ export const generateLease = async (req, res) => {
       return res.status(403).json({ error: 'Unauthorized or property not found' });
     }
 
-
+    const rentNum = Number(rentAmount);
+    const rentKobo = Math.round(rentNum * 100);
+    const depositNum = Number(securityDeposit || 0);
+    const depositKobo = Math.round(depositNum * 100);
+    const periodLower = String(rentPeriod || 'annually').toLowerCase();
+    const periodEnum =
+      periodLower.includes('month') && !periodLower.includes('3')
+        ? 'MONTHLY'
+        : periodLower.includes('3') || periodLower.includes('quarter')
+          ? 'QUARTERLY'
+          : periodLower.includes('bi')
+            ? 'BI_ANNUAL'
+            : 'ANNUAL';
+    const paymentPlan =
+      periodEnum === 'MONTHLY'
+        ? 'monthly'
+        : periodEnum === 'QUARTERLY'
+          ? 'quarterly'
+          : periodEnum === 'BI_ANNUAL'
+            ? 'bi_annual'
+            : 'annual';
 
     // Begin transaction
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
 
-      // Create lease (automatically pre-signed by generating landlord)
-      const insertLease = `
-        INSERT INTO leases (
-          property_id, tenant_id, landlord_id, application_id, 
-          start_date, end_date, rent_amount, rent_period, security_deposit,
-          custom_clauses, include_pets, include_smoking, include_late_fee,
-          status, landlord_signed_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'draft', NOW())
-        RETURNING *;
-      `;
-      const leaseRes = await client.query(insertLease, [
-        propertyId, tenantId, landlordId, applicationId || null,
-        startDate, endDate, rentAmount, rentPeriod, securityDeposit || 0,
-        customClauses || null, includePets || false, includeSmoking || false, includeLateFee || false
-      ]);
+      // Update existing draft lease for this application if one was auto-created on approval
+      let leaseRes;
+      if (applicationId) {
+        const existingDraft = await client.query(
+          `SELECT id FROM leases WHERE application_id = $1 AND deleted_at IS NULL AND status = 'draft' ORDER BY created_at DESC LIMIT 1`,
+          [applicationId]
+        );
+        if (existingDraft.rowCount > 0) {
+          leaseRes = await client.query(
+            `UPDATE leases
+             SET start_date = $1,
+                 end_date = $2,
+                 rent_amount = $3,
+                 rent_kobo = $4,
+                 annual_rent_kobo = $4,
+                 rent_period = $5,
+                 period = $6::"RentPeriod",
+                 payment_plan = $7,
+                 security_deposit = $8,
+                 security_deposit_kobo = $9,
+                 caution_deposit_kobo = $9,
+                 custom_clauses = $10,
+                 include_pets = $11,
+                 include_smoking = $12,
+                 include_late_fee = $13,
+                 landlord_signed_at = COALESCE(landlord_signed_at, NOW()),
+                 updated_at = NOW()
+             WHERE id = $14
+             RETURNING *`,
+            [
+              startDate, endDate, rentNum, rentKobo, rentPeriod, periodEnum, paymentPlan,
+              depositNum, depositKobo, customClauses || null, Boolean(includePets), Boolean(includeSmoking), Boolean(includeLateFee),
+              existingDraft.rows[0].id
+            ]
+          );
+        }
+      }
+
+      if (!leaseRes) {
+        // Create lease (automatically pre-signed by generating landlord)
+        const insertLease = `
+          INSERT INTO leases (
+            property_id, tenant_id, landlord_id, application_id, 
+            start_date, end_date, rent_amount, rent_kobo, annual_rent_kobo,
+            rent_period, period, payment_plan, security_deposit, security_deposit_kobo, caution_deposit_kobo,
+            custom_clauses, include_pets, include_smoking, include_late_fee,
+            status, landlord_signed_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10::"RentPeriod", $11, $12, $13, $13, $14, $15, $16, $17, 'draft', NOW())
+          RETURNING *;
+        `;
+        leaseRes = await client.query(insertLease, [
+          propertyId, tenantId, landlordId, applicationId || null,
+          startDate, endDate, rentNum, rentKobo, rentPeriod, periodEnum, paymentPlan,
+          depositNum, depositKobo, customClauses || null, Boolean(includePets), Boolean(includeSmoking), Boolean(includeLateFee)
+        ]);
+      }
 
       // If tied to an application, update application status
       if (applicationId) {
@@ -175,7 +236,7 @@ export const signLease = async (req, res) => {
       }
 
       await client.query('COMMIT');
-      
+
       const finalLeaseRes = await pool.query('SELECT * FROM leases WHERE id = $1', [id]);
       const currentLease = finalLeaseRes.rows[0];
 
@@ -252,7 +313,7 @@ export const getMyLeases = async (req, res) => {
   try {
     const userId = req.user.id;
     const role = req.user.role || req.user.primary_role;
-    
+
     let query = '';
     let params = [userId];
 
@@ -261,21 +322,56 @@ export const getMyLeases = async (req, res) => {
       const allowedProps = req.scope?.allowedPropertyIds || null;
       params = [landlordId, allowedProps];
       query = `
-        SELECT l.*, 
+        SELECT l.*,
+               (l.landlord_signed_at IS NOT NULL) AS landlord_signed,
+               (l.tenant_signed_at IS NOT NULL) AS tenant_signed,
+               (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'landlord' ORDER BY ls.signed_at DESC LIMIT 1) AS landlord_signature_name,
+               (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'tenant' ORDER BY ls.signed_at DESC LIMIT 1) AS tenant_signature_name,
                p.title as property_title, p.address_line1 as property_address, p.state as property_location, p.city as property_city, p.cover_image, p.images as property_images,
-               t.first_name || ' ' || t.last_name as tenant_name, t.email as tenant_email
+               t.first_name || ' ' || t.last_name as tenant_name, t.email as tenant_email,
+               COALESCE(t.phone, t.phone_number) as tenant_phone,
+               t.id_verification_status as tenant_id_verification_status,
+               t.settings_json as tenant_settings,
+               tp.occupation as tenant_occupation,
+               COALESCE(tp.employer_name, tp.employer) as tenant_employer,
+               COALESCE(tp.monthly_income::text, (tp.monthly_income_kobo / 100.0)::text) as tenant_monthly_income,
+               tp.employment_status as tenant_employment_status,
+               tp.preferred_move_in_date as tenant_preferred_move_in_date,
+               pa.form as application_form,
+               COALESCE(pa.guarantor_name, tp.guarantor_name) as guarantor_name,
+               COALESCE(pa.guarantor_phone, tp.guarantor_phone) as guarantor_phone,
+               COALESCE(pa.guarantor_email, tp.guarantor_email) as guarantor_email,
+               tp.guarantor_relationship as guarantor_relationship,
+               pa.guarantor_confirmation_status,
+               COALESCE(NULLIF(tp.emergency_contact_name, ''), NULLIF(tp.emergency_name, '')) as emergency_contact_name,
+               COALESCE(NULLIF(tp.emergency_contact_phone, ''), NULLIF(tp.emergency_phone, '')) as emergency_contact_phone,
+               COALESCE(NULLIF(tp.emergency_contact_relationship, ''), NULLIF(tp.emergency_relationship, '')) as emergency_contact_relationship,
+               pa.occupants as application_occupants,
+               pa.notes as application_notes,
+               pa.rental_history as application_rental_history,
+               pa.submitted_at as application_submitted_at,
+               ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email,
+               ld.settings_json->'invoice_branding' as landlord_branding
         FROM leases l
         JOIN properties p ON l.property_id = p.id
         JOIN users t ON l.tenant_id = t.id
+        JOIN users ld ON l.landlord_id = ld.id
+        LEFT JOIN property_applications pa ON l.application_id = pa.id
+        LEFT JOIN tenant_profiles tp ON l.tenant_id = tp.user_id
         WHERE l.landlord_id = $1
           AND ($2::uuid[] IS NULL OR l.property_id = ANY($2::uuid[]))
         ORDER BY l.created_at DESC
       `;
     } else {
       query = `
-        SELECT l.*, 
+        SELECT l.*,
+               (l.landlord_signed_at IS NOT NULL) AS landlord_signed,
+               (l.tenant_signed_at IS NOT NULL) AS tenant_signed,
+               (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'landlord' ORDER BY ls.signed_at DESC LIMIT 1) AS landlord_signature_name,
+               (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'tenant' ORDER BY ls.signed_at DESC LIMIT 1) AS tenant_signature_name,
                p.title as property_title, p.address_line1 as property_address, p.state as property_location, p.city as property_city, p.cover_image, p.images as property_images,
-               ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email
+               ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email,
+               ld.settings_json->'invoice_branding' as landlord_branding
         FROM leases l
         JOIN properties p ON l.property_id = p.id
         JOIN users ld ON l.landlord_id = ld.id
@@ -298,10 +394,15 @@ export const getLeaseById = async (req, res) => {
     const userId = req.user.id;
 
     const leaseRes = await pool.query(`
-      SELECT l.*, 
+      SELECT l.*,
+             (l.landlord_signed_at IS NOT NULL) AS landlord_signed,
+             (l.tenant_signed_at IS NOT NULL) AS tenant_signed,
+             (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'landlord' ORDER BY ls.signed_at DESC LIMIT 1) AS landlord_signature_name,
+             (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'tenant' ORDER BY ls.signed_at DESC LIMIT 1) AS tenant_signature_name,
              p.title as property_title, p.address_line1 as property_address, p.city as property_city, p.cover_image, p.images as property_images,
              t.first_name || ' ' || t.last_name as tenant_name, t.email as tenant_email,
-             ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email
+             ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email,
+             ld.settings_json->'invoice_branding' as landlord_branding
       FROM leases l
       JOIN properties p ON l.property_id = p.id
       JOIN users t ON l.tenant_id = t.id
@@ -315,7 +416,7 @@ export const getLeaseById = async (req, res) => {
 
     const lease = leaseRes.rows[0];
     const role = req.user.role || req.user.primary_role;
-    
+
     // Auth check: must be landlord, tenant or admin
     if (role !== 'admin' && lease.landlord_id !== userId && lease.tenant_id !== userId) {
       return res.status(403).json({ error: 'Unauthorized to view this lease' });
@@ -349,6 +450,15 @@ export const updateLeaseStatus = async (req, res) => {
     // Auth check: landlord of this lease or admin can end/update the lease status
     if (role !== 'admin' && lease.landlord_id !== userId) {
       return res.status(403).json({ error: 'Unauthorized to modify this lease' });
+    }
+
+    const targetStatus = String(status).toLowerCase();
+    if (['active', 'fully_signed', 'executed', 'ready_for_move_in'].includes(targetStatus)) {
+      if (!lease.tenant_signed_at || !lease.landlord_signed_at) {
+        return res.status(409).json({
+          error: 'Both tenant and landlord must sign the lease before it can start or be marked fully signed.',
+        });
+      }
     }
 
     const updated = await pool.query(

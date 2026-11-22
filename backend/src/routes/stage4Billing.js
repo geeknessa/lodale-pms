@@ -75,10 +75,12 @@ router.get(
 
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const { rows } = await pool.query(
-      `SELECT ri.*, p.title AS property_title, pu.unit_name
+      `SELECT ri.*, p.title AS property_title, pu.unit_name,
+              lu.settings_json->'invoice_branding' AS landlord_branding
        FROM rent_invoices ri
        LEFT JOIN properties p ON p.id = ri.property_id
        LEFT JOIN property_units pu ON pu.id = ri.unit_id
+       LEFT JOIN users lu ON lu.id = ri.landlord_id
        ${whereSql}
        ORDER BY ri.due_date DESC, ri.created_at DESC
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
@@ -101,10 +103,12 @@ router.get(
   validate({ params: idParamSchema }),
   asyncHandler(async (req, res) => {
     const { rows } = await pool.query(
-      `SELECT ri.*, p.title AS property_title, pu.unit_name
+      `SELECT ri.*, p.title AS property_title, pu.unit_name,
+              lu.settings_json->'invoice_branding' AS landlord_branding
        FROM rent_invoices ri
        LEFT JOIN properties p ON p.id = ri.property_id
        LEFT JOIN property_units pu ON pu.id = ri.unit_id
+       LEFT JOIN users lu ON lu.id = ri.landlord_id
        WHERE ri.id = $1`,
       [req.params.id]
     );

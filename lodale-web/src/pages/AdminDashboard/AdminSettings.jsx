@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { useSearchParams } from "react-router-dom";
 import { API_BASE_URL, PAYMENTS_PROVIDER } from "../../lib/mode";
 import {
@@ -746,7 +745,6 @@ export default function AdminSettings() {
           />
         </div>
       </Modal>
-      <NotificationPreferencesPanel />
     </div>
   );
 }

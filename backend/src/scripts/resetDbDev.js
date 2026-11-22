@@ -47,7 +47,7 @@ async function main() {
   if (confirm !== dbName) {
     console.error(
       `[db:reset:dev] REFUSED: missing or mismatched confirmation.\n` +
-        `Run with: npm run db:reset:dev -- --confirm=${dbName}`
+      `Run with: npm run db:reset:dev -- --confirm=${dbName}`
     );
     process.exit(1);
   }
@@ -61,19 +61,19 @@ async function main() {
   const dumpArgs = process.env.DATABASE_URL
     ? ["--dbname", process.env.DATABASE_URL, "--file", dumpFile, "--no-owner", "--no-privileges"]
     : [
-        "-h",
-        process.env.DB_HOST || "localhost",
-        "-p",
-        String(process.env.DB_PORT || 5432),
-        "-U",
-        process.env.DB_USER || "postgres",
-        "-d",
-        dbName,
-        "--file",
-        dumpFile,
-        "--no-owner",
-        "--no-privileges",
-      ];
+      "-h",
+      process.env.DB_HOST || "localhost",
+      "-p",
+      String(process.env.DB_PORT || 5432),
+      "-U",
+      process.env.DB_USER || "postgres",
+      "-d",
+      dbName,
+      "--file",
+      dumpFile,
+      "--no-owner",
+      "--no-privileges",
+    ];
 
   const dumpEnv = { ...process.env };
   if (!process.env.DATABASE_URL && process.env.DB_PASSWORD) {
@@ -150,7 +150,7 @@ async function main() {
       console.log("[db:reset:dev] Reset complete. All data tables have 0 rows.");
     }
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
+    await client.query("ROLLBACK").catch(() => { });
     console.error("[db:reset:dev] Truncate failed, rolled back:", err.message);
     process.exitCode = 1;
   } finally {

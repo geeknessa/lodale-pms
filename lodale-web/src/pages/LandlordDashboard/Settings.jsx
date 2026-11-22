@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import {
   Bell,
   Check,
@@ -138,7 +137,7 @@ export default function Settings() {
   // Invoice Branding
   const [branding, setBranding] = useState({
     logoUrl: "",
-    signatureUrl: "",
+    signatureName: "",
     footerText: "Thank you for renting with us. Please include your invoice number on bank transfers.",
   });
 
@@ -199,7 +198,16 @@ export default function Settings() {
         setOverdueCadence(extras.notifications.overdueCadence || "every_3_days");
       }
       if (extras?.rent_rules) setRentRules((prev) => ({ ...prev, ...extras.rent_rules }));
-      if (extras?.invoice_branding) setBranding((prev) => ({ ...prev, ...extras.invoice_branding }));
+      if (extras?.invoice_branding) {
+        setBranding((prev) => ({
+          ...prev,
+          logoUrl: extras.invoice_branding.logoUrl || "",
+          signatureName: extras.invoice_branding.signatureName || fullName || "",
+          footerText: extras.invoice_branding.footerText ?? prev.footerText,
+        }));
+      } else if (fullName) {
+        setBranding((prev) => ({ ...prev, signatureName: prev.signatureName || fullName }));
+      }
 
       const active = (Array.isArray(leases) ? leases : []).filter((l) =>
         ["active", "signed", "fully_signed"].includes(String(l.status || "").toLowerCase())
@@ -223,12 +231,21 @@ export default function Settings() {
   const handleSaveAccount = async (e) => {
     e.preventDefault();
     try {
-      await profileService.updateMyProfile({
+      const updated = await profileService.updateMyProfile({
         first_name: account.firstName,
         last_name: account.lastName,
         phone: account.phone,
         email: account.email,
       });
+      if (updated) {
+        setAccount((a) => ({
+          ...a,
+          firstName: updated.first_name || a.firstName,
+          lastName: updated.last_name || a.lastName,
+          phone: updated.phone || updated.phone_number || a.phone,
+          email: updated.email || a.email,
+        }));
+      }
       if (account.currentPassword && account.newPassword) {
         await apiClient("/users/me/change-password", {
           method: "PUT",
@@ -259,6 +276,7 @@ export default function Settings() {
         bank_name: payouts.bankName,
         bank_account_number: payouts.accountNumber,
         bank_account_name: payouts.accountName,
+        password: reauthPassword,
       });
       setReauthOpen(false);
       setReauthPassword("");
@@ -338,8 +356,8 @@ export default function Settings() {
                       <Input id="acc-email" label="Email" type="email" value={account.email} onChange={(e) => setAccount((a) => ({ ...a, email: e.target.value }))} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--lodale-border)]">
-                      <Input id="acc-cur-pw" label="Current Password" type="password" value={account.currentPassword} onChange={(e) => setAccount((a) => ({ ...a, currentPassword: e.target.value }))} />
-                      <Input id="acc-new-pw" label="New Password" type="password" value={account.newPassword} onChange={(e) => setAccount((a) => ({ ...a, newPassword: e.target.value }))} />
+                      <Input id="acc-cur-pw" label="Current Password" type="password" autoComplete="new-password" value={account.currentPassword} onChange={(e) => setAccount((a) => ({ ...a, currentPassword: e.target.value }))} />
+                      <Input id="acc-new-pw" label="New Password" type="password" autoComplete="new-password" value={account.newPassword} onChange={(e) => setAccount((a) => ({ ...a, newPassword: e.target.value }))} />
                     </div>
                     <div className="flex items-center justify-between rounded-[14px] border border-[var(--lodale-border)] p-3.5">
                       <div className="flex items-center gap-2">
@@ -629,7 +647,14 @@ export default function Settings() {
                 <CardContent className="space-y-5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input id="brand-logo" label="Logo Image" type="file" accept="image/*" onChange={(e) => handleFileDataUrl(e.target.files?.[0], "logoUrl")} />
-                    <Input id="brand-sig" label="Signature Image" type="file" accept="image/*" onChange={(e) => handleFileDataUrl(e.target.files?.[0], "signatureUrl")} />
+                    <Input
+                      id="brand-sig"
+                      label="Signature"
+                      placeholder="Type your full name"
+                      value={branding.signatureName}
+                      onChange={(e) => setBranding((b) => ({ ...b, signatureName: e.target.value }))}
+                      hint="Appears as your signature on all documents, receipts, and invoices."
+                    />
                   </div>
                   <Input id="brand-footer" label="Invoice Footer Text" value={branding.footerText} onChange={(e) => setBranding((b) => ({ ...b, footerText: e.target.value }))} />
 
@@ -645,8 +670,15 @@ export default function Settings() {
                     </div>
                     <div className="border-t border-[var(--lodale-border)] pt-3 flex items-end justify-between gap-4">
                       <p className="text-xs text-[var(--lodale-ink-muted)]">{branding.footerText}</p>
-                      {branding.signatureUrl && (
-                        <img src={branding.signatureUrl} alt="Signature preview" className="h-8 object-contain" />
+                      {branding.signatureName && (
+                        <div className="text-right shrink-0">
+                          <p className="font-serif italic text-xl text-[var(--lodale-ink)] leading-none border-b border-[var(--lodale-ink-muted)]/40 pb-1 px-2">
+                            {branding.signatureName}
+                          </p>
+                          <p className="text-[10px] uppercase tracking-wider text-[var(--lodale-ink-muted)] mt-1">
+                            Landlord Signature
+                          </p>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -808,7 +840,6 @@ export default function Settings() {
         requireText="DELETE"
         confirmLabel="Delete Account"
       />
-      <NotificationPreferencesPanel />
     </div>
   );
 }

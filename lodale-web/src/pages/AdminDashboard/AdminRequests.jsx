@@ -65,14 +65,39 @@ export default function AdminRequests({ embedded = false }) {
       const pList = Array.isArray(pendProps) ? pendProps : pendProps?.properties || [];
       const rList = Array.isArray(reqs) ? reqs : [];
       const merged = [
-        ...pList.map((p) => ({
-          ...p,
-          kind: "listing_review",
-          whyFlagged: [
-            p.landlord_verified === false ? "Landlord not ID-verified" : "Flagged by rules",
-            ...(Number(p.rent_amount) > 15000000 ? ["High rent threshold"] : []),
-          ],
-        })),
+        ...pList.map((p) => {
+          let parsedImages = [];
+          if (Array.isArray(p.images)) {
+            parsedImages = p.images;
+          } else if (typeof p.images === "string" && p.images.trim()) {
+            try {
+              const arr = JSON.parse(p.images);
+              parsedImages = Array.isArray(arr) ? arr : [];
+            } catch {
+              parsedImages = [];
+            }
+          }
+          const docUrl = p.ownership_doc_url || p.ownershipDocUrl || p.ownership_proof_url || "";
+          const docLabel =
+            (p.ownership_doc_type || p.ownershipDocType || "").trim() ||
+            (p.ownership_doc || p.ownershipDoc || "").replace(/^\s*\((.+)\)\s*$/, "$1").trim() ||
+            "Ownership Proof / Title Deed";
+          return {
+            ...p,
+            images: parsedImages,
+            cover_image: p.cover_image || p.coverImage || parsedImages[0] || "",
+            landlord_name: p.landlord_name || p.landlord?.name || "",
+            landlord_email: p.landlord_email || p.landlord?.email || "",
+            ownership_doc_url: docUrl,
+            ownership_doc_label: docLabel,
+            created_at: p.created_at || p.submittedAt,
+            kind: "listing_review",
+            whyFlagged: [
+              p.landlord_verified === false ? "Landlord not ID-verified" : "Flagged by rules",
+              ...(Number(p.rent_amount) > 15000000 ? ["High rent threshold"] : []),
+            ],
+          };
+        }),
         ...rList.map((r) => ({
           ...r,
           kind: r.request_type || "property_request",
@@ -322,13 +347,13 @@ export default function AdminRequests({ embedded = false }) {
                 type="button"
                 onClick={() =>
                   setPreviewMedia({
-                    title: "Ownership Proof / Title Deed",
+                    title: selected.ownership_doc_label || "Ownership Proof / Title Deed",
                     subtitle: `Property: ${selected.title || "—"}`,
-                    url: selected.ownership_proof_url || selected.ownership_doc_url,
+                    url: selected.ownership_doc_url || selected.ownership_proof_url || selected.ownershipDocUrl,
                     meta: [
                       { label: "Landlord", value: selected.landlord_name || "—" },
                       { label: "ID Status", value: selected.landlord_verified === false ? "Unverified" : "ID Verified" },
-                      { label: "Status", value: selected.ownership_proof_url || selected.ownership_doc_url ? "Attached" : "On file" },
+                      { label: "File", value: selected.ownership_doc_label || "Ownership Proof" },
                     ],
                   })
                 }
@@ -336,7 +361,7 @@ export default function AdminRequests({ embedded = false }) {
               >
                 <span className="text-[var(--lodale-ink-muted)]">Ownership Proof</span>
                 <span className="font-semibold text-[var(--lodale-primary)]">
-                  {selected.ownership_proof_url || selected.ownership_doc_url ? "View attached" : "View on file"}
+                  {selected.ownership_doc_url || selected.ownership_proof_url || selected.ownershipDocUrl ? "View document" : "View on file"}
                 </span>
               </button>
               <div className="flex justify-between py-2.5">

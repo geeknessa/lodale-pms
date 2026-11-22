@@ -64,6 +64,9 @@ export default function TenantDocuments() {
   const [changeLease, setChangeLease] = useState(null);
   const [changeClauseTitle, setChangeClauseTitle] = useState("General Terms");
   const [changeComment, setChangeComment] = useState("");
+  const [signLeaseTarget, setSignLeaseTarget] = useState(null);
+  const [typedSignature, setTypedSignature] = useState("");
+  const [signAgreed, setSignAgreed] = useState(false);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [docType, setDocType] = useState("Government ID");
@@ -100,11 +103,30 @@ export default function TenantDocuments() {
     loadData();
   }, [loadData]);
 
-  const handleSign = async (lease) => {
-    setSigningId(String(lease.id));
+  const openSignModal = (lease) => {
+    setSignLeaseTarget(lease);
+    setTypedSignature("");
+    setSignAgreed(false);
+  };
+
+  const handleConfirmSign = async (e) => {
+    e.preventDefault();
+    if (!signLeaseTarget) return;
+    if (typedSignature.trim().length < 2) {
+      triggerToast("Please type your full legal name to sign the lease.", "error");
+      return;
+    }
+    if (!signAgreed) {
+      triggerToast("Please confirm you have read and agree to the lease terms.", "error");
+      return;
+    }
+    setSigningId(String(signLeaseTarget.id));
     try {
-      await leaseService.signLease(lease.id);
-      triggerToast("Lease signed.", "success");
+      await leaseService.signLease(signLeaseTarget.id, { typedName: typedSignature.trim() });
+      triggerToast("Lease signed with your digital signature.", "success");
+      setSignLeaseTarget(null);
+      setTypedSignature("");
+      setSignAgreed(false);
       loadData();
     } catch (e) {
       triggerToast(errorMessage(e, "Unable to sign lease."), "error");
@@ -202,7 +224,7 @@ export default function TenantDocuments() {
                         <Badge variant="neutral">v{l.version || 1}</Badge>
                         {!chip.signed && (
                           <>
-                            <Button size="sm" loading={signingId === String(l.id)} onClick={() => handleSign(l)}>
+                            <Button size="sm" loading={signingId === String(l.id)} onClick={() => openSignModal(l)}>
                               <FileSignature className="h-3.5 w-3.5" /> Sign Lease
                             </Button>
                             <Button size="sm" variant="outline" onClick={() => setChangeLease(l)}>
@@ -216,6 +238,11 @@ export default function TenantDocuments() {
                       </div>
                     </div>
                     <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs leading-relaxed text-[var(--lodale-ink)] space-y-2">
+                      {l.landlord_branding?.logoUrl && (
+                        <div className="pb-2 border-b border-[var(--lodale-border)]">
+                          <img src={l.landlord_branding.logoUrl} alt="Landlord logo" className="h-9 max-w-[140px] object-contain" />
+                        </div>
+                      )}
                       {Array.isArray(l.clauses) && l.clauses.length > 0 ? (
                         l.clauses.map((c, idx) => (
                           <div key={c.id || idx}>
@@ -225,6 +252,21 @@ export default function TenantDocuments() {
                         ))
                       ) : (
                         <p>{l.custom_clauses || "Standard Nigerian residential tenancy terms apply. A signed lease cannot be edited or deleted."}</p>
+                      )}
+                      {(l.landlord_signed || l.landlord_signed_at || l.landlord_branding?.signatureName) && (
+                        <div className="pt-3 border-t border-[var(--lodale-border)] flex items-end justify-between gap-4">
+                          <span className="text-[11px] text-[var(--lodale-ink-muted)]">
+                            {l.landlord_branding?.footerText || "Verified Lodale Residential Tenancy Agreement"}
+                          </span>
+                          <div className="text-right shrink-0">
+                            <p className="font-serif italic text-base text-[var(--lodale-ink)] leading-none border-b border-[var(--lodale-ink-muted)]/40 pb-1 px-2">
+                              {l.landlord_branding?.signatureName || l.landlord_name || "Landlord"}
+                            </p>
+                            <p className="text-[10px] uppercase tracking-wider text-[var(--lodale-ink-muted)] mt-1">
+                              Landlord Signature
+                            </p>
+                          </div>
+                        </div>
                       )}
                     </div>
                   </CardContent>
@@ -421,6 +463,58 @@ export default function TenantDocuments() {
             placeholder="Describe the change you would like..."
           />
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(signLeaseTarget)}
+        onClose={() => setSignLeaseTarget(null)}
+        title="Sign Tenancy Agreement"
+        description={signLeaseTarget?.property_title ? `Property: ${signLeaseTarget.property_title}` : "Digital Execution"}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setSignLeaseTarget(null)}>Cancel</Button>
+            <Button
+              loading={Boolean(signingId)}
+              disabled={typedSignature.trim().length < 2 || !signAgreed}
+              onClick={handleConfirmSign}
+            >
+              Confirm &amp; Sign Lease
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleConfirmSign} className="space-y-4 text-sm">
+          <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3 text-xs space-y-1">
+            <p><strong>Annual Rent:</strong> {formatNaira(signLeaseTarget?.rent_amount || 0)}</p>
+            <p className="text-[var(--lodale-ink-muted)]">
+              All rent, service charges, and deposits must be paid exclusively through Lodale.
+            </p>
+          </div>
+          <div>
+            <Input
+              id="tenant-sign-name"
+              label="Type Your Full Name to Sign *"
+              placeholder="e.g. Funke Okafor"
+              value={typedSignature}
+              onChange={(e) => setTypedSignature(e.target.value)}
+            />
+            {typedSignature.trim() && (
+              <div className="mt-2 rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-center">
+                <p className="font-serif italic text-xl text-[var(--lodale-ink)]">{typedSignature.trim()}</p>
+              </div>
+            )}
+          </div>
+          <label className="flex items-start gap-2 text-xs text-[var(--lodale-ink)] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={signAgreed}
+              onChange={(e) => setSignAgreed(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>I have read and agree to the terms of this Residential Tenancy Agreement.</span>
+          </label>
+        </form>
       </Modal>
 
       <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />

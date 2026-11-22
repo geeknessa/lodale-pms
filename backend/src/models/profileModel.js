@@ -4,7 +4,7 @@ const parseSafeDate = (val) => {
   if (!val || typeof val !== 'string' || !val.trim()) return null;
   const trimmed = val.trim();
   if (trimmed.toLowerCase() === 'dd-mm-yyyy' || trimmed.toLowerCase() === 'yyyy-mm-dd') return null;
-  
+
   // DD-MM-YYYY or DD/MM/YYYY
   const ddmmyyyy = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
   if (ddmmyyyy) {
@@ -56,7 +56,21 @@ export const ProfileModel = {
 
   async getLandlordProfile(userId) {
     const res = await pool.query(
-      'SELECT * FROM landlord_profiles WHERE user_id = $1',
+      `SELECT lp.*,
+              u.id AS user_id,
+              u.first_name,
+              u.last_name,
+              u.email,
+              COALESCE(u.phone_number, u.phone, '') AS phone,
+              COALESCE(u.phone_number, u.phone, '') AS phone_number,
+              u.avatar_url,
+              u.primary_role AS role,
+              u.id_verification_status,
+              u.verified_at AS nin_verified_at,
+              u.created_at
+       FROM users u
+       LEFT JOIN landlord_profiles lp ON lp.user_id = u.id
+       WHERE u.id = $1 AND u.deleted_at IS NULL`,
       [userId]
     );
     return res.rows[0] || null;
@@ -75,8 +89,9 @@ export const ProfileModel = {
     const numYears = parseSafeNumber(years_in_business);
     const safeDob = parseSafeDate(date_of_birth || dob);
     const safePostalCode = toNullableStr(postal_code || postalCode);
+    const safeAddress = typeof address === 'string' && address.trim() !== '' ? address.trim() : '';
 
-    const res = await pool.query(`
+    await pool.query(`
       INSERT INTO landlord_profiles (
         user_id, business_name, business_type, tax_id,
         bank_name, bank_account_number, bank_account_name,
@@ -96,13 +111,12 @@ export const ProfileModel = {
         professional_license  = COALESCE(EXCLUDED.professional_license, landlord_profiles.professional_license),
         website_url           = COALESCE(EXCLUDED.website_url, landlord_profiles.website_url),
         bio                   = COALESCE(EXCLUDED.bio, landlord_profiles.bio),
-        address               = COALESCE(EXCLUDED.address, landlord_profiles.address),
+        address               = CASE WHEN EXCLUDED.address <> '' THEN EXCLUDED.address ELSE landlord_profiles.address END,
         gender                = COALESCE(EXCLUDED.gender, landlord_profiles.gender),
         date_of_birth         = COALESCE(EXCLUDED.date_of_birth, landlord_profiles.date_of_birth),
         location              = COALESCE(EXCLUDED.location, landlord_profiles.location),
         postal_code           = COALESCE(EXCLUDED.postal_code, landlord_profiles.postal_code),
         updated_at            = NOW()
-      RETURNING *
     `, [
       userId,
       toNullableStr(business_name),
@@ -116,13 +130,13 @@ export const ProfileModel = {
       toNullableStr(professional_license),
       toNullableStr(website_url),
       toNullableStr(bio),
-      toNullableStr(address),
+      safeAddress,
       toNullableStr(gender),
       safeDob,
       toNullableStr(location),
       safePostalCode
     ]);
-    return res.rows[0];
+    return this.getLandlordProfile(userId);
   },
 
   /** Called automatically when a landlord registers */
@@ -139,7 +153,35 @@ export const ProfileModel = {
 
   async getTenantProfile(userId) {
     const res = await pool.query(
-      'SELECT * FROM tenant_profiles WHERE user_id = $1',
+      `SELECT tp.*,
+              u.id AS user_id,
+              u.first_name,
+              u.last_name,
+              u.email,
+              COALESCE(u.phone_number, u.phone, '') AS phone,
+              COALESCE(u.phone_number, u.phone, '') AS phone_number,
+              u.avatar_url,
+              u.primary_role AS role,
+              u.id_verification_status,
+              u.verified_at AS nin_verified_at,
+              u.created_at
+       FROM users u
+       LEFT JOIN tenant_profiles tp ON tp.user_id = u.id
+       WHERE u.id = $1 AND u.deleted_at IS NULL`,
+      [userId]
+    );
+    return res.rows[0] || null;
+  },
+
+  async getBaseUserProfile(userId) {
+    const res = await pool.query(
+      `SELECT id AS user_id, first_name, last_name, email,
+              COALESCE(phone_number, phone, '') AS phone,
+              COALESCE(phone_number, phone, '') AS phone_number,
+              avatar_url, primary_role AS role,
+              id_verification_status, verified_at AS nin_verified_at, created_at
+       FROM users
+       WHERE id = $1 AND deleted_at IS NULL`,
       [userId]
     );
     return res.rows[0] || null;

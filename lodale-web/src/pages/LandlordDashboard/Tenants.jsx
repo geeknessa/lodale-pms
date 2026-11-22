@@ -85,7 +85,7 @@ export default function Tenants({ managerMode = false } = {}) {
 
   const rows = useMemo(() => {
     return leases
-      .filter((l) => ["active", "signed", "pending"].includes(String(l.status).toLowerCase()))
+      .filter((l) => ["active", "signed", "fully_signed", "executed", "ready_for_move_in", "pending"].includes(String(l.status).toLowerCase()))
       .map((l) => {
         const tenantInvs = invoices.filter(
           (i) => String(i.lease_id) === String(l.id) || String(i.tenant_id) === String(l.tenant_id),
@@ -307,13 +307,98 @@ export default function Tenants({ managerMode = false } = {}) {
                 { id: "reviews", label: "Reviews", count: drawerReviews.length },
               ]}
             />
-            {drawerTab === "overview" && (
-              <div className="space-y-2 text-sm">
-                <p><span className="text-[var(--lodale-ink-muted)]">Email:</span> {drawerTenant.email || "—"}</p>
-                <p><span className="text-[var(--lodale-ink-muted)]">Balance:</span> <strong className="tabular-nums">{formatNaira(drawerTenant.balance)}</strong></p>
-                <p><span className="text-[var(--lodale-ink-muted)]">Status:</span> <StatusChip status={drawerTenant.rentStatus} label={drawerTenant.rentLabel} /></p>
-              </div>
-            )}
+            {drawerTab === "overview" && (() => {
+              const l = drawerTenant.lease || {};
+              const appForm = l.application_form && typeof l.application_form === "object" ? l.application_form : {};
+              const tenantSettings = l.tenant_settings && typeof l.tenant_settings === "object" ? l.tenant_settings : {};
+              const phone = l.tenant_phone || appForm.phone || tenantSettings.phone || "—";
+              const occupation = l.tenant_occupation || appForm.occupation || tenantSettings.occupation || "—";
+              const employer = l.tenant_employer || appForm.employer || appForm.employerName || tenantSettings.employer || tenantSettings.employerName || "—";
+              const rawIncome = l.tenant_monthly_income ?? appForm.monthlyIncome ?? appForm.monthly_income ?? tenantSettings.monthlyIncome ?? tenantSettings.monthly_income;
+              const incomeNum = Number(String(rawIncome ?? "").replace(/[^0-9.]/g, ""));
+              const monthlyIncome = rawIncome !== undefined && rawIncome !== null && rawIncome !== "" && !Number.isNaN(incomeNum) && incomeNum > 0
+                ? formatNaira(incomeNum)
+                : (rawIncome || "—");
+              const moveInDate = appForm.moveInDate || appForm.desiredMoveInDate || appForm.move_in_date || l.tenant_preferred_move_in_date || null;
+              const guarantorName = l.guarantor_name || appForm.guarantorName || appForm.guarantor?.name || "";
+              const guarantorPhone = l.guarantor_phone || appForm.guarantorPhone || appForm.guarantor?.phone || "";
+              const guarantorEmail = l.guarantor_email || appForm.guarantorEmail || appForm.guarantor?.email || "";
+              const guarantorRel = l.guarantor_relationship || appForm.guarantorRelationship || appForm.guarantor?.relationship || "";
+              const coverNote = appForm.message || appForm.coverNote || l.application_notes || "";
+              const occupants = Array.isArray(l.application_occupants) ? l.application_occupants : [];
+
+              return (
+                <div className="space-y-4 text-sm">
+                  <Card padding="p-4" className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Lease & Payment Summary</p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-[var(--lodale-ink-muted)] block">Lease Start Date</span>
+                        <span className="font-semibold text-[var(--lodale-ink)]">{drawerTenant.startDate ? formatDate(drawerTenant.startDate) : "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--lodale-ink-muted)] block">Lease End Date</span>
+                        <span className="font-semibold text-[var(--lodale-ink)]">{drawerTenant.endDate ? formatDate(drawerTenant.endDate) : "—"}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--lodale-ink-muted)] block">Agreed Rent</span>
+                        <span className="font-semibold tabular-nums text-[var(--lodale-ink)]">{formatNaira(l.rent_amount || 0)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--lodale-ink-muted)] block">Outstanding Balance</span>
+                        <span className="font-semibold tabular-nums text-[var(--lodale-ink)]">{formatNaira(drawerTenant.balance)}</span>
+                      </div>
+                    </div>
+                    <div className="pt-1 flex items-center gap-2 text-xs">
+                      <span className="text-[var(--lodale-ink-muted)]">Rent Status:</span>
+                      <StatusChip status={drawerTenant.rentStatus} label={drawerTenant.rentLabel} />
+                    </div>
+                  </Card>
+
+                  <Card padding="p-4" className="space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Tenant & Application Details</p>
+                    <div className="space-y-1.5 text-xs">
+                      <p><span className="text-[var(--lodale-ink-muted)]">Email:</span> <span className="font-medium text-[var(--lodale-ink)]">{drawerTenant.email || "—"}</span></p>
+                      <p><span className="text-[var(--lodale-ink-muted)]">Phone:</span> <span className="font-medium text-[var(--lodale-ink)]">{phone}</span></p>
+                      <p><span className="text-[var(--lodale-ink-muted)]">Occupation:</span> <span className="font-medium text-[var(--lodale-ink)]">{occupation}</span></p>
+                      <p><span className="text-[var(--lodale-ink-muted)]">Employer:</span> <span className="font-medium text-[var(--lodale-ink)]">{employer}</span></p>
+                      <p><span className="text-[var(--lodale-ink-muted)]">Monthly Income:</span> <span className="font-medium tabular-nums text-[var(--lodale-ink)]">{monthlyIncome}</span></p>
+                      <p><span className="text-[var(--lodale-ink-muted)]">Desired Move-in:</span> <span className="font-medium text-[var(--lodale-ink)]">{moveInDate ? formatDate(moveInDate) : "—"}</span></p>
+                      {occupants.length > 0 && (
+                        <p><span className="text-[var(--lodale-ink-muted)]">Occupants:</span> <span className="font-medium text-[var(--lodale-ink)]">{occupants.map((o) => (typeof o === "string" ? o : o?.name || JSON.stringify(o))).join(", ")}</span></p>
+                      )}
+                      {coverNote && (
+                        <p><span className="text-[var(--lodale-ink-muted)]">Application Note:</span> <span className="font-medium text-[var(--lodale-ink)]">{coverNote}</span></p>
+                      )}
+                    </div>
+                  </Card>
+
+                  <Card padding="p-4" className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Guarantor Details</p>
+                      {l.guarantor_confirmation_status && l.guarantor_confirmation_status !== "none" && (
+                        <StatusChip
+                          status={l.guarantor_confirmation_status === "confirmed" ? "verified" : "pending"}
+                          label={l.guarantor_confirmation_status}
+                        />
+                      )}
+                    </div>
+                    {guarantorName || guarantorPhone || guarantorEmail ? (
+                      <div className="space-y-1.5 text-xs">
+                        <p><span className="text-[var(--lodale-ink-muted)]">Name:</span> <span className="font-medium text-[var(--lodale-ink)]">{guarantorName || "—"}</span></p>
+                        <p><span className="text-[var(--lodale-ink-muted)]">Phone:</span> <span className="font-medium text-[var(--lodale-ink)]">{guarantorPhone || "—"}</span></p>
+                        <p><span className="text-[var(--lodale-ink-muted)]">Email:</span> <span className="font-medium text-[var(--lodale-ink)]">{guarantorEmail || "—"}</span></p>
+                        {guarantorRel && (
+                          <p><span className="text-[var(--lodale-ink-muted)]">Relationship:</span> <span className="font-medium text-[var(--lodale-ink)]">{guarantorRel}</span></p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[var(--lodale-ink-muted)]">No guarantor details provided.</p>
+                    )}
+                  </Card>
+                </div>
+              );
+            })()}
             {drawerTab === "payments" && (
               drawerTenant.invoices.length === 0 ? (
                 <EmptyState icon={CheckCircle2} title="No invoices" text="No invoices recorded for this tenancy." />

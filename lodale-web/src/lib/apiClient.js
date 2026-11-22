@@ -1,6 +1,37 @@
-import { safeGetItem } from '../utils/safeStorage';
+import { safeGetItem, safeSetItem, safeRemoveItem } from '../utils/safeStorage';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5050/api';
+
+let refreshPromise = null;
+
+async function refreshAccessToken() {
+  if (refreshPromise) return refreshPromise;
+  const refreshToken = safeGetItem('session', 'lodale_refresh_token') || safeGetItem('local', 'lodale_refresh_token');
+  if (!refreshToken) return null;
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data?.token) return null;
+      safeSetItem('session', 'lodale_token', data.token);
+      if (data.refreshToken) safeSetItem('session', 'lodale_refresh_token', data.refreshToken);
+      return data.token;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
 
 function handleFeeAckRedirect(code) {
   if (code !== 'FEE_ACK_REQUIRED' || typeof window === 'undefined') return;
@@ -20,7 +51,7 @@ function handleFeeAckRedirect(code) {
  * Custom REST API Client for communicating with the local Express Backend
  */
 export async function apiClient(endpoint, options = {}) {
-  const token = safeGetItem('session', 'lodale_token');
+  const token = safeGetItem('session', 'lodale_token') || safeGetItem('local', 'lodale_token');
   const actingFor = safeGetItem('session', 'lodale_acting_for_landlord_id');
   const currentRole = safeGetItem('session', 'userRole');
 
@@ -35,6 +66,7 @@ export async function apiClient(endpoint, options = {}) {
   };
 
   const config = {
+    cache: 'no-store',
     ...options,
     headers,
   };
@@ -45,6 +77,21 @@ export async function apiClient(endpoint, options = {}) {
   }
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+
+  if (
+    response.status === 401 &&
+    !options._retried &&
+    !endpoint.startsWith('/auth/login') &&
+    !endpoint.startsWith('/auth/register') &&
+    !endpoint.startsWith('/auth/refresh')
+  ) {
+    const newToken = await refreshAccessToken();
+    if (newToken) {
+      return apiClient(endpoint, { ...options, _retried: true });
+    }
+    safeRemoveItem('session', 'lodale_token');
+    safeRemoveItem('session', 'lodale_refresh_token');
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));

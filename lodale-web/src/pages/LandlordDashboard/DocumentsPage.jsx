@@ -175,9 +175,15 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         const propName = l.property_title || l.property_name || l.propertyName || "Property";
         return {
           ...l,
+          landlord_signed: Boolean(l.landlord_signed ?? l.landlord_signed_at),
+          tenant_signed: Boolean(l.tenant_signed ?? l.tenant_signed_at),
           propertyUnit: [propName, l.unit_name || l.unit_number].filter(Boolean).join(" · "),
           tenantDisplay: cleanTenant,
-          statusMeta: leaseStatusMeta(l),
+          statusMeta: leaseStatusMeta({
+            ...l,
+            landlord_signed: Boolean(l.landlord_signed ?? l.landlord_signed_at),
+            tenant_signed: Boolean(l.tenant_signed ?? l.tenant_signed_at),
+          }),
           expiringSoon: isExpiringWithin60Days(l),
         };
       }),
@@ -298,29 +304,37 @@ export default function DocumentsPage({ managerMode = false } = {}) {
     }
   };
 
-  const signatureTrailFor = (lease) => [
-    {
-      id: "created",
-      title: "Lease Created",
-      description: `Prepared for ${lease.tenantDisplay} · Web Desktop`,
-      time: lease.created_at ? formatDate(lease.created_at) : "—",
-      status: "done",
-    },
-    {
-      id: "tenant",
-      title: lease.tenant_signed ? "Signed by Tenant" : "Awaiting Tenant Signature",
-      description: lease.tenant_signed ? "Verified e-signature · Mobile Web" : "Pending tenant review",
-      time: lease.tenant_signed_at ? formatDate(lease.tenant_signed_at) : "Pending",
-      status: lease.tenant_signed ? "done" : "active",
-    },
-    {
-      id: "landlord",
-      title: lease.landlord_signed || lease.statusMeta?.label === "Fully Signed" ? "Signed by Landlord" : "Awaiting Landlord Countersign",
-      description: "Verified account · Desktop",
-      time: lease.landlord_signed_at ? formatDate(lease.landlord_signed_at) : lease.statusMeta?.label === "Fully Signed" ? "Completed" : "Pending",
-      status: lease.landlord_signed || lease.statusMeta?.label === "Fully Signed" ? "done" : "pending",
-    },
-  ];
+  const signatureTrailFor = (lease) => {
+    const tenantSigned = Boolean(lease.tenant_signed || lease.tenant_signed_at || lease.statusMeta?.label === "Fully Signed");
+    const landlordSigned = Boolean(lease.landlord_signed || lease.landlord_signed_at || lease.statusMeta?.label === "Fully Signed");
+    return [
+      {
+        id: "created",
+        title: "Lease Created",
+        description: `Prepared for ${lease.tenantDisplay} · Web Desktop`,
+        time: lease.created_at ? formatDate(lease.created_at) : "—",
+        status: "done",
+      },
+      {
+        id: "tenant",
+        title: tenantSigned ? "Signed by Tenant" : "Awaiting Tenant Signature",
+        description: tenantSigned
+          ? `Signed by ${lease.tenant_signature_name || lease.tenantDisplay} · Verified e-signature`
+          : "Pending tenant review",
+        time: lease.tenant_signed_at ? formatDate(lease.tenant_signed_at) : tenantSigned ? "Completed" : "Pending",
+        status: tenantSigned ? "done" : "active",
+      },
+      {
+        id: "landlord",
+        title: landlordSigned ? "Signed by Landlord" : "Awaiting Landlord Countersign",
+        description: landlordSigned
+          ? `Signed by ${lease.landlord_signature_name || lease.landlord_name || "Landlord"} · Verified account`
+          : "Pending landlord signature",
+        time: lease.landlord_signed_at ? formatDate(lease.landlord_signed_at) : landlordSigned ? "Completed" : "Pending",
+        status: landlordSigned ? "done" : "pending",
+      },
+    ];
+  };
 
   return (
     <div className="space-y-6">
@@ -579,7 +593,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
         description={`Tenant: ${selectedLease?.tenantDisplay || "—"}`}
         footer={
           <div className="flex flex-wrap gap-2">
-            {selectedLease && !selectedLease.landlord_signed && (
+            {selectedLease && !selectedLease.landlord_signed && !selectedLease.landlord_signed_at && (
               managerMode ? (
                 <LockedAction
                   perm="sign_leases"
@@ -614,7 +628,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 </Button>
               )
             )}
-            {selectedLease && !["executed", "signed", "active", "ready_for_move_in"].includes(String(selectedLease.status).toLowerCase()) && (
+            {selectedLease && !["executed", "fully_signed", "signed", "active", "ready_for_move_in"].includes(String(selectedLease.status).toLowerCase()) && (
               <Button variant="outline" onClick={() => setReviseOpen(true)}>
                 Revise & Resend
               </Button>
@@ -644,6 +658,11 @@ export default function DocumentsPage({ managerMode = false } = {}) {
             </div>
 
             <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs leading-relaxed text-[var(--lodale-ink)] space-y-2">
+              {selectedLease.landlord_branding?.logoUrl && (
+                <div className="pb-2 border-b border-[var(--lodale-border)]">
+                  <img src={selectedLease.landlord_branding.logoUrl} alt="Landlord logo" className="h-9 max-w-[140px] object-contain" />
+                </div>
+              )}
               <p className="font-bold">RESIDENTIAL TENANCY AGREEMENT</p>
               <p>
                 This lease is entered into for <strong>{selectedLease.propertyUnit}</strong> between the Landlord and{" "}
@@ -707,15 +726,29 @@ export default function DocumentsPage({ managerMode = false } = {}) {
               <div className="grid grid-cols-2 gap-2 mb-3 text-xs">
                 <div className="rounded-[12px] border border-[var(--lodale-border)] p-3">
                   <p className="text-[var(--lodale-ink-muted)]">Landlord Signature</p>
-                  <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">
-                    {selectedLease.landlord_signed || selectedLease.statusMeta.label === "Fully Signed" ? "Signed" : "Pending"}
-                  </p>
+                  {selectedLease.landlord_signed || selectedLease.landlord_signed_at || selectedLease.statusMeta.label === "Fully Signed" ? (
+                    <div className="mt-1">
+                      <p className="font-serif italic text-base text-[var(--lodale-ink)] leading-none">
+                        {selectedLease.landlord_signature_name || selectedLease.landlord_branding?.signatureName || selectedLease.landlord_name || "Signed"}
+                      </p>
+                      <p className="text-[10px] text-[var(--lodale-success)] font-semibold mt-1">Signed</p>
+                    </div>
+                  ) : (
+                    <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">Pending</p>
+                  )}
                 </div>
                 <div className="rounded-[12px] border border-[var(--lodale-border)] p-3">
                   <p className="text-[var(--lodale-ink-muted)]">Tenant Signature</p>
-                  <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">
-                    {selectedLease.tenant_signed || selectedLease.statusMeta.label === "Fully Signed" ? "Signed" : "Awaiting signature"}
-                  </p>
+                  {selectedLease.tenant_signed || selectedLease.tenant_signed_at || selectedLease.statusMeta.label === "Fully Signed" ? (
+                    <div className="mt-1">
+                      <p className="font-serif italic text-base text-[var(--lodale-ink)] leading-none">
+                        {selectedLease.tenant_signature_name || selectedLease.tenantDisplay || "Signed"}
+                      </p>
+                      <p className="text-[10px] text-[var(--lodale-success)] font-semibold mt-1">Signed</p>
+                    </div>
+                  ) : (
+                    <p className="font-semibold text-[var(--lodale-ink)] mt-0.5">Awaiting signature</p>
+                  )}
                 </div>
               </div>
               <Timeline items={signatureTrailFor(selectedLease)} />

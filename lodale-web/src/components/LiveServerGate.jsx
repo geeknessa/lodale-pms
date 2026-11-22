@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
-import { API_BASE_URL, PAYMENTS_PROVIDER } from "../lib/mode";
+import { API_BASE_URL } from "../lib/mode";
 import { Button } from "./ui";
 
 export default function LiveServerGate({ children }) {
   const [status, setStatus] = useState("checking");
-  const [health, setHealth] = useState(null);
 
   const checkHealth = useCallback(async () => {
     setStatus("checking");
@@ -14,8 +13,6 @@ export default function LiveServerGate({ children }) {
     try {
       const res = await fetch(`${API_BASE_URL}/health`, { signal: controller.signal });
       if (!res.ok) throw new Error("Unhealthy");
-      const data = await res.json().catch(() => ({}));
-      setHealth(data);
       setStatus("ok");
     } catch {
       setStatus("unreachable");
@@ -27,9 +24,6 @@ export default function LiveServerGate({ children }) {
   useEffect(() => {
     checkHealth();
   }, [checkHealth]);
-
-  const effectivePayments = health?.payments || PAYMENTS_PROVIDER;
-  const chipLabel = `API · ${API_BASE_URL.replace(/\/api\/?$/, "")} · payments: ${effectivePayments}`;
 
   if (status === "unreachable") {
     return (
@@ -51,26 +45,9 @@ export default function LiveServerGate({ children }) {
             </Button>
           </div>
         </div>
-        {import.meta.env.DEV && (
-          <div className="fixed bottom-3 left-3 z-50 rounded-full border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-3 py-1 text-[11px] font-medium text-[var(--lodale-ink-muted)] shadow-sm">
-            {chipLabel}
-          </div>
-        )}
       </div>
     );
   }
 
-  return (
-    <>
-      {children}
-      {import.meta.env.DEV && (
-        <div
-          data-testid="mode-indicator-chip"
-          className="fixed bottom-3 left-3 z-50 rounded-full border border-[var(--lodale-border)] bg-[var(--lodale-surface)]/95 px-3 py-1 text-[11px] font-medium text-[var(--lodale-ink-muted)] shadow-sm print:hidden"
-        >
-          {chipLabel}
-        </div>
-      )}
-    </>
-  );
+  return children;
 }

@@ -8,6 +8,13 @@ import { idParamSchema } from '../utils/validationSchemas.js';
 const router = express.Router();
 
 const updateProfileSchema = z.object({
+  // Account contact fields (stored on users)
+  first_name: z.string().optional().nullable(),
+  last_name: z.string().optional().nullable(),
+  phone: z.string().optional().nullable(),
+  phone_number: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable().or(z.literal('')),
+  password: z.string().optional().nullable(),
   // Landlord fields
   business_name: z.string().optional().nullable(),
   business_type: z.string().optional().nullable(),

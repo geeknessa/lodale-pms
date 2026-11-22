@@ -35,30 +35,37 @@ function computeCountsFromList(list) {
   const counts = { ...EMPTY_COUNTS };
   if (!Array.isArray(list)) return counts;
   for (const n of list) {
-    if (!n || n.is_read || n.deletedAt) continue;
+    if (!n || n.deletedAt || n.resolved_at) continue;
+    const isAction = n.kind === "action";
+    const isUnseen = !n.is_read && !n.seen_at;
+    if (!isAction && !isUnseen) continue;
     counts.total += 1;
-    const cat = String(n.category || n.type || "system").toLowerCase();
-    if (cat in counts && cat !== "total") {
-      counts[cat] += 1;
-    } else if (cat.includes("app")) {
-      counts.applications += 1;
-    } else if (cat.includes("lease") || cat.includes("doc")) {
-      counts.leases += 1;
-    } else if (cat.includes("maint")) {
-      counts.maintenance += 1;
-    } else if (cat.includes("chat") || cat.includes("msg")) {
-      counts.chat += 1;
-    } else if (cat.includes("pay") || cat.includes("rent") || cat.includes("inv") || cat.includes("rec")) {
+    const cat = String(n.category || "").toLowerCase();
+    if (cat === "finance" || cat === "payments" || cat === "receipts") {
       counts.receipts += 1;
       counts.payments += 1;
+    } else if (cat === "documents" || cat === "leases") {
+      counts.leases += 1;
+    } else if (cat && cat in counts && cat !== "total") {
+      counts[cat] += 1;
     } else {
-      counts.system += 1;
+      const t = String(n.type || n.event_type || "system").toLowerCase();
+      if (t.includes("app") || t.includes("offer")) counts.applications += 1;
+      else if (t.includes("lease") || t.includes("doc")) counts.leases += 1;
+      else if (t.includes("maint")) counts.maintenance += 1;
+      else if (t.includes("chat") || t.includes("msg")) counts.chat += 1;
+      else if (t.includes("pay") || t.includes("rent") || t.includes("inv") || t.includes("rec")) {
+        counts.receipts += 1;
+        counts.payments += 1;
+      } else {
+        counts.system += 1;
+      }
     }
   }
   return counts;
 }
 
-export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
+export function useNotifications({ pollMs = 15000, onNewNotification } = {}) {
   const { isAuthenticated, user } = readActiveUser();
   const [notifications, setNotifications] = useState([]);
   const [categoryCounts, setCategoryCounts] = useState(EMPTY_COUNTS);

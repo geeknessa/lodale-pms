@@ -81,7 +81,7 @@ export default function ManagerHome() {
   }, [loadData]);
 
   const metrics = useMemo(() => {
-    const activeTenants = leases.filter((l) => ["active", "signed"].includes(String(l.status).toLowerCase())).length;
+    const activeTenants = leases.filter((l) => ["active", "signed", "fully_signed", "executed", "ready_for_move_in"].includes(String(l.status).toLowerCase())).length;
     const overdueCount = invoices.filter((i) => String(i.status).toLowerCase() === "overdue").length;
     const pendingApps = applications.filter((a) => ["pending", "submitted", "under_review"].includes(String(a.status).toLowerCase())).length;
     const openMaint = maintenance.filter((m) => !["resolved", "cancelled"].includes(String(m.status).toLowerCase())).length;

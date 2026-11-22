@@ -255,7 +255,7 @@ export default function SignUp({ inviteContext = null }) {
             </Card>
           )}
 
-          <Stepper steps={steps} current={step} />
+          <Stepper steps={steps} currentStep={step} />
 
           {/* STEP: ROLE */}
           {currentStepName === "Role" && (

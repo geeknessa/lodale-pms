@@ -92,7 +92,7 @@ async function main() {
         `INSERT INTO admin_profiles (user_id, admin_role) VALUES ($1, 'senior')
          ON CONFLICT (user_id) DO UPDATE SET admin_role = 'senior', updated_at = NOW()`,
         [existing[0].id]
-      ).catch(() => {});
+      ).catch(() => { });
       console.log(`[admin:create] Updated existing admin user: ${email} (id: ${existing[0].id})`);
     } else {
       const { rows } = await pool.query(
@@ -107,7 +107,7 @@ async function main() {
       await pool.query(
         `INSERT INTO admin_profiles (user_id, admin_role) VALUES ($1, 'senior') ON CONFLICT DO NOTHING`,
         [rows[0].id]
-      ).catch(() => {});
+      ).catch(() => { });
       console.log(`[admin:create] Created admin user: ${email} (id: ${rows[0].id})`);
     }
   } catch (err) {

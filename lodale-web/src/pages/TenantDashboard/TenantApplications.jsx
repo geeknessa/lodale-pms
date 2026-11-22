@@ -115,10 +115,32 @@ export default function TenantApplications() {
     guarantorPhone: "",
     guarantorEmail: "",
     idDocName: "",
+    idDocUrl: "",
     incomeDocName: "",
+    incomeDocUrl: "",
     moveInDate: "",
     message: "",
   });
+
+  const handleApplicationFile = (file, nameField, urlField) => {
+    if (!file) {
+      setForm((f) => ({ ...f, [nameField]: "", [urlField]: "" }));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      triggerToast("File must be 5MB or smaller.", "error");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setForm((f) => ({
+        ...f,
+        [nameField]: file.name,
+        [urlField]: String(reader.result || ""),
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
 
   const fetchDrafts = useCallback(async () => {
     const rows = await apiClient("/applications/drafts").catch(() => []);
@@ -205,11 +227,16 @@ export default function TenantApplications() {
         notes: form.message,
         moveInDate: form.moveInDate,
         occupation: form.occupation,
+        employerName: form.employer,
         employer: form.employer,
         monthlyIncome: form.monthlyIncome,
         guarantorName: form.guarantorName,
         guarantorPhone: form.guarantorPhone,
         guarantorEmail: form.guarantorEmail,
+        idDocName: form.idDocName,
+        idDocUrl: form.idDocUrl,
+        incomeDocName: form.incomeDocName,
+        incomeDocUrl: form.incomeDocUrl,
       });
       await apiClient(`/applications/drafts/${form.propertyId}`, { method: "DELETE" }).catch(() => { });
       setDrafts(await fetchDrafts());
@@ -533,8 +560,30 @@ export default function TenantApplications() {
 
           {step === 3 && (
             <div className="space-y-4">
-              <Input id="app-iddoc" label="Government ID (PDF / Image)" type="file" onChange={(e) => setForm((f) => ({ ...f, idDocName: e.target.files?.[0]?.name || "" }))} />
-              <Input id="app-incdoc" label="Proof of Employment / Bank Statement" type="file" onChange={(e) => setForm((f) => ({ ...f, incomeDocName: e.target.files?.[0]?.name || "" }))} />
+              <div>
+                <Input
+                  id="app-iddoc"
+                  label="Government ID (PDF / Image)"
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={(e) => handleApplicationFile(e.target.files?.[0], "idDocName", "idDocUrl")}
+                />
+                {form.idDocName && (
+                  <p className="mt-1 text-xs text-[var(--lodale-success)]">Attached: {form.idDocName}</p>
+                )}
+              </div>
+              <div>
+                <Input
+                  id="app-incdoc"
+                  label="Proof of Employment / Bank Statement"
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={(e) => handleApplicationFile(e.target.files?.[0], "incomeDocName", "incomeDocUrl")}
+                />
+                {form.incomeDocName && (
+                  <p className="mt-1 text-xs text-[var(--lodale-success)]">Attached: {form.incomeDocName}</p>
+                )}
+              </div>
             </div>
           )}
 

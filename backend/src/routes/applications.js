@@ -522,80 +522,102 @@ router.post(
 router.patch(
   "/:id/status",
   requireAuth,
-  requireRole("landlord", "manager"),
-  resolveScope,
-  requirePermission("decide_applications"),
+  requireRole("landlord", "manager", "tenant"),
   validate({ params: idParamSchema, body: updateApplicationStatusSchema }),
   asyncHandler(async (req, res, next) => {
     const nextStatus = String(req.body.status || "").toLowerCase();
-    if (nextStatus !== "approved") {
-      return updateApplicationStatus(req, res, next);
+
+    // Tenants may only accept their own offer or withdraw their own application
+    if (req.user.role === "tenant") {
+      if (!["offer_accepted", "withdrawn"].includes(nextStatus)) {
+        return res.status(403).json({
+          error: { code: "FORBIDDEN", message: "Tenants can only accept offers or withdraw applications." },
+        });
+      }
+      const { rows } = await pool.query(
+        `UPDATE property_applications
+         SET status = $1, updated_at = NOW()
+         WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL
+         RETURNING *`,
+        [nextStatus, req.params.id, req.user.id]
+      );
+      if (rows.length === 0) return res.status(404).json({ error: "Application not found." });
+      await resolveNotificationsForEntity(pool, "application", rows[0].id);
+      return res.json({ ok: true, application: rows[0] });
     }
 
-    const result = await withTransaction(async (tx) => {
-      const { rows } = await tx.query(
-        `SELECT pa.*, p.landlord_id, p.title AS property_title, p.rent_amount_kobo, p.rent_amount
+    return resolveScope(req, res, (scopeErr) => {
+      if (scopeErr) return next(scopeErr);
+      return requirePermission("decide_applications")(req, res, async (permErr) => {
+        if (permErr) return next(permErr);
+        if (nextStatus !== "approved") {
+          return updateApplicationStatus(req, res, next);
+        }
+
+        const result = await withTransaction(async (tx) => {
+          const { rows } = await tx.query(
+            `SELECT pa.*, p.landlord_id, p.title AS property_title, p.rent_amount_kobo, p.rent_amount
          FROM property_applications pa
          JOIN properties p ON p.id = pa.property_id
          WHERE pa.id = $1 FOR UPDATE`,
-        [req.params.id]
-      );
-      if (rows.length === 0) {
-        const err = new Error("Application not found");
-        err.statusCode = 404;
-        throw err;
-      }
-      const app = rows[0];
-      if (String(app.landlord_id) !== String(req.scope.landlordId)) {
-        const err = new Error("Forbidden");
-        err.statusCode = 403;
-        throw err;
-      }
-      if (req.scope.allowedPropertyIds && !req.scope.allowedPropertyIds.map(String).includes(String(app.property_id))) {
-        const err = new Error("Property is outside your assigned manager scope.");
-        err.statusCode = 403;
-        throw err;
-      }
+            [req.params.id]
+          );
+          if (rows.length === 0) {
+            const err = new Error("Application not found");
+            err.statusCode = 404;
+            throw err;
+          }
+          const app = rows[0];
+          if (String(app.landlord_id) !== String(req.scope.landlordId)) {
+            const err = new Error("Forbidden");
+            err.statusCode = 403;
+            throw err;
+          }
+          if (req.scope.allowedPropertyIds && !req.scope.allowedPropertyIds.map(String).includes(String(app.property_id))) {
+            const err = new Error("Property is outside your assigned manager scope.");
+            err.statusCode = 403;
+            throw err;
+          }
 
-      const payoutCheck = await checkLandlordPayoutAccount(tx, app.landlord_id);
-      if (!payoutCheck.configured && process.env.NODE_ENV === "production") {
-        const err = new Error(
-          "You must add and verify a payout bank account in Settings > Fees and payouts before approving an application or sending an offer."
-        );
-        err.statusCode = 400;
-        err.code = "PAYOUT_ACCOUNT_REQUIRED";
-        throw err;
-      }
+          const payoutCheck = await checkLandlordPayoutAccount(tx, app.landlord_id);
+          if (!payoutCheck.configured && process.env.NODE_ENV === "production") {
+            const err = new Error(
+              "You must add and verify a payout bank account in Settings > Fees and payouts before approving an application or sending an offer."
+            );
+            err.statusCode = 400;
+            err.code = "PAYOUT_ACCOUNT_REQUIRED";
+            throw err;
+          }
 
-      const { rows: updated } = await tx.query(
-        `UPDATE property_applications
+          const { rows: updated } = await tx.query(
+            `UPDATE property_applications
          SET status = 'approved', approved_at = NOW(), offer_expires_at = NOW() + INTERVAL '72 hours', updated_at = NOW()
          WHERE id = $1 RETURNING *`,
-        [app.id]
-      );
+            [app.id]
+          );
 
-      let unitRow = null;
-      if (app.unit_id) {
-        const { rows: uRows } = await tx.query(`SELECT * FROM property_units WHERE id = $1`, [app.unit_id]);
-        unitRow = uRows[0] || null;
-      } else {
-        const { rows: uRows } = await tx.query(`SELECT * FROM property_units WHERE property_id = $1 ORDER BY unit_name ASC LIMIT 1`, [app.property_id]);
-        unitRow = uRows[0] || null;
-      }
+          let unitRow = null;
+          if (app.unit_id) {
+            const { rows: uRows } = await tx.query(`SELECT * FROM property_units WHERE id = $1`, [app.unit_id]);
+            unitRow = uRows[0] || null;
+          } else {
+            const { rows: uRows } = await tx.query(`SELECT * FROM property_units WHERE property_id = $1 ORDER BY unit_name ASC LIMIT 1`, [app.property_id]);
+            unitRow = uRows[0] || null;
+          }
 
-      const annualKobo = Number(unitRow?.annual_rent_kobo || (unitRow?.rent_amount ? Math.round(Number(unitRow.rent_amount) * 100) : 0) || app.rent_amount_kobo || Math.round(Number(app.rent_amount || 0) * 100));
-      const plan = String(unitRow?.payment_plan || "annual").toLowerCase();
-      const depositKobo = Number(unitRow?.caution_deposit_kobo || 0);
-      const serviceKobo = Number(unitRow?.service_charge_kobo || 0);
+          const annualKobo = Number(unitRow?.annual_rent_kobo || (unitRow?.rent_amount ? Math.round(Number(unitRow.rent_amount) * 100) : 0) || app.rent_amount_kobo || Math.round(Number(app.rent_amount || 0) * 100));
+          const plan = String(unitRow?.payment_plan || "annual").toLowerCase();
+          const depositKobo = Number(unitRow?.caution_deposit_kobo || 0);
+          const serviceKobo = Number(unitRow?.service_charge_kobo || 0);
 
-      const { rows: existingLease } = await tx.query(
-        `SELECT id FROM leases WHERE application_id = $1 AND deleted_at IS NULL LIMIT 1`,
-        [app.id]
-      );
-      let draftLeaseId = existingLease[0]?.id || null;
-      if (!draftLeaseId) {
-        const { rows: leaseRows } = await tx.query(
-          `INSERT INTO leases (
+          const { rows: existingLease } = await tx.query(
+            `SELECT id FROM leases WHERE application_id = $1 AND deleted_at IS NULL LIMIT 1`,
+            [app.id]
+          );
+          let draftLeaseId = existingLease[0]?.id || null;
+          if (!draftLeaseId) {
+            const { rows: leaseRows } = await tx.query(
+              `INSERT INTO leases (
              id, tenancy_id, version, property_id, unit_id, tenant_id, landlord_id, application_id,
              start_date, end_date, rent_kobo, annual_rent_kobo, rent_amount, period, payment_plan,
              periods_upfront, caution_deposit_kobo, service_charge_kobo, late_fee_type, include_late_fee, terms_hash, letting_fee_bps, status, updated_at
@@ -606,34 +628,36 @@ router.patch(
              1, $9, $10, 'PERCENT'::"LateFeeType", TRUE, md5($5::text), 300, 'draft', NOW()
            )
            RETURNING id`,
-          [app.property_id, unitRow?.id || app.unit_id || null, app.tenant_id, app.landlord_id, app.id, annualKobo, annualKobo / 100, plan, depositKobo, serviceKobo]
-        );
-        draftLeaseId = leaseRows[0]?.id || null;
-      }
+              [app.property_id, unitRow?.id || app.unit_id || null, app.tenant_id, app.landlord_id, app.id, annualKobo, annualKobo / 100, plan, depositKobo, serviceKobo]
+            );
+            draftLeaseId = leaseRows[0]?.id || null;
+          }
 
-      await resolveNotificationsForEntity(tx, "application", app.id);
-      await dispatchNotification(
-        {
-          userId: app.tenant_id,
-          type: "offer_received",
-          eventType: "offer_received",
-          kind: "action",
-          category: "applications",
-          title: `Rental offer received for ${app.property_title}`,
-          body: "Your application was approved! Accept your offer within 72 hours to proceed to the lease.",
-          link: "/dashboard/tenant/applications",
-          referenceType: "application",
-          referenceId: app.id,
-          entityType: "application",
-          entityId: app.id,
-        },
-        tx
-      );
+          await resolveNotificationsForEntity(tx, "application", app.id);
+          await dispatchNotification(
+            {
+              userId: app.tenant_id,
+              type: "offer_received",
+              eventType: "offer_received",
+              kind: "action",
+              category: "applications",
+              title: `Rental offer received for ${app.property_title}`,
+              body: "Your application was approved! Accept your offer within 72 hours to proceed to the lease.",
+              link: "/dashboard/tenant/applications",
+              referenceType: "application",
+              referenceId: app.id,
+              entityType: "application",
+              entityId: app.id,
+            },
+            tx
+          );
 
-      return { application: updated[0], draftLeaseId };
+          return { application: updated[0], draftLeaseId };
+        });
+
+        res.json(result);
+      });
     });
-
-    res.json(result);
   })
 );
 

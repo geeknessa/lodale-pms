@@ -47,6 +47,7 @@ export default function TenantReceipts() {
   const [tab, setTab] = useState("to_pay");
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
+  const [realReceipts, setRealReceipts] = useState([]);
   const handledOpenRef = useRef("");
 
   // Payment flow modal
@@ -68,8 +69,12 @@ export default function TenantReceipts() {
     setLoading(true);
     setErr("");
     try {
-      const res = await rentService.getMyInvoices();
+      const [res, rcpRes] = await Promise.all([
+        rentService.getMyInvoices(),
+        apiClient("/receipts").catch(() => []),
+      ]);
       setInvoices(Array.isArray(res) ? res : res?.invoices || []);
+      setRealReceipts(Array.isArray(rcpRes) ? rcpRes : rcpRes?.receipts || []);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load payment history."));
     } finally {
@@ -78,8 +83,27 @@ export default function TenantReceipts() {
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    const ref = searchParams.get("reference") || searchParams.get("trxref");
+    if (!ref) {
+      loadData();
+      return;
+    }
+    apiClient(`/payments/${encodeURIComponent(ref)}/status`)
+      .then((res) => {
+        if (String(res?.status || "").toLowerCase() === "success") {
+          triggerToast(
+            `Payment confirmed${res.receiptNumber ? ` · Receipt ${res.receiptNumber}` : ""}.`,
+            "success"
+          );
+          setTab("paid");
+        }
+      })
+      .catch(() => { })
+      .finally(() => {
+        setSearchParams({}, { replace: true });
+        loadData();
+      });
+  }, [loadData, searchParams, setSearchParams]);
 
   const toPay = useMemo(
     () =>
@@ -95,18 +119,33 @@ export default function TenantReceipts() {
       invoices
         .filter((i) => String(i.status || "").toLowerCase() === "paid")
         .map((inv, idx) => {
-          const receiptNumber = inv.receipt_number || `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
-          const code = verificationCodeFor(inv, idx);
-          const paidDate = inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
+          const matchedRcp = realReceipts.find(
+            (r) => String(r.invoice_id || "") === String(inv.id)
+          );
+          const receiptNumber =
+            matchedRcp?.receipt_number ||
+            inv.receipt_number ||
+            `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
+          const code =
+            matchedRcp?.verification_code || verificationCodeFor(inv, idx);
+          const paidDate =
+            matchedRcp?.paid_at || inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
           return {
             ...inv,
+            receipt_id: matchedRcp?.id || inv.receipt_id || inv.id,
             receiptNumber,
             verificationCode: code,
             paidDate,
-            amountNum: Number(inv.grand_total ?? inv.amount ?? 0),
+            payment_method: matchedRcp?.payment_method || inv.payment_method,
+            landlord_branding: matchedRcp?.landlord_branding || inv.landlord_branding,
+            amountNum: Number(
+              matchedRcp?.amount_kobo != null
+                ? Number(matchedRcp.amount_kobo) / 100
+                : inv.grand_total ?? inv.amount ?? 0
+            ),
           };
         }),
-    [invoices]
+    [invoices, realReceipts]
   );
 
   const totalOutstanding = useMemo(
@@ -232,7 +271,7 @@ export default function TenantReceipts() {
         body: {
           invoiceIds: selectedIds,
           channels: [payMethod],
-          callbackUrl: `${window.location.origin}/dashboard/tenant/receipts`,
+          callbackUrl: `${window.location.origin}/payments/callback`,
         },
       });
       if (res?.authorizationUrl) {

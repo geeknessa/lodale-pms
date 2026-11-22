@@ -52,11 +52,12 @@ export async function storePdfAsFile(tx, { ownerId, purpose = "leases", storageK
 
 async function fetchLeasePartiesAndProperty(tx, { propertyId, unitId, landlordId, tenantId }) {
   const { rows: uRows } = await tx.query(
-    `SELECT id, first_name, last_name, email, COALESCE(phone_number, phone) AS phone FROM users WHERE id = ANY($1::uuid[])`,
+    `SELECT id, first_name, last_name, email, COALESCE(phone_number, phone) AS phone, settings_json FROM users WHERE id = ANY($1::uuid[])`,
     [[landlordId, tenantId]]
   );
   const landlord = uRows.find((u) => String(u.id) === String(landlordId)) || {};
   const tenant = uRows.find((u) => String(u.id) === String(tenantId)) || {};
+  const landlordBranding = landlord.settings_json?.invoice_branding || {};
   const { rows: pRows } = await tx.query(
     `SELECT id, title, address, address_line1, city, state FROM properties WHERE id = $1`,
     [propertyId]
@@ -74,6 +75,7 @@ async function fetchLeasePartiesAndProperty(tx, { propertyId, unitId, landlordId
 
   return {
     landlordName: `${landlord.first_name || ""} ${landlord.last_name || ""}`.trim() || landlord.email || "Landlord",
+    landlordSignatureName: landlordBranding.signatureName || `${landlord.first_name || ""} ${landlord.last_name || ""}`.trim() || "Landlord",
     landlordEmail: landlord.email || "",
     landlordPhone: landlord.phone || "",
     tenantName: `${tenant.first_name || ""} ${tenant.last_name || ""}`.trim() || tenant.email || "Tenant",

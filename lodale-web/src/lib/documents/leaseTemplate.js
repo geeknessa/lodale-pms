@@ -36,6 +36,7 @@ export function buildLeaseDocumentModel(lease) {
         ];
 
   const code = lease.verification_code || `AGR-${String(lease.id || "").toUpperCase()}`;
+  const branding = lease.landlord_branding || lease.landlordBranding || {};
   return {
     id: lease.id,
     version: lease.version || 1,
@@ -45,6 +46,9 @@ export function buildLeaseDocumentModel(lease) {
     verifyPath: `/verify/${encodeURIComponent(code)}`,
     hash: lease.hash || "PENDING-EXECUTION",
     landlordName: lease.landlord_name || "Landlord",
+    landlordLogoUrl: branding.logoUrl || "",
+    landlordSignatureName: branding.signatureName || lease.landlord_name || "Landlord",
+    brandingFooter: branding.footerText || "",
     tenantName: lease.tenant_name || "Tenant",
     propertyName: lease.property_name || lease.propertyName || "Property",
     unitName: lease.unit_name || lease.unit_number || "",

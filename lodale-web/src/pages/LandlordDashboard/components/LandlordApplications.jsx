@@ -13,6 +13,7 @@ import {
   formatDate,
   formatNaira,
   Input,
+  MediaPreviewModal,
   Modal,
   PageHeader,
   Select,
@@ -83,6 +84,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
   const [noteInput, setNoteInput] = useState("");
   const [viewingDate, setViewingDate] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [previewMedia, setPreviewMedia] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,17 +109,45 @@ export default function LandlordApplications({ managerMode = false } = {}) {
 
   const normalizedApps = useMemo(
     () =>
-      apps.map((a) => ({
-        ...a,
-        stage: normalizeStage(a.status),
-        applicantName:
+      apps.map((a) => {
+        const form = a.form && typeof a.form === "object" ? a.form : {};
+        const applicantName =
           a.tenant_name ||
-          [a.first_name, a.last_name].filter(Boolean).join(" ") ||
-          a.tenant?.first_name ||
-          "Applicant",
-        propertyTitle: a.property_title || a.property?.title || "Property",
-        unitLabel: [a.property_title || a.property?.title || "Property", a.unit_name].filter(Boolean).join(" · "),
-      })),
+          a.tenant?.name ||
+          [a.first_name || a.tenant_first_name || a.tenant?.firstName, a.last_name || a.tenant_last_name || a.tenant?.lastName]
+            .filter(Boolean)
+            .join(" ") ||
+          "Applicant";
+        const propertyTitle = a.property_title || a.propertyTitle || a.property?.title || "Property";
+        const occupation = a.occupation || a.tenant?.occupation || form.occupation || "";
+        const employerName = a.employer_name || a.tenant?.employerName || form.employerName || "";
+        const monthlyIncome = Number(a.monthly_income ?? a.tenant?.monthlyIncome ?? form.monthlyIncome ?? 0) || 0;
+        const moveInDate = a.preferred_move_in_date || a.tenant?.preferredMoveInDate || form.moveInDate || "";
+        const guarantorName = a.guarantor_name || a.tenant?.guarantorName || form.guarantorName || "";
+        const guarantorPhone = a.guarantor_phone || a.tenant?.guarantorPhone || form.guarantorPhone || "";
+        const guarantorEmail = a.guarantor_email || a.tenant?.guarantorEmail || form.guarantorEmail || "";
+        const guarantorRelationship = a.guarantor_relationship || a.tenant?.guarantorRelationship || form.guarantorRelationship || "";
+        return {
+          ...a,
+          stage: normalizeStage(a.status),
+          applicantName,
+          propertyTitle,
+          unitLabel: [propertyTitle, a.unit_name || form.unitName].filter(Boolean).join(" · "),
+          occupation,
+          employer_name: employerName,
+          monthly_income: monthlyIncome,
+          preferred_move_in_date: moveInDate,
+          guarantor_name: guarantorName,
+          guarantor_phone: guarantorPhone,
+          guarantor_email: guarantorEmail,
+          guarantor_relationship: guarantorRelationship,
+          notes: a.notes || form.notes || "",
+          idDocName: form.idDocName || "",
+          idDocUrl: form.idDocUrl || "",
+          incomeDocName: form.incomeDocName || "",
+          incomeDocUrl: form.incomeDocUrl || "",
+        };
+      }),
     [apps]
   );
 
@@ -176,7 +206,7 @@ export default function LandlordApplications({ managerMode = false } = {}) {
       }
       triggerToast(`Application updated to ${finalStatus.replace(/_/g, " ")}.`, "success");
       if (nextStatus === "approved") {
-        setLeaseApp(updated || app);
+        setLeaseApp({ ...app, ...updated, status: finalStatus });
       }
     } catch (e) {
       triggerToast(errorMessage(e, "Could not update application status."), "error");
@@ -381,24 +411,97 @@ export default function LandlordApplications({ managerMode = false } = {}) {
 
             <Card padding="p-4" className="space-y-2">
               <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Employment & Income</p>
-              <p>Occupation: {activeApp.occupation || activeApp.tenant?.occupation || "Not provided"}</p>
+              <p>Occupation: {activeApp.occupation || "Not provided"}</p>
+              {activeApp.employer_name && <p>Employer: {activeApp.employer_name}</p>}
               <p>Monthly Income: {activeApp.monthly_income ? formatNaira(activeApp.monthly_income) : "Not provided"}</p>
-              <p>Desired Move-in: {formatDate(activeApp.preferred_move_in_date)}</p>
+              <p>Desired Move-in: {activeApp.preferred_move_in_date ? formatDate(activeApp.preferred_move_in_date) : "—"}</p>
             </Card>
 
             <Card padding="p-4" className="space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Guarantor</p>
               </div>
-              <p>{activeApp.guarantor_name || "No guarantor provided"}</p>
+              {activeApp.guarantor_name ? (
+                <div className="space-y-1">
+                  <p className="font-semibold text-[var(--lodale-ink)]">
+                    {activeApp.guarantor_name}
+                    {activeApp.guarantor_relationship ? ` (${activeApp.guarantor_relationship})` : ""}
+                  </p>
+                  {activeApp.guarantor_phone && (
+                    <p className="text-xs text-[var(--lodale-ink-muted)]">Phone: {activeApp.guarantor_phone}</p>
+                  )}
+                  {activeApp.guarantor_email && (
+                    <p className="text-xs text-[var(--lodale-ink-muted)]">Email: {activeApp.guarantor_email}</p>
+                  )}
+                </div>
+              ) : (
+                <p>No guarantor provided</p>
+              )}
               <Button size="sm" variant="secondary" onClick={() => handleGuarantorConfirm(activeApp)}>
                 Request guarantor confirmation
               </Button>
             </Card>
 
-            <Card padding="p-4" className="space-y-2">
+            <Card padding="p-4" className="space-y-3">
               <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Message & Documents</p>
               <p className="text-[var(--lodale-ink-muted)]">{activeApp.notes || "No cover note included."}</p>
+              {(activeApp.idDocName || activeApp.idDocUrl || activeApp.incomeDocName || activeApp.incomeDocUrl) && (
+                <div className="pt-2 border-t border-[var(--lodale-border)] space-y-2.5 text-xs">
+                  {[
+                    { label: "Government ID", name: activeApp.idDocName, url: activeApp.idDocUrl },
+                    { label: "Proof of Employment / Income", name: activeApp.incomeDocName, url: activeApp.incomeDocUrl },
+                  ]
+                    .filter((d) => d.name || d.url)
+                    .map((doc) => {
+                      const isImg =
+                        typeof doc.url === "string" &&
+                        (doc.url.toLowerCase().startsWith("data:image/") || /\.(png|jpe?g|webp|gif|jfif)(\?.*)?$/i.test(doc.url));
+                      return (
+                        <div key={doc.label} className="space-y-1.5">
+                          <p className="font-semibold text-[var(--lodale-ink)]">{doc.label}</p>
+                          {isImg && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewMedia({
+                                  title: doc.name || doc.label,
+                                  subtitle: `Applicant: ${activeApp.applicantName}`,
+                                  url: doc.url,
+                                  kind: "image",
+                                })
+                              }
+                              className="block w-full overflow-hidden rounded-[10px] border border-[var(--lodale-border)] bg-white cursor-pointer"
+                            >
+                              <img src={doc.url} alt={doc.name || doc.label} className="max-h-40 w-full object-contain" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewMedia({
+                                title: doc.name || doc.label,
+                                subtitle: `Applicant: ${activeApp.applicantName}`,
+                                url: doc.url,
+                                kind: isImg ? "image" : undefined,
+                                meta: [
+                                  { label: "Document Type", value: doc.label },
+                                  { label: "File Name", value: doc.name || "Uploaded file" },
+                                  { label: "Status", value: doc.url ? "Attached" : "Filename recorded only (re-upload needed for preview)" },
+                                ],
+                              })
+                            }
+                            className="flex w-full items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-left hover:bg-[var(--lodale-border)]/40 transition-colors cursor-pointer"
+                          >
+                            <span className="truncate font-medium text-[var(--lodale-ink)]">{doc.name || doc.label}</span>
+                            <span className="font-semibold text-[var(--lodale-primary)] shrink-0 ml-2">
+                              {doc.url ? "View" : "Details"}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
             </Card>
 
             <Card padding="p-4" className="space-y-2">
@@ -635,14 +738,24 @@ export default function LandlordApplications({ managerMode = false } = {}) {
         onClose={() => setLeaseApp(null)}
         application={leaseApp}
         property={{
-          id: leaseApp?.property_id,
-          title: leaseApp?.propertyTitle,
-          rent_amount: leaseApp?.property?.rent_amount || leaseApp?.rent_amount || 0,
-          rent_period: leaseApp?.property?.rent_period || "annually",
+          id: leaseApp?.property_id || leaseApp?.propertyId,
+          title: leaseApp?.propertyTitle || leaseApp?.property_title || "Property",
+          rent_amount: Number(
+            leaseApp?.property?.rent_amount ??
+            leaseApp?.propertyRentAmount ??
+            leaseApp?.property_rent_amount ??
+            leaseApp?.rent_amount ??
+            0
+          ),
+          rent_period:
+            leaseApp?.property?.rent_period ||
+            leaseApp?.propertyRentPeriod ||
+            leaseApp?.property_rent_period ||
+            "annually",
         }}
         tenant={{
           id: leaseApp?.tenant_id || leaseApp?.tenantId,
-          full_name: leaseApp?.applicantName,
+          full_name: leaseApp?.applicantName || leaseApp?.tenant_name,
           email: leaseApp?.email || leaseApp?.tenant_email,
           preferred_move_in_date: leaseApp?.preferred_move_in_date,
         }}
@@ -651,6 +764,8 @@ export default function LandlordApplications({ managerMode = false } = {}) {
           triggerToast("Lease generated and sent to tenant for signature.", "success");
         }}
       />
+
+      <MediaPreviewModal item={previewMedia} onClose={() => setPreviewMedia(null)} />
     </div>
   );
 }

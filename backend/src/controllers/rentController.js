@@ -76,6 +76,8 @@ function formatInvoiceRow(ri) {
     landlordEmail: ri.landlord_email || '',
     landlordPhone: ri.landlord_phone || '',
     landlordAddress: ri.landlord_address || '',
+    landlordBranding: ri.landlord_branding || null,
+    landlord_branding: ri.landlord_branding || null,
     tenantEmail: ri.tenant_email || '',
     tenantPhone: ri.tenant_phone || '',
     tenantAddress: ri.tenant_address || ''
@@ -110,7 +112,8 @@ export const getMyInvoices = async (req, res) => {
                tu.phone_number as tenant_phone,
                lu.first_name || ' ' || lu.last_name as landlord_name,
                lu.email as landlord_email,
-               lu.phone_number as landlord_phone
+               lu.phone_number as landlord_phone,
+               lu.settings_json->'invoice_branding' as landlord_branding
         FROM rent_invoices ri
         LEFT JOIN LATERAL (
           SELECT payment_date, payment_method
@@ -140,6 +143,7 @@ export const getMyInvoices = async (req, res) => {
                lu.first_name || ' ' || lu.last_name as landlord_name,
                lu.email as landlord_email,
                lu.phone_number as landlord_phone,
+               lu.settings_json->'invoice_branding' as landlord_branding,
                tu.first_name || ' ' || tu.last_name as tenant_name,
                tu.email as tenant_email,
                tu.phone_number as tenant_phone
@@ -586,15 +590,15 @@ export const recordPayment = async (req, res) => {
   const client = await pool.connect();
   try {
     const { invoiceId } = req.params;
-    const { 
-      paymentMethod, 
-      paymentReference, 
-      referenceNumber, 
+    const {
+      paymentMethod,
+      paymentReference,
+      referenceNumber,
       reference,
-      paymentProofUrl, 
-      notes, 
+      paymentProofUrl,
+      notes,
       amount,
-      applicationId 
+      applicationId
     } = req.body;
 
     const userId = req.user.id;

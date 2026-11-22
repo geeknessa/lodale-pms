@@ -6,7 +6,7 @@ function isImageUrl(src = "") {
   const s = String(src).toLowerCase();
   return (
     s.startsWith("data:image/") ||
-    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(s) ||
+    /\.(png|jpe?g|jfif|webp|gif|svg)(\?.*)?$/i.test(s) ||
     s.includes("images.unsplash.com") ||
     s.includes("/assets/")
   );
@@ -64,16 +64,16 @@ export default function MediaPreviewModal({ item, onClose }) {
                   {item.subtitle || "Document verified and stored on file."}
                 </p>
               </div>
-              {Array.isArray(item.meta) && item.meta.length > 0 && (
-                <div className="mx-auto max-w-md divide-y divide-[var(--lodale-border)] rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4 text-left text-xs">
-                  {item.meta.map((row) => (
-                    <div key={row.label} className="flex justify-between py-2 gap-3">
-                      <span className="text-[var(--lodale-ink-muted)]">{row.label}</span>
-                      <span className="font-medium text-[var(--lodale-ink)] text-right">{row.value}</span>
-                    </div>
-                  ))}
+            </div>
+          )}
+          {Array.isArray(item.meta) && item.meta.length > 0 && (
+            <div className="divide-y divide-[var(--lodale-border)] rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4 text-left text-xs">
+              {item.meta.map((row) => (
+                <div key={row.label} className="flex justify-between py-2 gap-3">
+                  <span className="text-[var(--lodale-ink-muted)]">{row.label}</span>
+                  <span className="font-medium text-[var(--lodale-ink)] text-right">{row.value}</span>
                 </div>
-              )}
+              ))}
             </div>
           )}
         </div>

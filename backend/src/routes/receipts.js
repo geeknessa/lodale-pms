@@ -61,10 +61,12 @@ router.get(
         `SELECT r.id, r.receipt_number, r.verification_code, r.invoice_id, r.transaction_id,
                 r.tenant_id, r.landlord_id, r.amount_kobo, r.payment_method,
                 r.confirmation_status, r.paid_at, r.created_at,
-                p.title AS property_title
+                p.title AS property_title,
+                l.settings_json->'invoice_branding' AS landlord_branding
          FROM receipts r
          LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
          LEFT JOIN properties p ON p.id = ri.property_id
+         LEFT JOIN users l ON l.id = r.landlord_id
          WHERE r.tenant_id = $1
          ORDER BY r.paid_at DESC`,
         [req.user.id]
@@ -74,11 +76,13 @@ router.get(
     const landlordId = req.scope?.landlordId || req.user.id;
     const allowedProps = req.scope?.allowedPropertyIds;
     const { rows } = await pool.query(
-      `SELECT r.*, p.title AS property_title, u.first_name, u.last_name
+      `SELECT r.*, p.title AS property_title, u.first_name, u.last_name,
+              l.settings_json->'invoice_branding' AS landlord_branding
        FROM receipts r
        LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
        LEFT JOIN properties p ON p.id = ri.property_id
        LEFT JOIN users u ON u.id = r.tenant_id
+       LEFT JOIN users l ON l.id = r.landlord_id
        WHERE r.landlord_id = $1
          AND ($2::uuid[] IS NULL OR ri.property_id = ANY($2::uuid[]))
        ORDER BY r.paid_at DESC`,
@@ -106,7 +110,8 @@ router.get(
                 ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
                 p.title AS property_title, p.address AS property_address,
                 t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
-                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name,
+                l.settings_json->'invoice_branding' AS landlord_branding
          FROM receipts r
          LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
          LEFT JOIN properties p ON p.id = ri.property_id
@@ -125,7 +130,8 @@ router.get(
         `SELECT r.*, ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
                 p.title AS property_title, p.address AS property_address,
                 t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
-                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+                l.first_name AS landlord_first_name, l.last_name AS landlord_last_name,
+                l.settings_json->'invoice_branding' AS landlord_branding
          FROM receipts r
          LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
          LEFT JOIN properties p ON p.id = ri.property_id
@@ -145,7 +151,8 @@ router.get(
       `SELECT r.*, ri.property_id, ri.due_date, ri.invoice_type, ri.notes AS invoice_notes,
               p.title AS property_title, p.address AS property_address,
               t.first_name AS tenant_first_name, t.last_name AS tenant_last_name, t.email AS tenant_email,
-              l.first_name AS landlord_first_name, l.last_name AS landlord_last_name
+              l.first_name AS landlord_first_name, l.last_name AS landlord_last_name,
+              l.settings_json->'invoice_branding' AS landlord_branding
        FROM receipts r
        LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
        LEFT JOIN properties p ON p.id = ri.property_id

@@ -65,6 +65,40 @@ router.post(
       return res.status(400).json({ error: "Selected invoices must belong to the same landlord." });
     }
 
+    // Prevent double-payment if a prior pending Paystack checkout for any of these invoices already succeeded
+    const { rows: priorPending } = await pool.query(
+      `SELECT reference FROM payment_transactions
+       WHERE tenant_id = $1 AND status IN ('pending', 'initiated') AND invoice_ids && $2::uuid[]
+       ORDER BY created_at DESC LIMIT 3`,
+      [req.user.id, invoiceIds]
+    );
+    for (const p of priorPending) {
+      const verified = await verifyTransaction(p.reference).catch(() => null);
+      if (verified && verified.status === "success") {
+        const paystackFeeKobo = verified.fees !== undefined ? Number(verified.fees) : null;
+        const settled = await withTransaction((tx) =>
+          applyPaymentSettlement(tx, {
+            reference: p.reference,
+            amountKobo: Number(verified.amount),
+            currency: verified.currency || "NGN",
+            channel: verified.channel || "paystack",
+            providerRef: String(verified.id || verified.reference || ""),
+            paystackFeeKobo,
+          })
+        );
+        if (settled.status === "success") {
+          return res.status(409).json({
+            error: {
+              code: "ALREADY_PAID",
+              message: `This invoice has already been paid (${settled.receipt?.receipt_number || "receipt issued"}).`,
+            },
+            code: "ALREADY_PAID",
+            receiptNumber: settled.receipt?.receipt_number || null,
+          });
+        }
+      }
+    }
+
     const landlordId = [...landlordIds][0];
 
     // Snapshot active fee settings AT THIS MOMENT

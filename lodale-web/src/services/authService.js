@@ -16,6 +16,7 @@ export const authService = {
 
     if (data.token) {
       safeSetItem('session', 'lodale_token', data.token);
+      if (data.refreshToken) safeSetItem('session', 'lodale_refresh_token', data.refreshToken);
       safeSetJSON('session', 'lodale_user', data.user);
     }
     return data;
@@ -32,6 +33,7 @@ export const authService = {
 
     if (data.token) {
       safeSetItem('session', 'lodale_token', data.token);
+      if (data.refreshToken) safeSetItem('session', 'lodale_refresh_token', data.refreshToken);
       // Inline (base64) avatars are stripped before caching to stay under quota.
       safeSetJSON('session', 'lodale_user', data.user);
     }
@@ -43,6 +45,7 @@ export const authService = {
    */
   async signOut() {
     safeRemoveItem('session', 'lodale_token');
+    safeRemoveItem('session', 'lodale_refresh_token');
     safeRemoveItem('session', 'lodale_user');
   },
 
@@ -50,7 +53,7 @@ export const authService = {
    * Fetch current authenticated user
    */
   async getCurrentUser() {
-    const token = safeGetItem('session', 'lodale_token');
+    const token = safeGetItem('session', 'lodale_token') || safeGetItem('local', 'lodale_token');
     if (!token) return null;
 
     try {
@@ -58,6 +61,7 @@ export const authService = {
       return data.user;
     } catch {
       safeRemoveItem('session', 'lodale_token');
+      safeRemoveItem('session', 'lodale_refresh_token');
       safeRemoveItem('session', 'lodale_user');
       return null;
     }

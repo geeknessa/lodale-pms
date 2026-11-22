@@ -17,6 +17,7 @@ export function buildReceiptPdfBuffer({
   unitName = "",
   paymentReference = "",
   brandingFooter = "",
+  landlordSignature = "",
   balanceRemainingKobo = 0,
   viewRole = "tenant",
   frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173",
@@ -74,10 +75,11 @@ export function buildReceiptPdfBuffer({
       body: summaryLines,
     },
     {
-      heading: "Verification (QR / Code)",
+      heading: "Verification & Landlord Signature",
       body: [
         `Verification Code: ${verifyCode}`,
         `Public Verify Link: ${verifyUrl}`,
+        `Authorized Landlord Signature: ${landlordSignature || landlordName}`,
         brandingFooter ? `Landlord Note: ${brandingFooter}` : "",
       ].filter(Boolean),
     },
@@ -103,7 +105,8 @@ async function fetchReceiptRenderContext(db, receiptId) {
             pu.unit_name,
             t.first_name || ' ' || t.last_name AS tenant_name,
             l.first_name || ' ' || l.last_name AS landlord_name,
-            ib.footer_text AS branding_footer
+            COALESCE(l.settings_json->'invoice_branding'->>'footerText', ib.footer_text, '') AS branding_footer,
+            COALESCE(l.settings_json->'invoice_branding'->>'signatureName', '') AS landlord_signature
      FROM receipts r
      LEFT JOIN payment_transactions pt ON pt.id = r.transaction_id
      LEFT JOIN rent_invoices ri ON ri.id = r.invoice_id
@@ -157,6 +160,7 @@ export async function ensureTenantReceiptPdf(db, receiptId) {
     unitName: r.unit_name || "",
     paymentReference: r.payment_reference || "",
     brandingFooter: r.branding_footer || "",
+    landlordSignature: r.landlord_signature || r.landlord_name || "Landlord",
     balanceRemainingKobo: ctx.balanceRemainingKobo,
     viewRole: "tenant",
   });
@@ -205,6 +209,7 @@ export async function renderOnDemandLandlordReceiptPdf(db, receiptId) {
     unitName: r.unit_name || "",
     paymentReference: r.payment_reference || "",
     brandingFooter: r.branding_footer || "",
+    landlordSignature: r.landlord_signature || r.landlord_name || "Landlord",
     balanceRemainingKobo: ctx.balanceRemainingKobo,
     viewRole: "landlord",
   });

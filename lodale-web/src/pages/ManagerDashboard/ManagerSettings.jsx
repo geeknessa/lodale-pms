@@ -1,5 +1,4 @@
 import { useState } from "react";
-import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { Bell, Lock, Palette, ShieldCheck, User } from "lucide-react";
 import {
   Badge,
@@ -48,9 +47,8 @@ export default function ManagerSettings() {
                   key={s.id}
                   type="button"
                   onClick={() => setTab(s.id)}
-                  className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer ${
-                    tab === s.id ? "bg-[var(--lodale-primary)] text-white" : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)]"
-                  }`}
+                  className={`flex items-center gap-2.5 rounded-[12px] px-3 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer ${tab === s.id ? "bg-[var(--lodale-primary)] text-white" : "text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)]"
+                    }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{s.label}</span>
@@ -73,7 +71,7 @@ export default function ManagerSettings() {
                 <div className="flex justify-end">
                   <Button
                     onClick={async () => {
-                      await profileService.updateMyProfile({ first_name: firstName, last_name: lastName, phone }).catch(() => {});
+                      await profileService.updateMyProfile({ first_name: firstName, last_name: lastName, phone }).catch(() => { });
                       triggerToast("Saved", "success");
                     }}
                   >
@@ -128,7 +126,6 @@ export default function ManagerSettings() {
           )}
         </div>
       </div>
-      <NotificationPreferencesPanel />
     </div>
   );
 }

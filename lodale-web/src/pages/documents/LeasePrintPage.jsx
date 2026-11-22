@@ -86,8 +86,13 @@ export default function LeasePrintPage() {
         </div>
 
         <header className="flex items-start justify-between border-b border-stone-200 pb-6">
-          <div className="space-y-1">
-            <Logo />
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              {model.landlordLogoUrl && (
+                <img src={model.landlordLogoUrl} alt="Landlord logo" className="h-10 max-w-[140px] object-contain" />
+              )}
+              <Logo />
+            </div>
             <p className="text-xs text-stone-500">Lodale Digital Tenancy Agreement · v{model.version}</p>
           </div>
           <div className="text-right space-y-1">
@@ -148,13 +153,31 @@ export default function LeasePrintPage() {
             Electronic Execution & Verification
           </h2>
           <div className="grid grid-cols-2 gap-4 text-xs">
-            <div className="rounded-lg border border-stone-200 p-3">
+            <div className="rounded-lg border border-stone-200 p-3 space-y-1.5">
               <p className="text-stone-500">Landlord Signature</p>
-              <p className="font-semibold mt-1">{model.landlordSigned ? `${model.landlordName} (Signed)` : "Pending"}</p>
+              {model.landlordSigned ? (
+                <>
+                  <p className="font-serif italic text-xl text-stone-900 leading-none border-b border-stone-300 pb-1 inline-block pr-4">
+                    {model.landlordSignatureName}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-medium">Signed ({model.landlordName})</p>
+                </>
+              ) : (
+                <p className="font-semibold mt-1">Pending</p>
+              )}
             </div>
-            <div className="rounded-lg border border-stone-200 p-3">
+            <div className="rounded-lg border border-stone-200 p-3 space-y-1.5">
               <p className="text-stone-500">Tenant Signature</p>
-              <p className="font-semibold mt-1">{model.tenantSigned ? `${model.tenantName} (Signed)` : "Pending"}</p>
+              {model.tenantSigned ? (
+                <>
+                  <p className="font-serif italic text-xl text-stone-900 leading-none border-b border-stone-300 pb-1 inline-block pr-4">
+                    {model.tenantName}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-medium">Signed</p>
+                </>
+              ) : (
+                <p className="font-semibold mt-1">Pending</p>
+              )}
             </div>
           </div>
 

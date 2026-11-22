@@ -111,7 +111,7 @@ const getUnreadCountsHandler = asyncHandler(async (req, res) => {
 
   res.json({
     role,
-    total: totalUnread + totalAction,
+    total: rows.length,
     totalUnread,
     totalAction,
     byCategory,

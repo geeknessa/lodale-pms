@@ -12,6 +12,7 @@ import {
   errorMessage,
 } from "../../components/ui";
 import { applicationService } from "../../services/applicationService";
+import { apiClient } from "../../lib/apiClient";
 import { now } from "../../lib/time";
 import { triggerToast } from "../../context/ToastContext";
 import ApplicationTimeline from "../../components/applications/ApplicationTimeline";
@@ -53,16 +54,26 @@ export default function TenantOfferPage() {
   const handleDecision = async (status) => {
     setBusy(true);
     try {
-      const updated = await applicationService.updateStatus(id, status);
-      setApp(updated);
+      let updated;
+      if (status === "offer_accepted") {
+        const res = await apiClient(`/applications/${id}/offer/accept`, { method: "POST" });
+        updated = res?.application || res;
+      } else if (status === "withdrawn") {
+        updated = await applicationService.withdrawApplication(id);
+      } else {
+        updated = await applicationService.updateStatus(id, status);
+      }
+      if (updated) setApp((prev) => ({ ...prev, ...updated }));
       triggerToast(
         status === "offer_accepted"
-          ? "Offer accepted! Your lease v1 is ready for review."
+          ? "Offer accepted! Please review and sign your lease."
           : "Application withdrawn.",
         "success"
       );
       if (status === "offer_accepted") {
         navigate("/dashboard/tenant/documents");
+      } else if (status === "withdrawn") {
+        navigate("/dashboard/tenant/applications");
       }
     } catch (err) {
       triggerToast(errorMessage(err), "error");

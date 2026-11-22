@@ -301,7 +301,7 @@ export async function runOfferExpiry() {
       await client.query(
         `INSERT INTO application_events (application_id, type, data) VALUES ($1, 'offer_expired', '{}'::jsonb)`,
         [row.id]
-      ).catch(() => {});
+      ).catch(() => { });
       for (const uid of [row.tenant_id, row.landlord_id].filter(Boolean)) {
         await dispatchNotification(
           {

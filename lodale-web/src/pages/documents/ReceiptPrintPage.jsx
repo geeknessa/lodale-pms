@@ -72,8 +72,13 @@ export default function ReceiptPrintPage() {
 
       <article className="mx-auto max-w-[210mm] bg-white text-stone-900 p-10 sm:p-14 shadow-md print:shadow-none space-y-6">
         <header className="flex items-start justify-between border-b border-stone-200 pb-6">
-          <div className="space-y-1">
-            <Logo />
+          <div className="space-y-2">
+            <div className="flex items-center gap-3">
+              {model.logoUrl && (
+                <img src={model.logoUrl} alt="Landlord logo" className="h-10 max-w-[140px] object-contain" />
+              )}
+              <Logo />
+            </div>
             <p className="text-xs text-stone-500">Official Payment Receipt</p>
           </div>
           <div className="text-right space-y-1">
@@ -120,6 +125,20 @@ export default function ReceiptPrintPage() {
           </div>
           <div className="px-4 py-2 border-t border-stone-200 text-xs text-stone-600">
             Amount in words: <strong>{model.amountWords}</strong>
+          </div>
+        </section>
+
+        <section className="flex items-end justify-between gap-6 border-t border-stone-200 pt-5">
+          <p className="text-xs text-stone-500 max-w-md">
+            {model.footerText || "Issued electronically via Lodale Verified Rentals."}
+          </p>
+          <div className="text-right shrink-0">
+            <p className="font-serif italic text-2xl text-stone-900 leading-none border-b border-stone-400 pb-1 px-3">
+              {model.signatureName || model.payeeName}
+            </p>
+            <p className="text-[10px] uppercase tracking-wider text-stone-500 mt-1">
+              Landlord Signature
+            </p>
           </div>
         </section>
 

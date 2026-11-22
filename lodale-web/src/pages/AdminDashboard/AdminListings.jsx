@@ -114,12 +114,40 @@ export default function AdminListings() {
 
   const enriched = useMemo(
     () =>
-      listings.map((l) => ({
-        ...l,
-        chip: listingChip(l.status),
-        signals: detectFraudSignals(l, listings),
-        reportsCount: Number(l.reports_count || 0),
-      })),
+      listings.map((l) => {
+        let parsedImages = [];
+        if (Array.isArray(l.images)) {
+          parsedImages = l.images;
+        } else if (typeof l.images === "string" && l.images.trim()) {
+          try {
+            const p = JSON.parse(l.images);
+            parsedImages = Array.isArray(p) ? p : [];
+          } catch {
+            parsedImages = [];
+          }
+        }
+        const coverImg = l.cover_image || l.coverImage || parsedImages[0] || "";
+        const docUrl = l.ownership_doc_url || l.ownershipDocUrl || l.ownership_proof_url || "";
+        const docLabel =
+          (l.ownership_doc_type || l.ownershipDocType || "").trim() ||
+          (l.ownership_doc || l.ownershipDoc || "").replace(/^\s*\((.+)\)\s*$/, "$1").trim() ||
+          "Ownership Proof / Deed";
+        const landlordName = l.landlord_name || l.landlord?.name || "";
+        const landlordEmail = l.landlord_email || l.landlord?.email || "";
+        return {
+          ...l,
+          images: parsedImages,
+          cover_image: coverImg,
+          landlord_name: landlordName,
+          landlord_email: landlordEmail,
+          ownership_doc_url: docUrl,
+          ownership_doc_label: docLabel,
+          created_at: l.created_at || l.submittedAt,
+          chip: listingChip(l.rawStatus || l.status),
+          signals: detectFraudSignals(l, listings),
+          reportsCount: Number(l.reports_count || 0),
+        };
+      }),
     [listings]
   );
 
@@ -446,38 +474,70 @@ export default function AdminListings() {
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5" /> Uploaded Documents
                   </p>
-                  {selectedListing.ownership_doc_url || selectedListing.ownership_proof_url || selectedListing.ownership_doc || (Array.isArray(selectedListing.documents) && selectedListing.documents.length > 0) ? (
-                    <div className="space-y-1.5">
+                  {selectedListing.ownership_doc_url || (Array.isArray(selectedListing.documents) && selectedListing.documents.length > 0) ? (
+                    <div className="space-y-2">
                       {(Array.isArray(selectedListing.documents) && selectedListing.documents.length > 0
                         ? selectedListing.documents
                         : [
                           {
-                            name: selectedListing.ownership_doc_type || "Ownership Proof / Deed",
-                            url: selectedListing.ownership_doc_url || selectedListing.ownership_proof_url || selectedListing.ownership_doc,
+                            name: selectedListing.ownership_doc_label || selectedListing.ownership_doc_type || "Ownership Proof / Deed",
+                            url: selectedListing.ownership_doc_url,
                           },
                         ]
-                      ).map((doc, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() =>
-                            setPreviewMedia({
-                              title: doc.name || `Document ${idx + 1}`,
-                              subtitle: `Uploaded by ${selectedListing.landlord_name || "Landlord"}`,
-                              url: doc.url,
-                              meta: [
-                                { label: "Property", value: selectedListing.title },
-                                { label: "Landlord", value: selectedListing.landlord_name || "—" },
-                                { label: "Status", value: "Verified on file" },
-                              ],
-                            })
-                          }
-                          className="flex w-full items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs text-left hover:bg-[var(--lodale-border)]/40 transition-colors cursor-pointer"
-                        >
-                          <span className="font-medium text-[var(--lodale-ink)] truncate">{doc.name || `Document ${idx + 1}`}</span>
-                          <span className="font-semibold text-[var(--lodale-primary)] shrink-0">View</span>
-                        </button>
-                      ))}
+                      ).map((doc, idx) => {
+                        const isImageDoc =
+                          typeof doc.url === "string" &&
+                          (doc.url.toLowerCase().startsWith("data:image/") || /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(doc.url));
+                        return (
+                          <div key={idx} className="space-y-2">
+                            {isImageDoc && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewMedia({
+                                    title: doc.name || `Document ${idx + 1}`,
+                                    subtitle: `Property: ${selectedListing.title} · Uploaded by ${selectedListing.landlord_name || "Landlord"}`,
+                                    url: doc.url,
+                                    kind: "image",
+                                    meta: [
+                                      { label: "Property", value: selectedListing.title },
+                                      { label: "Landlord", value: selectedListing.landlord_name || "—" },
+                                      { label: "File", value: doc.name || "Ownership Document" },
+                                    ],
+                                  })
+                                }
+                                className="block w-full overflow-hidden rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] cursor-pointer hover:opacity-95 transition-opacity"
+                              >
+                                <img
+                                  src={doc.url}
+                                  alt={doc.name || "Uploaded ownership document"}
+                                  className="max-h-48 w-full object-contain bg-white"
+                                />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewMedia({
+                                  title: doc.name || `Document ${idx + 1}`,
+                                  subtitle: `Property: ${selectedListing.title} · Uploaded by ${selectedListing.landlord_name || "Landlord"}`,
+                                  url: doc.url,
+                                  kind: isImageDoc ? "image" : undefined,
+                                  meta: [
+                                    { label: "Property", value: selectedListing.title },
+                                    { label: "Landlord", value: selectedListing.landlord_name || "—" },
+                                    { label: "File", value: doc.name || "Ownership Document" },
+                                  ],
+                                })
+                              }
+                              className="flex w-full items-center justify-between rounded-[10px] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs text-left hover:bg-[var(--lodale-border)]/40 transition-colors cursor-pointer"
+                            >
+                              <span className="font-medium text-[var(--lodale-ink)] truncate">{doc.name || `Document ${idx + 1}`}</span>
+                              <span className="font-semibold text-[var(--lodale-primary)] shrink-0">View full document</span>
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <button

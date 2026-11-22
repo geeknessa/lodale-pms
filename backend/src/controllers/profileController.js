@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { pool } from '../db/db.js';
 import { ProfileModel } from '../models/profileModel.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -8,7 +9,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 export const profileController = {
   /**
    * GET /api/profile
-   * Returns the role-specific profile for the authenticated user.
+   * Returns the role-specific profile merged with core user account fields.
    */
   getMyProfile: asyncHandler(async (req, res) => {
     const { id, role } = req.user;
@@ -19,6 +20,8 @@ export const profileController = {
       profile = await ProfileModel.getLandlordProfile(id);
     } else if (role === 'tenant') {
       profile = await ProfileModel.getTenantProfile(id);
+    } else if (role === 'manager') {
+      profile = await ProfileModel.getBaseUserProfile(id);
     } else {
       // Admin has no role-specific profile table
       return res.json({ profile: null, message: 'Admin accounts have no role-specific profile.' });
@@ -29,17 +32,71 @@ export const profileController = {
 
   /**
    * PUT /api/profile
-   * Upserts the role-specific profile for the authenticated user.
+   * Upserts the role-specific profile and updates allowed contact fields on users.
    */
   updateMyProfile: asyncHandler(async (req, res) => {
     const { id, role } = req.user;
+    const body = req.body || {};
+
+    // If payout bank details are being changed and password was supplied, verify it
+    if (body.password && typeof body.password === 'string' && body.password.trim()) {
+      const { rows: uPass } = await pool.query('SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL', [id]);
+      if (uPass.length === 0) return res.status(404).json({ error: 'User not found.' });
+      const ok = await bcrypt.compare(body.password, uPass[0].password_hash || '');
+      if (!ok) {
+        return res.status(401).json({
+          error: { code: 'INVALID_PASSWORD', message: 'Incorrect password. Please re-enter your password to confirm bank changes.', details: {} },
+          code: 'INVALID_PASSWORD',
+        });
+      }
+    }
+
+    // Update contact fields on users table (phone & email; legal name remains locked to NIN)
+    const nextPhone = body.phone !== undefined ? body.phone : body.phone_number;
+    const nextEmail = typeof body.email === 'string' && body.email.trim() ? body.email.trim().toLowerCase() : null;
+
+    if (nextEmail) {
+      const { rows: existing } = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = $1 AND id <> $2 AND deleted_at IS NULL LIMIT 1',
+        [nextEmail, id]
+      );
+      if (existing.length > 0) {
+        return res.status(409).json({
+          error: { code: 'EMAIL_TAKEN', message: 'That email address is already in use by another account.', details: {} },
+          code: 'EMAIL_TAKEN',
+        });
+      }
+    }
+
+    if (nextPhone !== undefined || nextEmail) {
+      const trimmedPhone = nextPhone !== undefined ? String(nextPhone || '').trim() || null : undefined;
+      if (trimmedPhone !== undefined && nextEmail) {
+        await pool.query(
+          'UPDATE users SET phone = $1, phone_number = $1, email = $2, updated_at = NOW() WHERE id = $3',
+          [trimmedPhone, nextEmail, id]
+        );
+      } else if (trimmedPhone !== undefined) {
+        await pool.query(
+          'UPDATE users SET phone = $1, phone_number = $1, updated_at = NOW() WHERE id = $2',
+          [trimmedPhone, id]
+        );
+      } else if (nextEmail) {
+        await pool.query(
+          'UPDATE users SET email = $1, updated_at = NOW() WHERE id = $2',
+          [nextEmail, id]
+        );
+      }
+    }
 
     let updatedProfile = null;
 
     if (role === 'landlord') {
-      updatedProfile = await ProfileModel.upsertLandlordProfile(id, req.body);
+      updatedProfile = await ProfileModel.upsertLandlordProfile(id, body);
     } else if (role === 'tenant') {
-      updatedProfile = await ProfileModel.upsertTenantProfile(id, req.body);
+      await ProfileModel.upsertTenantProfile(id, body);
+      updatedProfile = await ProfileModel.getTenantProfile(id);
+    } else if (role === 'manager') {
+      updatedProfile = await ProfileModel.getBaseUserProfile(id);
     } else {
       return res.status(403).json({ error: 'Admin accounts cannot have a role-specific profile.' });
     }

@@ -26,6 +26,18 @@ export const adminController = {
 
       const locParts = [p.address_line1, p.city, p.state].filter(Boolean);
       const computedLocation = locParts.length > 0 ? locParts.join(', ') : (p.city || p.state || 'Abuja');
+      const landlordName = `${p.landlord_first_name || ''} ${p.landlord_last_name || ''}`.trim() || p.landlord_email || 'Landlord';
+      let parsedImages = [];
+      if (Array.isArray(p.images)) {
+        parsedImages = p.images;
+      } else if (typeof p.images === 'string' && p.images.trim()) {
+        try {
+          const parsed = JSON.parse(p.images);
+          parsedImages = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          parsedImages = [];
+        }
+      }
 
       return {
         id: p.id,
@@ -45,9 +57,14 @@ export const adminController = {
         status: statusLabel,
         rawStatus: p.status,
         submittedAt: p.created_at,
+        created_at: p.created_at,
+        landlord_id: p.landlord_id,
+        landlord_name: landlordName,
+        landlord_email: p.landlord_email,
+        landlord_phone: p.landlord_phone,
         landlord: {
           id: p.landlord_id,
-          name: `${p.landlord_first_name || 'Landlord'} ${p.landlord_last_name || ''}`.trim(),
+          name: landlordName,
           email: p.landlord_email,
           phone: p.landlord_phone,
         },
@@ -59,8 +76,12 @@ export const adminController = {
         ownershipDoc: p.ownership_doc,
         ownershipDocUrl: p.ownership_doc_url,
         ownershipDocType: p.ownership_doc_type,
+        ownership_doc: p.ownership_doc,
+        ownership_doc_url: p.ownership_doc_url,
+        ownership_doc_type: p.ownership_doc_type,
         coverImage: p.cover_image,
-        images: p.images,
+        cover_image: p.cover_image,
+        images: parsedImages,
         latitude: p.latitude,
         longitude: p.longitude,
         approvalType: p.approval_type || (statusLabel === 'Live' ? 'manual' : null),

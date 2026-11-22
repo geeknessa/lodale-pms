@@ -6,6 +6,7 @@ export default function SubmitConfirmModal({
   setShowConfirmModal,
   isSubmitting,
   handleConfirmSubmit,
+  formError,
   displayName,
   propertyType,
   address,
@@ -68,6 +69,12 @@ export default function SubmitConfirmModal({
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
           <span>This listing and attached proof of ownership will be submitted for Admin review & verification.</span>
         </div>
+
+        {formError && (
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-xs font-semibold">
+            {formError}
+          </div>
+        )}
 
         <div className="flex items-center gap-3 pt-2">
           <button

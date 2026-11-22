@@ -7,13 +7,60 @@ export const getNotifications = async (req, res) => {
   const userId = req.user.id;
   try {
     const notifs = await pool.query(
-      `SELECT id, title, message, type, is_read, reference_type, reference_id, created_at 
-       FROM notifications 
-       WHERE user_id = $1 
-       ORDER BY created_at DESC`,
+      `SELECT id, title, body, COALESCE(body, title) AS message,
+              type, event_type, kind, category, link,
+              is_read, seen_at, resolved_at,
+              reference_type, reference_id, entity_type, entity_id, created_at
+       FROM notifications
+       WHERE user_id = $1 AND deleted_at IS NULL
+       ORDER BY created_at DESC
+       LIMIT 100`,
       [userId]
     );
-    res.json({ success: true, notifications: notifs.rows });
+    const counts = {
+      total: 0,
+      applications: 0,
+      leases: 0,
+      maintenance: 0,
+      chat: 0,
+      receipts: 0,
+      managers: 0,
+      properties: 0,
+      users: 0,
+      listings: 0,
+      reviews: 0,
+      support: 0,
+      payments: 0,
+      security: 0,
+      system: 0,
+    };
+    for (const n of notifs.rows) {
+      if (n.resolved_at) continue;
+      const isAction = n.kind === 'action';
+      const isUnread = !n.is_read && !n.seen_at;
+      if (!isAction && !isUnread) continue;
+      counts.total += 1;
+      const cat = String(n.category || '').toLowerCase();
+      if (cat === 'finance' || cat === 'payments' || cat === 'receipts') {
+        counts.receipts += 1;
+        counts.payments += 1;
+      } else if (cat === 'documents' || cat === 'leases') {
+        counts.leases += 1;
+      } else if (cat && cat in counts && cat !== 'total') {
+        counts[cat] += 1;
+      } else {
+        const t = String(n.type || n.event_type || '').toLowerCase();
+        if (t.includes('app') || t.includes('offer')) counts.applications += 1;
+        else if (t.includes('lease') || t.includes('doc')) counts.leases += 1;
+        else if (t.includes('maint')) counts.maintenance += 1;
+        else if (t.includes('chat') || t.includes('msg')) counts.chat += 1;
+        else if (t.includes('pay') || t.includes('rent') || t.includes('inv') || t.includes('rec')) {
+          counts.receipts += 1;
+          counts.payments += 1;
+        } else counts.system += 1;
+      }
+    }
+    res.json({ success: true, notifications: notifs.rows, counts });
   } catch (error) {
     console.error('Get notifications error:', error);
     res.status(500).json({ success: false, message: 'Server error fetching notifications' });
@@ -30,12 +77,28 @@ export const markAsRead = async (req, res) => {
   try {
     if (id === 'all') {
       await pool.query(
-        `UPDATE notifications SET is_read = TRUE WHERE user_id = $1 AND is_read = FALSE`,
+        `UPDATE notifications
+         SET is_read = TRUE,
+             read_at = COALESCE(read_at, NOW()),
+             seen_at = COALESCE(seen_at, NOW()),
+             resolved_at = CASE
+               WHEN COALESCE(kind, 'update') <> 'action' THEN COALESCE(resolved_at, NOW())
+               ELSE resolved_at
+             END
+         WHERE user_id = $1 AND deleted_at IS NULL`,
         [userId]
       );
     } else {
       await pool.query(
-        `UPDATE notifications SET is_read = TRUE WHERE id = $1 AND user_id = $2`,
+        `UPDATE notifications
+         SET is_read = TRUE,
+             read_at = COALESCE(read_at, NOW()),
+             seen_at = COALESCE(seen_at, NOW()),
+             resolved_at = CASE
+               WHEN COALESCE(kind, 'update') <> 'action' THEN COALESCE(resolved_at, NOW())
+               ELSE resolved_at
+             END
+         WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
         [id, userId]
       );
     }

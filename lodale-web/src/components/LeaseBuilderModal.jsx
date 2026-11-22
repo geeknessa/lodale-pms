@@ -1,11 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, FileText, Calendar, DollarSign, Shield, CheckCircle2, Loader2, PenTool, AlertTriangle } from 'lucide-react';
 import Button from './Button';
 import { leaseService } from '../services/leaseService';
 import { triggerToast } from '../context/ToastContext';
 
+function toDateInputValue(val, fallback) {
+  if (!val) return fallback;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return fallback;
+  return d.toISOString().split('T')[0];
+}
+
+function normalizePeriod(p) {
+  const s = String(p || 'annually').toLowerCase();
+  if (s === 'annual' || s === 'yearly') return 'annually';
+  if (s === 'quarterly') return '3_months';
+  return s || 'annually';
+}
+
 export default function LeaseBuilderModal({ isOpen, onClose, application, property, tenant, onSuccess }) {
-  const initialRent = property?.rent_amount || property?.price || 0;
+  const initialRent = Number(property?.rent_amount || property?.price || 0) || 0;
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Default 1-year end date
@@ -13,9 +27,9 @@ export default function LeaseBuilderModal({ isOpen, onClose, application, proper
   defaultEnd.setFullYear(defaultEnd.getFullYear() + 1);
   const defaultEndStr = defaultEnd.toISOString().split('T')[0];
 
-  const propertyDefaultPeriod = property?.rent_period || 'annually';
+  const propertyDefaultPeriod = normalizePeriod(property?.rent_period);
 
-  const [startDate, setStartDate] = useState(tenant?.preferred_move_in_date || todayStr);
+  const [startDate, setStartDate] = useState(toDateInputValue(tenant?.preferred_move_in_date, todayStr));
   const [endDate, setEndDate] = useState(defaultEndStr);
   const [rentAmount, setRentAmount] = useState(initialRent);
   const [rentPeriod, setRentPeriod] = useState(propertyDefaultPeriod);
@@ -26,6 +40,22 @@ export default function LeaseBuilderModal({ isOpen, onClose, application, proper
   const [customClauses, setCustomClauses] = useState('');
   const [signature, setSignature] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !application) return;
+    const nextStart = toDateInputValue(
+      tenant?.preferred_move_in_date || application?.preferred_move_in_date,
+      new Date().toISOString().split('T')[0]
+    );
+    const endDt = new Date(nextStart);
+    if (!Number.isNaN(endDt.getTime())) {
+      endDt.setFullYear(endDt.getFullYear() + 1);
+      setEndDate(endDt.toISOString().split('T')[0]);
+    }
+    setStartDate(nextStart);
+    setRentAmount(Number(property?.rent_amount || property?.price || application?.propertyRentAmount || 0) || 0);
+    setRentPeriod(normalizePeriod(property?.rent_period || application?.propertyRentPeriod));
+  }, [isOpen, application, property, tenant]);
 
   if (!isOpen || !application) return null;
 
@@ -80,7 +110,7 @@ export default function LeaseBuilderModal({ isOpen, onClose, application, proper
             <div>
               <h2 className="text-xl font-bold text-ink-900 dark:text-white">Generate Residential Lease</h2>
               <p className="text-xs text-ink-600 dark:text-cream-100/70">
-                Applicant: <span className="font-semibold text-moss-700 dark:text-[#E5C583]">{application.tenant_name || 'Tenant Candidate'}</span> • Property: {property?.title || 'Property'}
+                Applicant: <span className="font-semibold text-moss-700 dark:text-[#E5C583]">{tenant?.full_name || application.applicantName || application.tenant_name || 'Tenant Candidate'}</span> • Property: {property?.title || application.propertyTitle || 'Property'}
               </p>
             </div>
           </div>
