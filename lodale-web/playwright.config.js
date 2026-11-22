@@ -1,7 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const DEFAULT_MOCK_PORT = process.env.PLAYWRIGHT_MOCK_PORT || "5176";
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || `http://localhost:${DEFAULT_MOCK_PORT}`;
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5174";
 
 export default defineConfig({
   testDir: "./qa",
@@ -14,13 +13,5 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1440, height: 900 },
   },
-  webServer: process.env.PLAYWRIGHT_BASE_URL
-    ? undefined
-    : {
-      command: `npx vite --mode mock --port ${DEFAULT_MOCK_PORT}`,
-      url: `http://localhost:${DEFAULT_MOCK_PORT}`,
-      reuseExistingServer: false,
-      timeout: 60000,
-    },
 });
 

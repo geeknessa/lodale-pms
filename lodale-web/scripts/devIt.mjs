@@ -10,7 +10,6 @@ const child = spawn(process.execPath, [viteBin, "--port", "5174", ...process.arg
   cwd: WEB_ROOT,
   env: {
     ...process.env,
-    VITE_DATA_MODE: "live",
     VITE_API_BASE_URL: "http://localhost:5051/api",
     VITE_PAYMENTS_PROVIDER: process.env.VITE_PAYMENTS_PROVIDER || "paystack",
   },
