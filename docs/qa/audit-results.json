@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-21T20:56:32.556Z",
+  "generatedAt": "2026-11-22T06:00:00.446Z",
   "quick": false,
   "results": [
     {
@@ -31,7 +31,9 @@
       "scrollWidth": 390,
       "innerWidth": 390,
       "offendingSelectors": [],
-      "brokenImages": [],
+      "brokenImages": [
+        "/src/assets/skyline_apartment.png"
+      ],
       "screenshot": "docs/screenshots/qa/public/explore-390-dark.png"
     },
     {
@@ -474,7 +476,10 @@
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [],
+      "failedRequests": [
+        "GET http://localhost:5174/src/index.css?t=1795326805934 (net::ERR_ABORTED)",
+        "GET http://localhost:5174/src/services/propertyService.js?t=1795326805934 (net::ERR_ABORTED)"
+      ],
       "hasOverflow": false,
       "scrollWidth": 390,
       "innerWidth": 390,
@@ -570,10 +575,7 @@
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
-      "failedRequests": [
-        "GET http://localhost:5051/api/profile (net::ERR_ABORTED)",
-        "GET http://localhost:5051/api/profile (net::ERR_ABORTED)"
-      ],
+      "failedRequests": [],
       "hasOverflow": false,
       "scrollWidth": 1440,
       "innerWidth": 1440,

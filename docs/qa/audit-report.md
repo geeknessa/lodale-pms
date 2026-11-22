@@ -1,6 +1,6 @@
 # Lodale QA Browser Audit Report
 
-- **Generated:** 2026-11-21T20:56:33.855Z
+- **Generated:** 2026-11-22T06:00:00.455Z
 - **Mode:** Full (360..1440px · light & dark)
 - **Total checks:** 192
 
@@ -9,7 +9,7 @@
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
 | `/explore` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/explore` | 390 | dark | 0 | 0 | 0 | No | 0 |
+| `/explore` | 390 | dark | 0 | 0 | 0 | No | 1 |
 | `/explore` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/explore` | 1440 | dark | 0 | 0 | 0 | No | 0 |
 | `/login` | 390 | light | 0 | 0 | 0 | No | 0 |
@@ -42,13 +42,13 @@
 | Route | Width | Theme | Console Errors | Page Errors | Failed Net | Overflow | Broken Imgs |
 |---|---:|---|---:|---:|---:|---|---:|
 | `/dashboard/landlord/home` | 390 | light | 0 | 0 | 0 | No | 0 |
-| `/dashboard/landlord/home` | 390 | dark | 0 | 0 | 0 | No | 0 |
+| `/dashboard/landlord/home` | 390 | dark | 0 | 0 | 2 | No | 0 |
 | `/dashboard/landlord/home` | 1440 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/home` | 1440 | dark | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/properties` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/properties` | 390 | dark | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/properties` | 1440 | light | 0 | 0 | 0 | No | 0 |
-| `/dashboard/landlord/properties` | 1440 | dark | 0 | 0 | 2 | No | 0 |
+| `/dashboard/landlord/properties` | 1440 | dark | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/tenants` | 390 | light | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/tenants` | 390 | dark | 0 | 0 | 0 | No | 0 |
 | `/dashboard/landlord/tenants` | 1440 | light | 0 | 0 | 0 | No | 0 |

@@ -1,6 +1,6 @@
 # Lodale Computed Font Audit Report
 
-- **Generated:** 2026-11-21T20:59:12.234Z
+- **Generated:** 2026-11-22T06:03:08.444Z
 - **Policy:** `Inter` for all UI text; `Inria Serif` only for `h1` and greetings.
 - **Total font deviations:** 0
 
