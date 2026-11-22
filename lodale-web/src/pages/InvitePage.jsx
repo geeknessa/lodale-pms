@@ -4,9 +4,6 @@ import { CheckCircle2, MailCheck, SearchX, XCircle } from "lucide-react";
 import { Badge, Button, Card, CardContent, errorMessage, SkeletonCard } from "../components/ui";
 import AuthShowcase from "../components/AuthShowcase";
 import SignUp from "./SignUp";
-import { lookupInviteToken, respondToInvite } from "../services/mock/inviteMock";
-import { canManagerAcceptNewInvite } from "../services/mock/managersMock";
-import { IS_LIVE_MODE } from "../lib/mode";
 import { apiClient } from "../lib/apiClient";
 import { triggerToast } from "../context/ToastContext";
 
@@ -24,24 +21,14 @@ export default function InvitePage() {
     let active = true;
     setLoading(true);
     const load = async () => {
-      if (IS_LIVE_MODE) {
-        try {
-          const res = await apiClient(`/invites/${encodeURIComponent(token)}`);
-          if (active) setInvite({ ...res, token });
-        } catch (e) {
-          if (active) setInvite({ valid: false, error: errorMessage(e, "Invitation not found.") });
-        } finally {
-          if (active) setLoading(false);
-        }
-        return;
+      try {
+        const res = await apiClient(`/invites/${encodeURIComponent(token)}`);
+        if (active) setInvite({ ...res, token });
+      } catch (e) {
+        if (active) setInvite({ valid: false, error: errorMessage(e, "Invitation not found.") });
+      } finally {
+        if (active) setLoading(false);
       }
-      lookupInviteToken(token)
-        .then((res) => {
-          if (active) setInvite({ ...res, token });
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
     };
     load();
     return () => {
@@ -56,14 +43,10 @@ export default function InvitePage() {
   const handleDecline = async () => {
     setBusy(true);
     try {
-      if (IS_LIVE_MODE) {
-        await apiClient(`/invites/${encodeURIComponent(token)}/respond`, {
-          method: "POST",
-          body: { decision: "declined" },
-        });
-      } else {
-        await respondToInvite(token, "declined");
-      }
+      await apiClient(`/invites/${encodeURIComponent(token)}/respond`, {
+        method: "POST",
+        body: { decision: "declined" },
+      });
       setDeclined(true);
       triggerToast("Invitation declined.", "info");
     } catch (e) {
@@ -74,16 +57,9 @@ export default function InvitePage() {
   };
 
   const handleAccept = async () => {
-    if (!IS_LIVE_MODE && invite?.role === "manager" && !canManagerAcceptNewInvite()) {
-      triggerToast("You are currently linked as an Exclusive manager and cannot accept other invitations.", "error");
-      return;
-    }
-    if (IS_LIVE_MODE && invite?.existingAccount) {
+    if (invite?.existingAccount) {
       navigate(`/login?invite=${encodeURIComponent(token)}`);
       return;
-    }
-    if (!IS_LIVE_MODE) {
-      await respondToInvite(token, "accepted");
     }
     setAccepted(true);
   };

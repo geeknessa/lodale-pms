@@ -1,9 +1,6 @@
 import { apiClient } from "../lib/apiClient";
-import { IS_LIVE_MODE } from "../lib/mode";
-import { mockLookupNin } from "./mock/identityMock";
 
 const ATTEMPTS_KEY = "lodale_nin_attempts_v1";
-const DOWN_SIM_KEY = "lodale_identity_service_down_sim";
 const MAX_DAILY_ATTEMPTS = 3;
 
 function todayKey() {
@@ -36,35 +33,12 @@ export function getRemainingNinLookups() {
   return Math.max(0, MAX_DAILY_ATTEMPTS - readAttempts().count);
 }
 
-export function isIdentityServiceDownSimulated() {
-  if (!import.meta.env.DEV) return false;
-  try {
-    return localStorage.getItem(DOWN_SIM_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-export function setIdentityServiceDownSimulated(down) {
-  try {
-    localStorage.setItem(DOWN_SIM_KEY, String(Boolean(down)));
-  } catch {
-    // ignore
-  }
-}
-
 export const identityService = {
   async lookupNin(nin) {
     const clean = String(nin || "").replace(/\D/g, "");
     if (!/^\d{11}$/.test(clean)) {
       const err = new Error("Enter a valid 11-digit NIN.");
       err.code = "INVALID_NIN";
-      throw err;
-    }
-
-    if (isIdentityServiceDownSimulated()) {
-      const err = new Error("Verification service is temporarily unavailable on our side.");
-      err.code = "SERVICE_UNAVAILABLE";
       throw err;
     }
 
@@ -77,28 +51,22 @@ export const identityService = {
 
     incrementAttempts();
 
-    const provider = String(import.meta.env.VITE_IDENTITY_PROVIDER || "mock").toLowerCase();
-    if (IS_LIVE_MODE || provider === "real") {
-      try {
-        const data = await apiClient("/identity/nin-lookup", {
-          method: "POST",
-          body: { nin: clean },
-        });
-        if (!data?.fullName) {
-          const err = new Error("NIN not found.");
-          err.code = "NOT_FOUND";
-          throw err;
-        }
-        return { fullName: data.fullName, identityToken: data.identityToken };
-      } catch (e) {
-        if (!e.code && (e.status >= 500 || e.message?.includes("fetch"))) {
-          e.code = "SERVICE_UNAVAILABLE";
-        }
-        throw e;
+    try {
+      const data = await apiClient("/identity/nin-lookup", {
+        method: "POST",
+        body: { nin: clean },
+      });
+      if (!data?.fullName) {
+        const err = new Error("NIN not found.");
+        err.code = "NOT_FOUND";
+        throw err;
       }
+      return { fullName: data.fullName, identityToken: data.identityToken };
+    } catch (e) {
+      if (!e.code && (e.status >= 500 || e.message?.includes("fetch"))) {
+        e.code = "SERVICE_UNAVAILABLE";
+      }
+      throw e;
     }
-
-    return mockLookupNin(clean);
   },
 };
-

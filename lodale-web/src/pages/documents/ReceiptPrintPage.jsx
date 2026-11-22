@@ -1,56 +1,47 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Printer, QrCode, ShieldCheck } from "lucide-react";
 import { Logo } from "../../components/Logo";
-import { Button, Badge, formatDate, formatNaira } from "../../components/ui";
-import { getDemoStore } from "../../lib/demoStore";
+import { Button, Badge, formatDate, formatNaira, SkeletonCard } from "../../components/ui";
+import { apiClient } from "../../lib/apiClient";
 import { buildReceiptDocumentModel } from "../../lib/documents/receiptTemplate";
-import { safeGetItem } from "../../utils/safeStorage";
-
-function readUser() {
-  try {
-    const raw = safeGetItem("session", "lodale_user") || safeGetItem("local", "lodale_user");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function ReceiptPrintPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = readUser();
-  const store = getDemoStore();
+  const [loading, setLoading] = useState(true);
+  const [receipt, setReceipt] = useState(null);
 
-  const receipt = useMemo(
-    () => (store?.receipts || []).find((r) => String(r.id) === String(id)),
-    [store, id]
-  );
-  const invoice = useMemo(
-    () => (store?.invoices || []).find((i) => receipt && String(i.id) === String(receipt.invoice_id)),
-    [store, receipt]
-  );
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    apiClient(`/receipts/${id}`)
+      .then((res) => {
+        if (!active) return;
+        setReceipt(res && res.id ? res : null);
+      })
+      .catch(() => {
+        if (active) setReceipt(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
-  const authorized = useMemo(() => {
-    if (!receipt || !user) return false;
-    const role = String(user.role || user.primary_role || "").toLowerCase();
-    if (role === "admin") return true;
-    if (String(receipt.tenant_id) === String(user.id)) return true;
-    if (String(receipt.landlord_id) === String(user.id)) return true;
-    if (role === "manager") {
-      return (store?.managers || []).some(
-        (m) =>
-          String(m.userId || m.user_id) === String(user.id) &&
-          Array.isArray(m.propertyIds) &&
-          m.propertyIds.map(String).includes(String(receipt.property_id))
-      );
-    }
-    return false;
-  }, [receipt, user, store]);
+  const model = useMemo(() => buildReceiptDocumentModel(receipt), [receipt]);
 
-  const model = useMemo(() => buildReceiptDocumentModel(receipt, invoice), [receipt, invoice]);
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[var(--lodale-bg)] flex items-center justify-center p-6">
+        <div className="w-full max-w-md"><SkeletonCard /></div>
+      </div>
+    );
+  }
 
-  if (!receipt || !authorized || !model) {
+  if (!receipt || !model) {
     return (
       <div className="min-h-screen bg-[var(--lodale-bg)] flex items-center justify-center p-6">
         <div className="max-w-md text-center space-y-3">

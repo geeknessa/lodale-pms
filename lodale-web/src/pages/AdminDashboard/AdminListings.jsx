@@ -25,7 +25,7 @@ import {
 import { propertyService } from "../../services/propertyService";
 import { adminService } from "../../services/adminService";
 import AdminRequests from "./AdminRequests";
-import { getAutoApprovalPaused, recordAuditLog } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function listingChip(status = "") {
@@ -64,6 +64,7 @@ export default function AdminListings() {
   const [listings, setListings] = useState([]);
   const [flaggedCount, setFlaggedCount] = useState(0);
   const [featuredIds, setFeaturedIds] = useState({});
+  const [autoPaused, setAutoPaused] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [cityFilter, setCityFilter] = useState("all");
@@ -80,11 +81,14 @@ export default function AdminListings() {
     setLoading(true);
     setErr("");
     try {
-      const [pubRes, pendRes, reqRes] = await Promise.all([
+      const [pubRes, pendRes, reqRes, settingsRes] = await Promise.all([
         propertyService.getProperties().catch(() => []),
         adminService.getPendingProperties().catch(() => []),
         adminService.getPendingRequests().catch(() => []),
+        apiClient("/admin/settings").catch(() => []),
       ]);
+      const listingRules = (Array.isArray(settingsRes) ? settingsRes : []).find((s) => s.section === "listing_rules");
+      setAutoPaused(Boolean(listingRules?.current_value?.autoApprovalPaused));
       const pub = Array.isArray(pubRes) ? pubRes : pubRes?.properties || [];
       const pend = Array.isArray(pendRes) ? pendRes : pendRes?.properties || [];
       const reqs = Array.isArray(reqRes) ? reqRes : [];
@@ -136,13 +140,9 @@ export default function AdminListings() {
       return;
     }
     try {
-      await adminService.reviewProperty(pauseTarget.id, "reject", pauseReason.trim());
-      recordAuditLog({
-        action: "Take down / Pause listing",
-        target: pauseTarget.title,
-        reason: pauseReason.trim(),
-        before: { status: pauseTarget.status },
-        after: { status: "paused" },
+      await apiClient(`/admin/properties/${pauseTarget.id}/status`, {
+        method: "PATCH",
+        body: { status: "suspended", reason: pauseReason.trim() },
       });
       triggerToast(`Listing "${pauseTarget.title}" paused and landlord notified.`, "info");
       setPauseTarget(null);
@@ -282,7 +282,6 @@ export default function AdminListings() {
                     onClick={() => {
                       const next = !featuredIds[l.id];
                       setFeaturedIds((f) => ({ ...f, [l.id]: next }));
-                      recordAuditLog({ action: next ? "Feature listing" : "Unfeature listing", target: l.title });
                       triggerToast(next ? "Listing featured." : "Removed from featured.", "info");
                     }}
                     aria-label="Feature listing"
@@ -325,7 +324,6 @@ export default function AdminListings() {
                     onClick={() => {
                       const next = !featuredIds[selectedListing.id];
                       setFeaturedIds((f) => ({ ...f, [selectedListing.id]: next }));
-                      recordAuditLog({ action: next ? "Feature listing" : "Unfeature listing", target: selectedListing.title });
                       triggerToast(next ? "Listing featured." : "Removed from featured.", "info");
                     }}
                   >
@@ -350,8 +348,10 @@ export default function AdminListings() {
                         triggerToast("Enter a rejection reason.", "error");
                         return;
                       }
-                      await adminService.reviewProperty(selectedListing.id, "reject", rejectNote.trim());
-                      recordAuditLog({ action: "Reject listing", target: selectedListing.title, reason: rejectNote.trim() });
+                      await apiClient(`/admin/properties/${selectedListing.id}/status`, {
+                        method: "PATCH",
+                        body: { status: "rejected", reason: rejectNote.trim() },
+                      });
                       triggerToast("Listing rejected.", "info");
                       setSelectedListing(null);
                       loadData();
@@ -363,8 +363,10 @@ export default function AdminListings() {
                     size="sm"
                     variant="primary"
                     onClick={async () => {
-                      await adminService.reviewProperty(selectedListing.id, "approve", rejectNote.trim() || "Approved");
-                      recordAuditLog({ action: "Approve listing", target: selectedListing.title, reason: rejectNote.trim() || "Verified" });
+                      await apiClient(`/admin/properties/${selectedListing.id}/status`, {
+                        method: "PATCH",
+                        body: { status: "approved", reason: rejectNote.trim() || "Verified" },
+                      });
                       triggerToast("Listing approved and live.", "success");
                       setSelectedListing(null);
                       loadData();
@@ -420,8 +422,8 @@ export default function AdminListings() {
                     <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] flex items-center gap-1.5">
                       <ShieldCheck className="h-3.5 w-3.5" /> Auto-Approval Status
                     </p>
-                    <Badge variant={getAutoApprovalPaused() ? "warning" : "verified"}>
-                      Engine: {getAutoApprovalPaused() ? "Paused" : "Active"}
+                    <Badge variant={autoPaused ? "warning" : "verified"}>
+                      Engine: {autoPaused ? "Paused" : "Active"}
                     </Badge>
                   </div>
                   <div className="flex items-center justify-between text-xs">

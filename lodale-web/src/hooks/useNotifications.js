@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { notificationService } from "../services/notificationService";
 import { safeGetItem } from "../utils/safeStorage";
-import { IS_MOCK_MODE } from "../lib/mode";
 
 function readActiveUser() {
   try {
@@ -140,13 +139,6 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
     };
     startPolling();
 
-    const triggerMockJobs = () => {
-      if (!IS_MOCK_MODE) return;
-      import("../lib/notifications/scheduler")
-        .then((m) => m.runDueJobs?.())
-        .catch(() => { });
-    };
-
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         if (timer) {
@@ -154,48 +146,22 @@ export function useNotifications({ pollMs = 3000, onNewNotification } = {}) {
           timer = null;
         }
       } else {
-        triggerMockJobs();
         fetchNotifications();
         startPolling();
       }
     };
 
     const onFocus = () => {
-      triggerMockJobs();
       fetchNotifications();
     };
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
 
-    let channel = null;
-    let onStorage = null;
-    if (IS_MOCK_MODE) {
-      if (typeof BroadcastChannel !== "undefined") {
-        try {
-          channel = new BroadcastChannel("lodale_demo_sync");
-          channel.onmessage = () => {
-            fetchNotifications();
-          };
-        } catch {
-          // ignore
-        }
-      }
-
-      onStorage = (e) => {
-        if (!e.key || e.key === "lodale_demo_v1") {
-          fetchNotifications();
-        }
-      };
-      window.addEventListener("storage", onStorage);
-    }
-
     return () => {
       if (timer) clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
-      if (onStorage) window.removeEventListener("storage", onStorage);
-      if (channel) channel.close();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, [isAuthenticated, user?.id, pollMs, fetchNotifications]);

@@ -30,9 +30,7 @@ import {
 } from "../../components/ui";
 import ReceiptDetailDrawer from "../../components/ReceiptDetailDrawer";
 import { rentService } from "../../services/rentService";
-import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
 import { triggerToast } from "../../context/ToastContext";
-import { IS_LIVE_MODE, PAYMENTS_PROVIDER } from "../../lib/mode";
 import { apiClient } from "../../lib/apiClient";
 
 function verificationCodeFor(inv, idx) {
@@ -97,16 +95,9 @@ export default function TenantReceipts() {
       invoices
         .filter((i) => String(i.status || "").toLowerCase() === "paid")
         .map((inv, idx) => {
-          const receiptNumber = `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
+          const receiptNumber = inv.receipt_number || `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
           const code = verificationCodeFor(inv, idx);
           const paidDate = inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
-          registerReceiptVerification({
-            code,
-            receiptNumber,
-            amount: Number(inv.grand_total ?? inv.amount ?? 0),
-            date: paidDate,
-            propertyName: inv.property_title || "Lodale Rental",
-          });
           return {
             ...inv,
             receiptNumber,
@@ -236,44 +227,19 @@ export default function TenantReceipts() {
     }
     setPaying(true);
     try {
-      if (IS_LIVE_MODE && PAYMENTS_PROVIDER === "paystack") {
-        const res = await apiClient("/payments/initialize", {
-          method: "POST",
-          body: {
-            invoiceIds: selectedIds,
-            channels: [payMethod],
-            callbackUrl: `${window.location.origin}/dashboard/tenant/receipts`,
-          },
-        });
-        if (res?.authorizationUrl) {
-          window.location.href = res.authorizationUrl;
-          return;
-        }
-        throw new Error("Unable to start Paystack checkout. Please try again.");
-      }
-
-      const methodLabel =
-        payMethod === "card"
-          ? PAYMENTS_PROVIDER === "mock"
-            ? "Payment Card (Dev)"
-            : "Card"
-          : payMethod === "bank_transfer"
-            ? "Bank Transfer"
-            : "USSD";
-      for (const id of selectedIds) {
-        await rentService.recordPayment(id, {
-          paymentMethod: methodLabel,
-          paymentReference: `PAY-${Date.now()}`,
-        });
-      }
-      setIssuedReceipt({
-        amount: selectedTotal,
-        method: methodLabel,
-        date: new Date().toISOString(),
-        code: `LDL-${String(Date.now()).slice(-6)}`,
+      const res = await apiClient("/payments/initialize", {
+        method: "POST",
+        body: {
+          invoiceIds: selectedIds,
+          channels: [payMethod],
+          callbackUrl: `${window.location.origin}/dashboard/tenant/receipts`,
+        },
       });
-      setPayStep("success");
-      loadData();
+      if (res?.authorizationUrl) {
+        window.location.href = res.authorizationUrl;
+        return;
+      }
+      throw new Error("Unable to start Paystack checkout. Please try again.");
     } catch (e) {
       triggerToast(errorMessage(e, "Payment could not be processed."), "error");
     } finally {
@@ -472,25 +438,19 @@ export default function TenantReceipts() {
               value={payMethod}
               onChange={(e) => setPayMethod(e.target.value)}
               options={[
-                {
-                  value: "card",
-                  label: IS_LIVE_MODE && PAYMENTS_PROVIDER === "paystack"
-                    ? "Card (Paystack)"
-                    : "Card (Paystack Dev Checkout)",
-                },
-                { value: "bank_transfer", label: "Bank Transfer (Dedicated Virtual Account)" },
-                { value: "ussd", label: "USSD (*737# / *901#)" },
+                { value: "card", label: "Card (Paystack)" },
+                { value: "bank_transfer", label: "Bank Transfer (Paystack)" },
+                { value: "ussd", label: "USSD (Paystack)" },
               ]}
             />
             {payMethod === "bank_transfer" && (
-              <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-sm space-y-1">
-                <p className="text-xs text-[var(--lodale-ink-muted)]">Dedicated Tenancy Account</p>
-                <p className="font-mono font-bold text-base">9012345678 · Wema Bank (Lodale Escrow)</p>
+              <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs text-[var(--lodale-ink-muted)]">
+                Continue to Paystack checkout to generate your one-time transfer account details.
               </div>
             )}
             {payMethod === "ussd" && (
-              <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-sm">
-                Dial <span className="font-mono font-bold">*737*2*{Math.round(selectedTotal)}#</span> to complete payment.
+              <div className="rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 text-xs text-[var(--lodale-ink-muted)]">
+                Continue to Paystack checkout to select your bank and receive your live USSD code.
               </div>
             )}
             <p className="text-right font-bold tabular-nums">Total: {formatNaira(selectedTotal)}</p>

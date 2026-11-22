@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, Lock, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Lock, ShieldAlert } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, Modal } from "../components/ui";
 import { Logo } from "../components/Logo";
 import AuthShowcase from "../components/AuthShowcase";
 import { authService } from "../services/authService";
 import { userService } from "../services/userService";
-import { IS_MOCK_MODE } from "../lib/mode";
 import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
 import { redirectPathForRole } from "../utils/roleRedirect";
 import { triggerToast } from "../context/ToastContext";
@@ -26,23 +25,6 @@ export default function Login() {
 
   const [restorationFeeInfo, setRestorationFeeInfo] = useState(null);
   const [isPayingFee, setIsPayingFee] = useState(false);
-  const [demoPanelOpen, setDemoPanelOpen] = useState(false);
-  const [demoAccounts, setDemoAccounts] = useState([]);
-
-  useEffect(() => {
-    if (!IS_MOCK_MODE) return;
-    let active = true;
-    import("../lib/demoStore")
-      .then((mod) => {
-        if (active && Array.isArray(mod.DEMO_ACCOUNTS)) {
-          setDemoAccounts(mod.DEMO_ACCOUNTS);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const persistSession = (res) => {
     const u = res?.user || {};
@@ -108,34 +90,6 @@ export default function Login() {
         return;
       }
       setInlineError(errorMessage(apiErr, "Unable to sign in. Check your email and password."));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoLogin = async (account) => {
-    const demoPass = "Demo@1234";
-    setEmail(account.email);
-    setPassword(demoPass);
-    setLoading(true);
-    setInlineError("");
-    try {
-      const res = await authService.signIn({
-        email: account.email,
-        password: demoPass,
-      });
-      if (res?.user) {
-        const role = persistSession(res);
-        if (role === "landlord") {
-          navigate("/fee-disclosure", { replace: true });
-          return;
-        }
-        navigate(redirectPathForRole(role), { replace: true });
-        return;
-      }
-      setInlineError("Unable to sign in with demo account.");
-    } catch (apiErr) {
-      setInlineError(errorMessage(apiErr, "Unable to sign in with demo account."));
     } finally {
       setLoading(false);
     }
@@ -225,23 +179,6 @@ export default function Login() {
               </form>
             </CardContent>
           </Card>
-
-          {IS_MOCK_MODE && demoAccounts.length > 0 && (
-            <div className="flex justify-center">
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={loading}
-                onClick={() => {
-                  const adminAcc = demoAccounts.find((a) => a.role === "admin");
-                  if (adminAcc) handleDemoLogin(adminAcc);
-                }}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Demo Admin Sign In
-              </Button>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -322,38 +259,6 @@ export default function Login() {
               Create account
             </Link>
           </p>
-
-          {IS_MOCK_MODE && demoAccounts.length > 0 && (
-            <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setDemoPanelOpen((o) => !o)}
-                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--lodale-primary)]" />
-                  <span>Demo accounts</span>
-                </span>
-                {demoPanelOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-              </button>
-              {demoPanelOpen && (
-                <div className="border-t border-[var(--lodale-border)] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {demoAccounts.map((acc) => (
-                    <button
-                      key={acc.key}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleDemoLogin(acc)}
-                      className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-left hover:border-[var(--lodale-primary)] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <p className="text-xs font-semibold text-[var(--lodale-ink)]">{acc.label}</p>
-                      <p className="text-[11px] text-[var(--lodale-ink-muted)] truncate">{acc.subtitle}</p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </main>
 

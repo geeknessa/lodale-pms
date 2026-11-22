@@ -24,7 +24,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   Switch,
@@ -32,7 +31,7 @@ import {
 import { useTheme } from "../../context/ThemeContext";
 import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
-import { saveLandlordSettingsSection } from "../../services/mock/settingsMock";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 const SECTIONS = [
@@ -73,10 +72,14 @@ export default function TenantSettings() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [prof, leases] = await Promise.all([
+      const [prof, leases, settingsRes] = await Promise.all([
         profileService.getMyProfile().catch(() => ({})),
         leaseService.getMyLeases().catch(() => []),
+        apiClient("/profile/settings").catch(() => ({ settings: {} })),
       ]);
+      const notifExtras = settingsRes?.settings?.notifications;
+      if (notifExtras?.channels) setChannels((prev) => ({ ...prev, ...notifExtras.channels }));
+      if (notifExtras?.reminderTiming) setReminderTiming(String(notifExtras.reminderTiming));
       const fullName = [prof.first_name || prof.firstName, prof.last_name || prof.lastName].filter(Boolean).join(" ").trim();
       setAccount((a) => ({
         ...a,
@@ -230,7 +233,6 @@ export default function TenantSettings() {
                 <CardHeader>
                   <CardTitle>Notifications</CardTitle>
                   <div className="flex items-center gap-2">
-                    <PreviewTag />
                     {savedSection === "notifications" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
                   </div>
                 </CardHeader>
@@ -265,8 +267,15 @@ export default function TenantSettings() {
                   <div className="flex justify-end">
                     <Button
                       onClick={async () => {
-                        await saveLandlordSettingsSection("tenant_notifications", { channels, reminderTiming });
-                        markSaved("notifications");
+                        try {
+                          await apiClient("/profile/settings", {
+                            method: "PUT",
+                            body: { section: "notifications", data: { channels, reminderTiming } },
+                          });
+                          markSaved("notifications");
+                        } catch (e) {
+                          triggerToast(errorMessage(e, "Failed to save notification settings."), "error");
+                        }
                       }}
                     >
                       Save Notifications

@@ -13,7 +13,6 @@ import PageLoader from "./components/PageLoader";
 import RequireRole from "./components/RequireRole";
 import DashboardLayout from "./layouts/DashboardLayout";
 import LiveServerGate from "./components/LiveServerGate";
-import { IS_MOCK_MODE } from "./lib/mode";
 import { checkStorageVersion } from "./lib/resetApp";
 
 const GuestDashboard = lazy(() => import("./pages/GuestDashboard"));
@@ -68,7 +67,6 @@ const ManagerFinanceOverview = lazy(() => import("./pages/ManagerDashboard/Manag
 const ManagerSettings = lazy(() => import("./pages/ManagerDashboard/ManagerSettings"));
 const ManagerProfile = lazy(() => import("./pages/ManagerDashboard/ManagerProfile"));
 const NotificationsPage = lazy(() => import("./pages/shared/NotificationsPage"));
-const OutboxPage = lazy(() => import("./pages/dev/OutboxPage"));
 const LeasePrintPage = lazy(() => import("./pages/documents/LeasePrintPage"));
 const ReceiptPrintPage = lazy(() => import("./pages/documents/ReceiptPrintPage"));
 const FeeDisclosurePage = lazy(() => import("./pages/FeeDisclosurePage"));
@@ -264,7 +262,6 @@ export default function App() {
                     {import.meta.env.DEV && DevUiGallery && (
                       <Route path="/dev/ui" element={<DevUiGallery />} />
                     )}
-                    {IS_MOCK_MODE && <Route path="/dev/outbox" element={<OutboxPage />} />}
 
                     {/* Protected Routes */}
                     <Route

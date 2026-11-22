@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   CreditCard,
   FileSpreadsheet,
-  Flag,
   RefreshCw,
   RotateCcw,
   Wallet,
@@ -28,12 +27,6 @@ import {
   Table,
   Tabs,
 } from "../../components/ui";
-import {
-  listPlatformTransactions,
-  recordAuditLog,
-  updatePlatformTransaction,
-} from "../../services/mock/adminStore";
-import { IS_LIVE_MODE } from "../../lib/mode";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -91,32 +84,28 @@ export default function AdminPayments() {
   const [refundReason, setRefundReason] = useState("");
 
   const loadData = useCallback(async () => {
-    if (IS_LIVE_MODE) {
-      try {
-        const [txRes, revRes, refRes] = await Promise.all([
-          apiClient("/admin/transactions").catch(() => []),
-          apiClient("/admin/revenue").catch(() => null),
-          apiClient("/refunds").catch(() => []),
-        ]);
-        const normalized = (Array.isArray(txRes) ? txRes : []).map((t) => ({
-          ...t,
-          amount: t.amount_kobo != null ? Number(t.amount_kobo) / 100 : Number(t.amount || 0),
-          platformFee: t.platform_fee_kobo != null ? Number(t.platform_fee_kobo) / 100 : undefined,
-          landlordNet: t.landlord_net_kobo != null ? Number(t.landlord_net_kobo) / 100 : undefined,
-          method: t.channel || t.method || "paystack",
-          date: t.verified_at || t.created_at || t.date,
-          partnerRef: t.provider_ref || t.reference,
-          refundStatus: t.refund_status || t.refundStatus || "none",
-        }));
-        setTransactions(normalized);
-        setRevenueSummary(revRes);
-        setRefundRequests(Array.isArray(refRes) ? refRes : []);
-        return;
-      } catch {
-        // fall through
-      }
+    try {
+      const [txRes, revRes, refRes] = await Promise.all([
+        apiClient("/admin/transactions").catch(() => []),
+        apiClient("/admin/revenue").catch(() => null),
+        apiClient("/refunds").catch(() => []),
+      ]);
+      const normalized = (Array.isArray(txRes) ? txRes : []).map((t) => ({
+        ...t,
+        amount: t.amount_kobo != null ? Number(t.amount_kobo) / 100 : Number(t.amount || 0),
+        platformFee: t.platform_fee_kobo != null ? Number(t.platform_fee_kobo) / 100 : undefined,
+        landlordNet: t.landlord_net_kobo != null ? Number(t.landlord_net_kobo) / 100 : undefined,
+        method: t.channel || t.method || "paystack",
+        date: t.verified_at || t.created_at || t.date,
+        partnerRef: t.provider_ref || t.reference,
+        refundStatus: t.refund_status || t.refundStatus || "none",
+      }));
+      setTransactions(normalized);
+      setRevenueSummary(revRes);
+      setRefundRequests(Array.isArray(refRes) ? refRes : []);
+    } catch {
+      setTransactions([]);
     }
-    setTransactions(listPlatformTransactions());
   }, []);
 
   useEffect(() => {
@@ -216,11 +205,7 @@ export default function AdminPayments() {
         t.partnerRef,
       ]),
     ]);
-    if (IS_LIVE_MODE) {
-      await apiClient("/admin/transactions/export-csv", { method: "POST" }).catch(() => { });
-    } else {
-      recordAuditLog({ action: "Export platform transactions CSV", target: `${transactions.length} rows` });
-    }
+    await apiClient("/admin/transactions/export-csv", { method: "POST" }).catch(() => {});
     triggerToast("Transactions & fee ledger CSV downloaded (audited).", "success");
   };
 
@@ -399,26 +384,18 @@ export default function AdminPayments() {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => {
-                  const next = updatePlatformTransaction(selected.id, { disputed: !selected.disputed }, "Toggle transaction dispute");
-                  setTransactions(next);
-                  setSelected(null);
-                  triggerToast("Dispute flag updated.", "info");
+                onClick={async () => {
+                  try {
+                    const res = await apiClient(`/payments/${encodeURIComponent(selected.reference)}/status`);
+                    triggerToast(`Status checked: ${res?.status || selected.status}`, "info");
+                    await loadData();
+                    setSelected(null);
+                  } catch (e) {
+                    triggerToast(e.message || "Unable to verify status with Paystack.", "error");
+                  }
                 }}
               >
-                <Flag className="h-3.5 w-3.5" /> {selected.disputed ? "Clear Dispute" : "Flag Dispute"}
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  const next = updatePlatformTransaction(selected.id, { status: "success" }, "Reconcile transaction");
-                  setTransactions(next);
-                  setSelected(null);
-                  triggerToast("Transaction reconciled.", "success");
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5" /> Reconcile
+                <RefreshCw className="h-3.5 w-3.5" /> Verify Status
               </Button>
               <Button size="sm" variant="danger" onClick={() => setRefundOpen(true)}>
                 <RotateCcw className="h-3.5 w-3.5" /> Request Refund
@@ -463,25 +440,19 @@ export default function AdminPayments() {
               variant="danger"
               onClick={async () => {
                 if (!selected || !refundReason.trim()) return;
-                if (IS_LIVE_MODE) {
+                try {
                   await apiClient(`/admin/transactions/${selected.id}/refund`, {
                     method: "POST",
                     body: { reason: refundReason.trim() },
-                  }).catch(() => { });
+                  });
                   await loadData();
-                } else {
-                  const next = updatePlatformTransaction(
-                    selected.id,
-                    { refundStatus: "pending_second_admin" },
-                    "Request refund (awaiting 2nd admin)",
-                    refundReason.trim()
-                  );
-                  setTransactions(next);
+                  setRefundOpen(false);
+                  setRefundReason("");
+                  setSelected(null);
+                  triggerToast("Refund requested — awaiting 2nd-admin approval.", "info");
+                } catch (e) {
+                  triggerToast(e.message || "Failed to request refund.", "error");
                 }
-                setRefundOpen(false);
-                setRefundReason("");
-                setSelected(null);
-                triggerToast("Refund processed and proportional fee reversal recorded.", "info");
               }}
             >
               Submit Refund Request

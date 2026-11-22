@@ -28,7 +28,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   Switch,
@@ -36,10 +35,6 @@ import {
 import { useTheme } from "../../context/ThemeContext";
 import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
-import {
-  getLandlordSettingsExtras,
-  saveLandlordSettingsSection,
-} from "../../services/mock/settingsMock";
 import { triggerToast } from "../../context/ToastContext";
 import { apiClient } from "../../lib/apiClient";
 
@@ -153,13 +148,14 @@ export default function Settings() {
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
-      const [prof, extras, leases, discRes, ackRes] = await Promise.all([
+      const [prof, settingsRes, leases, discRes, ackRes] = await Promise.all([
         profileService.getMyProfile().catch(() => ({})),
-        getLandlordSettingsExtras(),
+        apiClient("/profile/settings").catch(() => ({ settings: {} })),
         leaseService.getMyLeases().catch(() => []),
         apiClient("/fees/disclosure").catch(() => null),
         apiClient("/fees/acknowledgements").catch(() => ({ acknowledgements: [] })),
       ]);
+      const extras = settingsRes?.settings || {};
 
       if (discRes) {
         const bps = Number(discRes.feeBps ?? 300);
@@ -186,24 +182,24 @@ export default function Settings() {
         lastName: prof.last_name || prof.lastName || "",
         phone: prof.phone || prof.phone_number || "",
         email: prof.email || sessionStorage.getItem("lastLoggedInEmail") || "",
-        twoFactor: Boolean(extras?.account?.twoFactor),
+        twoFactor: Boolean(extras?.verification_extras?.twoFactor),
       }));
       setNinInfo({
         lockedName: fullName || prof.name || "Verified Landlord",
         verifiedAt: prof.nin_verified_at || prof.created_at || new Date().toISOString(),
       });
       setPayouts({
-        bankName: prof.bank_name || extras?.payouts?.bankName || "",
-        accountNumber: prof.bank_account_number || extras?.payouts?.accountNumber || "",
-        accountName: prof.bank_account_name || extras?.payouts?.accountName || fullName,
+        bankName: prof.bank_name || "",
+        accountNumber: prof.bank_account_number || "",
+        accountName: prof.bank_account_name || fullName,
       });
       if (extras?.notifications) {
         if (extras.notifications.matrix) setNotifMatrix(extras.notifications.matrix);
         setReminderDaysBefore(extras.notifications.reminderDaysBefore || "7");
         setOverdueCadence(extras.notifications.overdueCadence || "every_3_days");
       }
-      if (extras?.rentRules) setRentRules(extras.rentRules);
-      if (extras?.branding) setBranding(extras.branding);
+      if (extras?.rent_rules) setRentRules((prev) => ({ ...prev, ...extras.rent_rules }));
+      if (extras?.invoice_branding) setBranding((prev) => ({ ...prev, ...extras.invoice_branding }));
 
       const active = (Array.isArray(leases) ? leases : []).filter((l) =>
         ["active", "signed", "fully_signed"].includes(String(l.status || "").toLowerCase())
@@ -233,7 +229,20 @@ export default function Settings() {
         phone: account.phone,
         email: account.email,
       });
-      await saveLandlordSettingsSection("account", { twoFactor: account.twoFactor });
+      if (account.currentPassword && account.newPassword) {
+        await apiClient("/users/me/change-password", {
+          method: "PUT",
+          body: {
+            currentPassword: account.currentPassword,
+            newPassword: account.newPassword,
+          },
+        });
+        setAccount((a) => ({ ...a, currentPassword: "", newPassword: "" }));
+      }
+      await apiClient("/profile/settings", {
+        method: "PUT",
+        body: { section: "verification_extras", data: { twoFactor: account.twoFactor } },
+      });
       markSaved("account");
     } catch (err) {
       triggerToast(errorMessage(err, "Failed to save account settings."), "error");
@@ -251,7 +260,6 @@ export default function Settings() {
         bank_account_number: payouts.accountNumber,
         bank_account_name: payouts.accountName,
       });
-      await saveLandlordSettingsSection("payouts", payouts);
       setReauthOpen(false);
       setReauthPassword("");
       markSaved("payouts");
@@ -339,7 +347,6 @@ export default function Settings() {
                           <p className="text-sm font-semibold text-[var(--lodale-ink)]">Two-factor authentication</p>
                           <p className="text-xs text-[var(--lodale-ink-muted)]">Require a one-time code when signing in.</p>
                         </div>
-                        <PreviewTag />
                       </div>
                       <Switch checked={account.twoFactor} onChange={(val) => setAccount((a) => ({ ...a, twoFactor: val }))} />
                     </div>
@@ -390,7 +397,6 @@ export default function Settings() {
                 <CardHeader>
                   <CardTitle>Notifications</CardTitle>
                   <div className="flex items-center gap-2">
-                    <PreviewTag />
                     {savedSection === "notifications" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
                   </div>
                 </CardHeader>
@@ -455,12 +461,22 @@ export default function Settings() {
                   <div className="flex justify-end">
                     <Button
                       onClick={async () => {
-                        await saveLandlordSettingsSection("notifications", {
-                          matrix: notifMatrix,
-                          reminderDaysBefore,
-                          overdueCadence,
-                        });
-                        markSaved("notifications");
+                        try {
+                          await apiClient("/profile/settings", {
+                            method: "PUT",
+                            body: {
+                              section: "notifications",
+                              data: {
+                                matrix: notifMatrix,
+                                reminderDaysBefore,
+                                overdueCadence,
+                              },
+                            },
+                          });
+                          markSaved("notifications");
+                        } catch (e) {
+                          triggerToast(errorMessage(e, "Failed to save notification settings."), "error");
+                        }
                       }}
                     >
                       Save Notifications
@@ -475,7 +491,6 @@ export default function Settings() {
                 <CardHeader>
                   <CardTitle>Rent Rules</CardTitle>
                   <div className="flex items-center gap-2">
-                    <PreviewTag />
                     {savedSection === "rent-rules" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
                   </div>
                 </CardHeader>
@@ -497,8 +512,15 @@ export default function Settings() {
                   <div className="flex justify-end">
                     <Button
                       onClick={async () => {
-                        await saveLandlordSettingsSection("rentRules", rentRules);
-                        markSaved("rent-rules");
+                        try {
+                          await apiClient("/profile/settings", {
+                            method: "PUT",
+                            body: { section: "rent_rules", data: rentRules },
+                          });
+                          markSaved("rent-rules");
+                        } catch (e) {
+                          triggerToast(errorMessage(e, "Failed to save rent rules."), "error");
+                        }
                       }}
                     >
                       Save Rent Rules
@@ -601,7 +623,6 @@ export default function Settings() {
                 <CardHeader>
                   <CardTitle>Invoice Branding</CardTitle>
                   <div className="flex items-center gap-2">
-                    <PreviewTag />
                     {savedSection === "branding" && <Badge variant="verified"><Check className="h-3 w-3" /> Saved</Badge>}
                   </div>
                 </CardHeader>
@@ -633,8 +654,15 @@ export default function Settings() {
                   <div className="flex justify-end">
                     <Button
                       onClick={async () => {
-                        await saveLandlordSettingsSection("branding", branding);
-                        markSaved("branding");
+                        try {
+                          await apiClient("/profile/settings", {
+                            method: "PUT",
+                            body: { section: "invoice_branding", data: branding },
+                          });
+                          markSaved("branding");
+                        } catch (e) {
+                          triggerToast(errorMessage(e, "Failed to save invoice branding."), "error");
+                        }
                       }}
                     >
                       Save Branding

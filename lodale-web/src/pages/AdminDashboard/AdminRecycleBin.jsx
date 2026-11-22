@@ -15,7 +15,7 @@ import {
   Tabs,
 } from "../../components/ui";
 import { adminService } from "../../services/adminService";
-import { recordAuditLog } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function daysLeftOf30(deletedAt) {
@@ -73,7 +73,6 @@ export default function AdminRecycleBin({ embedded = false }) {
   const handleRestore = async (row) => {
     try {
       await adminService.restoreRecycleBinItem(row.type, row.id);
-      recordAuditLog({ action: `Restore ${row.type} from Recycle Bin`, target: row.name });
       triggerToast(`${row.name} restored.`, "success");
       loadData();
     } catch (e) {
@@ -81,17 +80,17 @@ export default function AdminRecycleBin({ embedded = false }) {
     }
   };
 
-  const handlePurge = () => {
+  const handlePurge = async () => {
     if (!purgeTarget) return;
-    recordAuditLog({
-      action: `Permanently delete ${purgeTarget.type}`,
-      target: purgeTarget.name,
-      reason: purgeReason.trim() || "Retention purge",
-    });
-    triggerToast(`${purgeTarget.name} permanently deleted. Financial records remain preserved.`, "info");
-    setPurgeTarget(null);
-    setPurgeReason("");
-    loadData();
+    try {
+      await apiClient("/admin/recycle-bin/purge", { method: "POST" });
+      triggerToast(`Expired recycle bin items purged. Financial records remain preserved.`, "info");
+      setPurgeTarget(null);
+      setPurgeReason("");
+      loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Failed to purge expired items."), "error");
+    }
   };
 
   return (

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft, MailCheck } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, PreviewTag } from "../components/ui";
 import AuthShowcase from "../components/AuthShowcase";
-import { requestPasswordReset } from "../services/mock/authRecoveryMock";
+import { apiClient } from "../lib/apiClient";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -20,7 +20,7 @@ export default function ForgotPassword() {
     setLoading(true);
     setErr("");
     try {
-      await requestPasswordReset(email.trim());
+      await apiClient("/auth/forgot-password", { method: "POST", body: { email: email.trim() } });
       setSent(true);
     } catch (eSubmit) {
       setErr(errorMessage(eSubmit, "Unable to send reset instructions."));
@@ -52,10 +52,7 @@ export default function ForgotPassword() {
                     If an account exists for <strong>{email}</strong>, we sent a password reset link.
                   </p>
                   <div className="pt-2 flex flex-col gap-2">
-                    <Link to="/reset-password?token=demo" className="text-sm font-semibold text-[var(--lodale-primary)] hover:underline">
-                      Open reset password screen
-                    </Link>
-                    <Link to="/login" className="text-xs text-[var(--lodale-ink-muted)] hover:underline">
+                    <Link to="/login" className="text-sm font-semibold text-[var(--lodale-primary)] hover:underline">
                       Back to sign in
                     </Link>
                   </div>

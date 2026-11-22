@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import NotificationPreferencesPanel from "../../components/NotificationPreferencesPanel";
 import { useSearchParams } from "react-router-dom";
-import { API_BASE_URL, IS_LIVE_MODE, PAYMENTS_PROVIDER } from "../../lib/mode";
+import { API_BASE_URL, PAYMENTS_PROVIDER } from "../../lib/mode";
 import {
   Check,
   CreditCard,
@@ -28,21 +28,31 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   Switch,
 } from "../../components/ui";
-import {
-  approvePendingPlatformSetting,
-  DEFAULT_FEES_SETTING,
-  getPlatformSettings,
-  recordAuditLog,
-  rollbackPlatformSetting,
-  savePlatformSetting,
-} from "../../services/mock/adminStore";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 import AdminRecycleBin from "./AdminRecycleBin";
+
+const DEFAULT_FEES_SETTING = {
+  version: 1,
+  platform_fee_bps: 300,
+  fee_line_types: ["rent"],
+  paystack_fee_bearer: "account",
+  disclosure_template:
+    "Lodale takes {fee}% of every rent payment collected through Lodale. The tenant pays the full invoice amount and the fee is deducted from your payout before settlement.\n\nExample: on a rent payment of ₦1,000,000, the Lodale fee is {example_fee} and you receive {example_net}.\n\nAll rent and tenancy fees must be paid through Lodale.",
+};
+
+const INITIAL_SETTINGS = {
+  autoApproval: { current: { maxRentNgn: 15000000, requireVerifiedLandlord: true, requireOwnershipProof: false, bannedWords: ["wire transfer only", "urgent distress", "crypto only"] }, versions: [] },
+  verification: { current: { maxNinLookupsPerDay: 3, docExpiryDays: 14, allowAlternativeId: true }, versions: [] },
+  fees: { current: { ...DEFAULT_FEES_SETTING }, versions: [] },
+  paymentPartner: { current: { provider: "Paystack Nigeria", settlementWindowHours: 24 }, versions: [] },
+  notifications: { current: { emailFooter: "Lodale Verified Rentals · Nigeria", smsSenderId: "LODALE" }, versions: [] },
+  legal: { current: { termsVersion: "v2.4", noticeDaysDefault: 30 }, versions: [] },
+  adminRoles: { current: { requireDualApprovalForRiskyChanges: true, twoFactorRequired: false }, versions: [] },
+};
 
 const SECTIONS = [
   { id: "autoApproval", label: "Listing rules", icon: Sliders, risky: true },
@@ -79,7 +89,8 @@ export default function AdminSettings() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") === "recycle-bin" ? "recycleBin" : "autoApproval";
   const [tab, setTab] = useState(initialTab);
-  const [settings, setSettings] = useState(getPlatformSettings);
+  const [settings, setSettings] = useState(INITIAL_SETTINGS);
+  const [adminRoster, setAdminRoster] = useState([]);
   const [savedFlag, setSavedFlag] = useState("");
   const [dirty, setDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState(null);
@@ -87,18 +98,15 @@ export default function AdminSettings() {
   const [legalModal, setLegalModal] = useState(null);
   const [legalDraft, setLegalDraft] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteFirstName, setInviteFirstName] = useState("");
+  const [inviteLastName, setInviteLastName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState("Compliance Officer");
+  const [inviteRole, setInviteRole] = useState("support");
+  const [invitingAdmin, setInvitingAdmin] = useState(false);
   const [serverHealth, setServerHealth] = useState(null);
   const [healthLoading, setHealthLoading] = useState(false);
 
   const loadServerHealth = async (showToast = false) => {
-    if (!IS_LIVE_MODE) {
-      if (showToast) {
-        triggerToast(`Running in mock mode (payments: ${PAYMENTS_PROVIDER}).`, "info");
-      }
-      return;
-    }
     setHealthLoading(true);
     try {
       const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
@@ -121,31 +129,38 @@ export default function AdminSettings() {
     }
   };
 
+  const loadAdminRoster = () => {
+    apiClient("/admin/admins")
+      .then((rows) => {
+        if (Array.isArray(rows)) setAdminRoster(rows);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
-    if (IS_LIVE_MODE) {
-      loadServerHealth(false);
-      apiClient("/admin/settings")
-        .then((rows) => {
-          if (!Array.isArray(rows)) return;
-          setSettings((prev) => {
-            const next = { ...prev };
-            for (const r of rows) {
-              next[r.section] = {
-                current: r.current_value || {},
-                versions: (r.versions || []).map((v, idx) => ({
-                  id: v.id || `ver-${idx}`,
-                  savedAt: v.savedAt || r.updated_at,
-                  data: v.value || v.data || {},
-                  status: "applied",
-                })),
-                pendingChange: r.pending_change || null,
-              };
-            }
-            return next;
-          });
-        })
-        .catch(() => { });
-    }
+    loadServerHealth(false);
+    loadAdminRoster();
+    apiClient("/admin/settings")
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        setSettings((prev) => {
+          const next = { ...prev };
+          for (const r of rows) {
+            next[r.section] = {
+              current: r.current_value || {},
+              versions: (r.versions || []).map((v, idx) => ({
+                id: v.id || `ver-${idx}`,
+                savedAt: v.savedAt || r.updated_at,
+                data: v.value || v.data || {},
+                status: "applied",
+              })),
+              pendingChange: r.pending_change || null,
+            };
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
   }, []);
 
   const sectionMeta = SECTIONS.find((s) => s.id === tab);
@@ -200,115 +215,83 @@ export default function AdminSettings() {
   };
 
   const handleSave = async () => {
-    if (IS_LIVE_MODE) {
-      try {
-        const res = await apiClient(`/admin/settings/${tab}`, {
-          method: "PUT",
-          body: { value: currentSec.current },
-        });
-        setSettings((prev) => ({
-          ...prev,
-          [tab]: {
-            current: res.current_value || currentSec.current,
-            versions: (res.versions || []).map((v, idx) => ({
-              id: v.id || `ver-${idx}`,
-              savedAt: v.savedAt || new Date().toISOString(),
-              data: v.value || v.data || {},
-              status: "applied",
-            })),
-            pendingChange: res.pending_change || null,
-          },
-        }));
-        setSavedFlag(tab);
-        setDirty(false);
-        triggerToast(
-          res.requiresSecondAdmin || sectionMeta?.risky
-            ? "Change logged — awaiting second admin approval."
-            : "Platform setting saved.",
-          res.requiresSecondAdmin || sectionMeta?.risky ? "info" : "success"
-        );
-        return;
-      } catch (e) {
-        triggerToast(e.message || "Failed to save setting.", "error");
-        return;
-      }
+    try {
+      const res = await apiClient(`/admin/settings/${tab}`, {
+        method: "PUT",
+        body: { value: currentSec.current },
+      });
+      setSettings((prev) => ({
+        ...prev,
+        [tab]: {
+          current: res.current_value || currentSec.current,
+          versions: (res.versions || []).map((v, idx) => ({
+            id: v.id || `ver-${idx}`,
+            savedAt: v.savedAt || new Date().toISOString(),
+            data: v.value || v.data || {},
+            status: "applied",
+          })),
+          pendingChange: res.pending_change || null,
+        },
+      }));
+      setSavedFlag(tab);
+      setDirty(false);
+      triggerToast(
+        res.requiresSecondAdmin || sectionMeta?.risky
+          ? "Change logged — awaiting second admin approval."
+          : "Platform setting saved.",
+        res.requiresSecondAdmin || sectionMeta?.risky ? "info" : "success"
+      );
+    } catch (e) {
+      triggerToast(e.message || "Failed to save setting.", "error");
     }
-    if (tab === "templatesLegal") {
-      savePlatformSetting("notifications", settings.notifications?.current || {}, "Templates update", false);
-      const next = savePlatformSetting("legal", settings.legal?.current || {}, "Legal update", true);
-      setSettings(next);
-    } else {
-      const next = savePlatformSetting(tab, currentSec.current, "Admin settings update", Boolean(sectionMeta?.risky));
-      setSettings(next);
-    }
-    setSavedFlag(tab);
-    setDirty(false);
-    triggerToast(
-      sectionMeta?.risky ? "Change logged — awaiting second admin approval." : "Platform setting saved.",
-      sectionMeta?.risky ? "info" : "success"
-    );
   };
 
   const handleApprovePending = async () => {
-    if (IS_LIVE_MODE) {
-      try {
-        const res = await apiClient(`/admin/settings/${tab}`, {
-          method: "PUT",
-          body: { value: currentSec.pendingChange?.value || currentSec.current, approvePending: true },
-        });
-        setSettings((prev) => ({
-          ...prev,
-          [tab]: {
-            current: res.current_value || currentSec.current,
-            versions: (res.versions || []).map((v, idx) => ({
-              id: v.id || `ver-${idx}`,
-              savedAt: v.savedAt || new Date().toISOString(),
-              data: v.value || v.data || {},
-              status: "approved_by_2nd_admin",
-            })),
-            pendingChange: null,
-          },
-        }));
-        triggerToast("Second admin approval recorded and version incremented.", "success");
-        return;
-      } catch (e) {
-        triggerToast(e.message || "A second, different admin must approve this change.", "error");
-        return;
-      }
+    try {
+      const res = await apiClient(`/admin/settings/${tab}`, {
+        method: "PUT",
+        body: { value: currentSec.pendingChange?.value || currentSec.current, approvePending: true },
+      });
+      setSettings((prev) => ({
+        ...prev,
+        [tab]: {
+          current: res.current_value || currentSec.current,
+          versions: (res.versions || []).map((v, idx) => ({
+            id: v.id || `ver-${idx}`,
+            savedAt: v.savedAt || new Date().toISOString(),
+            data: v.value || v.data || {},
+            status: "approved_by_2nd_admin",
+          })),
+          pendingChange: null,
+        },
+      }));
+      triggerToast("Second admin approval recorded and version incremented.", "success");
+    } catch (e) {
+      triggerToast(e.message || "A second, different admin must approve this change.", "error");
     }
-    const next = approvePendingPlatformSetting(tab);
-    setSettings(next);
-    triggerToast("Second admin approval recorded and version incremented.", "success");
   };
 
-  const handleRollback = async (versionId) => {
+  const handleRollback = async () => {
     const targetSec = tab === "templatesLegal" ? "legal" : tab;
-    if (IS_LIVE_MODE) {
-      try {
-        const res = await apiClient(`/admin/settings/${targetSec}/rollback`, { method: "POST" });
-        setSettings((prev) => ({
-          ...prev,
-          [targetSec]: {
-            current: res.current_value || {},
-            versions: (res.versions || []).map((v, idx) => ({
-              id: v.id || `ver-${idx}`,
-              savedAt: v.savedAt || new Date().toISOString(),
-              data: v.value || v.data || {},
-              status: "applied",
-            })),
-            pendingChange: null,
-          },
-        }));
-        triggerToast("Rolled back to previous version.", "info");
-        return;
-      } catch (e) {
-        triggerToast(e.message || "Rollback failed.", "error");
-        return;
-      }
+    try {
+      const res = await apiClient(`/admin/settings/${targetSec}/rollback`, { method: "POST" });
+      setSettings((prev) => ({
+        ...prev,
+        [targetSec]: {
+          current: res.current_value || {},
+          versions: (res.versions || []).map((v, idx) => ({
+            id: v.id || `ver-${idx}`,
+            savedAt: v.savedAt || new Date().toISOString(),
+            data: v.value || v.data || {},
+            status: "applied",
+          })),
+          pendingChange: null,
+        },
+      }));
+      triggerToast("Rolled back to previous version.", "info");
+    } catch (e) {
+      triggerToast(e.message || "Rollback failed.", "error");
     }
-    const next = rollbackPlatformSetting(targetSec, versionId);
-    setSettings(next);
-    triggerToast("Rolled back to selected version.", "info");
   };
 
   return (
@@ -316,7 +299,6 @@ export default function AdminSettings() {
       <PageHeader
         title="Settings"
         description="Configure listing rules, verification, payment partner, templates, admin roles, and recycle bin."
-        actions={<PreviewTag />}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -526,21 +508,17 @@ export default function AdminSettings() {
                       <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3.5 space-y-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-[var(--lodale-ink)]">Runtime Payment Status</span>
-                          {IS_LIVE_MODE ? (
-                            <Badge variant={serverHealth?.paystack?.configured ? "verified" : "warning"}>
-                              {serverHealth?.paystack?.configured
-                                ? `Paystack ${serverHealth.paystack.mode || "configured"}`
-                                : "Paystack not configured"}
-                            </Badge>
-                          ) : (
-                            <Badge variant="neutral">Mock mode</Badge>
-                          )}
+                          <Badge variant={serverHealth?.paystack?.configured ? "verified" : "warning"}>
+                            {serverHealth?.paystack?.configured
+                              ? `Paystack ${serverHealth.paystack.mode || "configured"}`
+                              : "Paystack not configured"}
+                          </Badge>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[var(--lodale-ink-muted)]">
                           <div>
                             <span className="block text-[11px]">Backend provider</span>
                             <span className="font-semibold text-[var(--lodale-ink)]">
-                              {IS_LIVE_MODE ? serverHealth?.payments || "checking..." : "mock"}
+                              {serverHealth?.payments || "checking..."}
                             </span>
                           </div>
                           <div>
@@ -550,7 +528,7 @@ export default function AdminSettings() {
                           <div>
                             <span className="block text-[11px]">Identity provider</span>
                             <span className="font-semibold text-[var(--lodale-ink)]">
-                              {IS_LIVE_MODE ? serverHealth?.identity || "checking..." : "mock"}
+                              {serverHealth?.identity || "checking..."}
                             </span>
                           </div>
                         </div>
@@ -614,19 +592,23 @@ export default function AdminSettings() {
                           </Button>
                         </div>
                         <div className="divide-y divide-[var(--lodale-border)] rounded-[12px] border border-[var(--lodale-border)] px-3">
-                          {(currentSec.current.admins || [
-                            { name: "Tunde Bakare", email: "admin@lodale.ng", role: "Super Admin" },
-                            { name: "Kemi Adeola", email: "compliance@lodale.ng", role: "Compliance Officer" },
-                            { name: "Yusuf Danjuma", email: "support@lodale.ng", role: "Support Lead" },
-                          ]).map((adm) => (
-                            <div key={adm.email} className="flex items-center justify-between py-2.5 text-xs">
-                              <div>
-                                <p className="font-semibold text-[var(--lodale-ink)]">{adm.name}</p>
-                                <p className="text-[var(--lodale-ink-muted)]">{adm.email}</p>
+                          {adminRoster.length === 0 ? (
+                            <p className="py-3 text-xs text-[var(--lodale-ink-muted)]">No admin accounts found.</p>
+                          ) : (
+                            adminRoster.map((adm) => (
+                              <div key={adm.id || adm.email} className="flex items-center justify-between py-2.5 text-xs">
+                                <div>
+                                  <p className="font-semibold text-[var(--lodale-ink)]">
+                                    {[adm.first_name, adm.last_name].filter(Boolean).join(" ") || adm.email}
+                                  </p>
+                                  <p className="text-[var(--lodale-ink-muted)]">{adm.email}</p>
+                                </div>
+                                <Badge variant="info" className="capitalize">
+                                  {adm.admin_role_level || "admin"}
+                                </Badge>
                               </div>
-                              <Badge variant="info">{adm.role}</Badge>
-                            </div>
-                          ))}
+                            ))
+                          )}
                         </div>
                       </div>
                     </>
@@ -686,7 +668,6 @@ export default function AdminSettings() {
               onClick={() => {
                 const key = legalModal === "Terms of Service" ? "termsBody" : "privacyBody";
                 updateDraftField(key, legalDraft);
-                recordAuditLog({ action: `Publish ${legalModal}`, target: "Legal Documents" });
                 setLegalModal(null);
                 triggerToast(`${legalModal} updated. Click Save Changes to publish version.`, "info");
               }}
@@ -712,24 +693,34 @@ export default function AdminSettings() {
           <>
             <Button variant="secondary" onClick={() => setInviteOpen(false)}>Cancel</Button>
             <Button
-              onClick={() => {
-                if (!inviteEmail.trim()) {
-                  triggerToast("Enter an email address.", "error");
+              loading={invitingAdmin}
+              onClick={async () => {
+                if (!inviteEmail.trim() || !inviteFirstName.trim() || !inviteLastName.trim()) {
+                  triggerToast("Enter first name, last name, and work email.", "error");
                   return;
                 }
-                const prevAdmins = currentSec.current.admins || [
-                  { name: "Tunde Bakare", email: "admin@lodale.ng", role: "Super Admin" },
-                  { name: "Kemi Adeola", email: "compliance@lodale.ng", role: "Compliance Officer" },
-                  { name: "Yusuf Danjuma", email: "support@lodale.ng", role: "Support Lead" },
-                ];
-                updateDraftField("admins", [
-                  ...prevAdmins,
-                  { name: inviteEmail.split("@")[0], email: inviteEmail.trim(), role: inviteRole },
-                ]);
-                recordAuditLog({ action: "Invite Admin", target: `${inviteEmail.trim()} (${inviteRole})` });
-                setInviteEmail("");
-                setInviteOpen(false);
-                triggerToast("Admin invite queued.", "success");
+                setInvitingAdmin(true);
+                try {
+                  await apiClient("/admin/admins/invite", {
+                    method: "POST",
+                    body: {
+                      email: inviteEmail.trim(),
+                      firstName: inviteFirstName.trim(),
+                      lastName: inviteLastName.trim(),
+                      roleLevel: inviteRole,
+                    },
+                  });
+                  setInviteEmail("");
+                  setInviteFirstName("");
+                  setInviteLastName("");
+                  setInviteOpen(false);
+                  loadAdminRoster();
+                  triggerToast("Admin invitation sent.", "success");
+                } catch (e) {
+                  triggerToast(e.message || "Failed to invite admin.", "error");
+                } finally {
+                  setInvitingAdmin(false);
+                }
               }}
             >
               Send Invite
@@ -738,16 +729,19 @@ export default function AdminSettings() {
         }
       >
         <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input id="inv-adm-fn" label="First Name" value={inviteFirstName} onChange={(e) => setInviteFirstName(e.target.value)} placeholder="Amina" />
+            <Input id="inv-adm-ln" label="Last Name" value={inviteLastName} onChange={(e) => setInviteLastName(e.target.value)} placeholder="Bello" />
+          </div>
           <Input id="inv-adm-email" label="Work Email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="auditor@lodale.ng" />
           <Select
             id="inv-adm-role"
-            label="Role"
+            label="Role Level"
             value={inviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
             options={[
-              { value: "Super Admin", label: "Super Admin" },
-              { value: "Compliance Officer", label: "Compliance Officer" },
-              { value: "Support Lead", label: "Support Lead" },
+              { value: "senior", label: "Senior Admin" },
+              { value: "support", label: "Support Admin" },
             ]}
           />
         </div>

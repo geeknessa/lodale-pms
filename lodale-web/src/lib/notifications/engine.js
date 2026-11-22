@@ -419,7 +419,7 @@ export function notifyInStoreWithClock(store, eventKey, payload = {}, options = 
         channel: ch,
         recipient_id: userId,
         recipient_name: user?.full_name || user?.name || userId,
-        recipient_contact: ch === "email" ? user?.email || "demo@lodale.ng" : user?.phone || "+2348000000000",
+        recipient_contact: ch === "email" ? user?.email || "" : user?.phone || "",
         event_key: eventKey,
         category: def.category,
         thread_id: payload.threadId || null,

@@ -1,52 +1,57 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Printer, QrCode, ShieldCheck } from "lucide-react";
 import { Logo } from "../../components/Logo";
-import { Button, Badge, formatDate, formatNaira } from "../../components/ui";
-import { getDemoStore } from "../../lib/demoStore";
+import { Button, Badge, formatDate, formatNaira, SkeletonCard } from "../../components/ui";
+import { apiClient } from "../../lib/apiClient";
 import { buildLeaseDocumentModel } from "../../lib/documents/leaseTemplate";
-import { safeGetItem } from "../../utils/safeStorage";
-
-function readUser() {
-  try {
-    const raw = safeGetItem("session", "lodale_user") || safeGetItem("local", "lodale_user");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function LeasePrintPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const user = readUser();
-  const store = getDemoStore();
+  const [loading, setLoading] = useState(true);
+  const [lease, setLease] = useState(null);
 
-  const lease = useMemo(
-    () => (store?.leases || []).find((l) => String(l.id) === String(id)),
-    [store, id]
-  );
-
-  const authorized = useMemo(() => {
-    if (!lease || !user) return false;
-    const role = String(user.role || user.primary_role || "").toLowerCase();
-    if (role === "admin") return true;
-    if (String(lease.tenant_id) === String(user.id)) return true;
-    if (String(lease.landlord_id) === String(user.id)) return true;
-    if (role === "manager") {
-      return (store?.managers || []).some(
-        (m) =>
-          String(m.userId || m.user_id) === String(user.id) &&
-          Array.isArray(m.propertyIds) &&
-          m.propertyIds.map(String).includes(String(lease.property_id))
-      );
-    }
-    return false;
-  }, [lease, user, store]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    apiClient(`/leases/${id}`)
+      .then((res) => {
+        if (!active) return;
+        const row = res?.lease || res || null;
+        if (row && row.id) {
+          setLease({
+            ...row,
+            property_name: row.property_name || row.property_title || "Property",
+            tenant_signed: Boolean(row.tenant_signed || row.tenant_signed_at),
+            landlord_signed: Boolean(row.landlord_signed || row.landlord_signed_at),
+          });
+        } else {
+          setLease(null);
+        }
+      })
+      .catch(() => {
+        if (active) setLease(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const model = useMemo(() => buildLeaseDocumentModel(lease), [lease]);
 
-  if (!lease || !authorized || !model) {
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[var(--lodale-bg)] flex items-center justify-center p-6">
+        <div className="w-full max-w-md"><SkeletonCard /></div>
+      </div>
+    );
+  }
+
+  if (!lease || !model) {
     return (
       <div className="min-h-screen bg-[var(--lodale-bg)] flex items-center justify-center p-6">
         <div className="max-w-md text-center space-y-3">

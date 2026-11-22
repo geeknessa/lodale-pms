@@ -20,12 +20,11 @@ import {
   errorMessage,
   Input,
   PageHeader,
-  PreviewTag,
   SkeletonCard,
 } from "../../components/ui";
 import { chatService } from "../../services/chatService";
 import { supportService } from "../../services/supportService";
-import { reportConversation, uploadChatAttachment } from "../../services/mock/chatAttachmentMock";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -140,6 +139,8 @@ export default function TenantChat() {
             senderId: String(m.sender_id || m.senderId || ""),
             text: m.message || m.text || "",
             at: m.created_at,
+            attachmentName: m.attachment_name || null,
+            attachmentUrl: m.attachment_url || null,
           }))
         );
       })
@@ -169,24 +170,41 @@ export default function TenantChat() {
   const handleAttach = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setPendingAttachment(await uploadChatAttachment(file));
+    try {
+      const uploaded = await chatService.uploadAttachment(file);
+      setPendingAttachment({
+        ...uploaded,
+        name: uploaded.fileName || file.name,
+      });
+    } catch (errUpload) {
+      triggerToast(errorMessage(errUpload, "Could not upload attachment (PDF, PNG, JPEG, WEBP up to 10MB)."), "error");
+    }
+    e.target.value = "";
   };
 
   const handleSend = async (e) => {
     e.preventDefault();
     if (!selectedConv) return;
-    const text = pendingAttachment
-      ? `${draft.trim() ? `${draft.trim()} ` : ""}[Attachment: ${pendingAttachment.name}]`
-      : draft.trim();
-    if (!text) return;
+    const text = draft.trim() || (pendingAttachment ? `Attachment: ${pendingAttachment.name}` : "");
+    if (!text && !pendingAttachment) return;
     setSending(true);
     try {
       if (selectedConv.isSupport) {
         await supportService.sendMessage(text);
         setSupportMessages((prev) => [...prev, { id: `local-${Date.now()}`, message: text, created_at: new Date().toISOString() }]);
       } else {
-        await chatService.sendMessage(selectedConv.id, text, selectedConv.propertyId);
-        setMessages((prev) => [...prev, { id: `local-${Date.now()}`, senderId: String(myId || "me"), text, at: new Date().toISOString() }]);
+        const sent = await chatService.sendMessage(selectedConv.id, text, selectedConv.propertyId, pendingAttachment);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: sent?.id || `local-${Date.now()}`,
+            senderId: String(myId || "me"),
+            text: sent?.message || text,
+            at: sent?.created_at || new Date().toISOString(),
+            attachmentName: sent?.attachment_name || pendingAttachment?.name || null,
+            attachmentUrl: sent?.attachment_url || pendingAttachment?.signedUrl || null,
+          },
+        ]);
       }
       setDraft("");
       setPendingAttachment(null);
@@ -280,20 +298,29 @@ export default function TenantChat() {
                         <Button
                           size="sm"
                           variant="secondary"
-                          onClick={() => {
-                            setLandlordAddedIds((p) => ({ ...p, [selectedConv.id]: true }));
-                            triggerToast("Landlord added to this conversation.", "success");
+                          onClick={async () => {
+                            try {
+                              await apiClient(`/chat/${selectedConv.id}/add-landlord`, { method: "POST" });
+                              setLandlordAddedIds((p) => ({ ...p, [selectedConv.id]: true }));
+                              triggerToast("Landlord added to this conversation.", "success");
+                            } catch (e) {
+                              triggerToast(errorMessage(e, "Unable to add landlord to chat."), "error");
+                            }
                           }}
                         >
                           <UserPlus className="h-3.5 w-3.5" /> Add landlord to this chat
                         </Button>
-                        <PreviewTag />
                       </div>
                     )}
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setMutedIds((m) => ({ ...m, [selectedConv.id]: !m[selectedConv.id] }))}
+                      onClick={async () => {
+                        if (!selectedConv.isSupport) {
+                          await apiClient(`/chat/${selectedConv.id}/mute`, { method: "POST" }).catch(() => {});
+                        }
+                        setMutedIds((m) => ({ ...m, [selectedConv.id]: !m[selectedConv.id] }));
+                      }}
                       aria-label="Mute"
                     >
                       {mutedIds[selectedConv.id] ? <Volume2 className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
@@ -322,6 +349,17 @@ export default function TenantChat() {
                             }`}
                           >
                             <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            {m.attachmentUrl && (
+                              <a
+                                href={m.attachmentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={`mt-1.5 inline-flex items-center gap-1 text-xs underline ${mine ? "text-white" : "text-[var(--lodale-primary)]"}`}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                <span>{m.attachmentName || "Download attachment"}</span>
+                              </a>
+                            )}
                             <div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-white/75" : "text-[var(--lodale-ink-muted)]"}`}>
                               <span>{formatTime(m.at)}</span>
                               {mine && <CheckCheck className="h-3 w-3" />}
@@ -341,7 +379,9 @@ export default function TenantChat() {
                         <FileText className="h-3.5 w-3.5 text-[var(--lodale-primary)]" />
                         {pendingAttachment.name}
                       </span>
-                      <PreviewTag />
+                      <button type="button" onClick={() => setPendingAttachment(null)} className="text-[var(--lodale-danger)] cursor-pointer">
+                        Remove
+                      </button>
                     </div>
                   )}
                   <div className="flex items-center gap-2">
@@ -368,10 +408,16 @@ export default function TenantChat() {
         onClose={() => setReportOpen(false)}
         onConfirm={async () => {
           if (!selectedConv) return;
-          await reportConversation({ partnerId: selectedConv.id, reason: reportReason || "Reported by tenant" });
-          triggerToast("Conversation reported.", "info");
-          setReportOpen(false);
-          setReportReason("");
+          try {
+            if (!selectedConv.isSupport) {
+              await chatService.reportConversation(selectedConv.id, reportReason || "Reported by tenant");
+            }
+            triggerToast("Conversation reported.", "info");
+            setReportOpen(false);
+            setReportReason("");
+          } catch (e) {
+            triggerToast(errorMessage(e, "Unable to report conversation."), "error");
+          }
         }}
         title="Report Conversation"
         message={`Report ${selectedConv?.name}?`}

@@ -1,14 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Bell, Lock, Send } from "lucide-react";
-import { Card, CardContent, Button, Switch, Badge } from "./ui";
-import { getDemoStore } from "../lib/demoStore";
+import { Card, CardContent, Button, Switch, Badge, errorMessage } from "./ui";
 import {
   LOCKED_IN_APP_CATEGORIES,
   NOTIFICATION_CATEGORIES,
-  getUserNotificationPreferences,
-  notify,
-  saveUserNotificationPreferences,
+  getDefaultPreferences,
 } from "../lib/notifications";
+import { apiClient } from "../lib/apiClient";
 import { isSoundEnabled, setSoundEnabled } from "../lib/notifications/sound";
 import { safeGetItem } from "../utils/safeStorage";
 import { triggerToast } from "../context/ToastContext";
@@ -30,12 +28,33 @@ const CHANNELS = [
 ];
 
 export default function NotificationPreferencesPanel() {
-  const userId = readUserId() || "usr-landlord-deji";
-  const [prefs, setPrefs] = useState(() => {
-    const base = getUserNotificationPreferences(getDemoStore(), userId);
-    return { ...base, soundEnabled: isSoundEnabled(userId) || Boolean(base.soundEnabled) };
-  });
+  const userId = readUserId() || "current";
+  const [prefs, setPrefs] = useState(() => ({
+    ...getDefaultPreferences(),
+    soundEnabled: isSoundEnabled(userId),
+  }));
+  const [saving, setSaving] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiClient("/notifications/preferences")
+      .then((res) => {
+        if (!active || !res) return;
+        const base = getDefaultPreferences();
+        setPrefs({
+          ...base,
+          ...res,
+          matrix: { ...base.matrix, ...(res.matrix || {}) },
+          soundEnabled: isSoundEnabled(userId) || Boolean(res.soundEnabled),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const toggleCell = (cat, ch) => {
     if (ch === "in_app" && LOCKED_IN_APP_CATEGORIES.has(cat)) return;
@@ -52,21 +71,45 @@ export default function NotificationPreferencesPanel() {
     setSavedBanner(false);
   };
 
-  const handleSave = () => {
-    saveUserNotificationPreferences(userId, prefs);
-    setSoundEnabled(userId, Boolean(prefs.soundEnabled));
-    setSavedBanner(true);
-    triggerToast("Notification preferences saved.", "success");
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await apiClient("/notifications/preferences", {
+        method: "PUT",
+        body: {
+          matrix: prefs.matrix,
+          quietHoursEnabled: Boolean(prefs.quietHoursEnabled),
+          chatDigest: Boolean(prefs.chatDigest),
+          soundEnabled: Boolean(prefs.soundEnabled),
+        },
+      });
+      setSoundEnabled(userId, Boolean(prefs.soundEnabled));
+      setSavedBanner(true);
+      triggerToast("Notification preferences saved.", "success");
+    } catch (err) {
+      triggerToast(errorMessage(err, "Unable to save notification preferences."), "error");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleSendTest = () => {
-    saveUserNotificationPreferences(userId, prefs);
-    notify(
-      "welcome",
-      { userName: "Demo Tester" },
-      { recipientIds: [userId], includeManagers: false, allowDuplicate: true }
-    );
-    triggerToast("Test notification sent across your enabled channels.", "success");
+  const handleSendTest = async () => {
+    setSendingTest(true);
+    try {
+      await apiClient("/notifications", {
+        method: "POST",
+        body: {
+          title: "Test Notification",
+          message: "Your Lodale notification channel is working.",
+          type: "system",
+        },
+      });
+      triggerToast("Test notification sent.", "success");
+    } catch (err) {
+      triggerToast(errorMessage(err, "Unable to send test notification."), "error");
+    } finally {
+      setSendingTest(false);
+    }
   };
 
   return (
@@ -84,11 +127,11 @@ export default function NotificationPreferencesPanel() {
           </div>
           <div className="flex items-center gap-2">
             {savedBanner && <Badge variant="verified">Saved</Badge>}
-            <Button size="sm" variant="outline" onClick={handleSendTest}>
+            <Button size="sm" variant="outline" loading={sendingTest} onClick={handleSendTest}>
               <Send className="w-3.5 h-3.5 mr-1.5" />
               Send me a test notification
             </Button>
-            <Button size="sm" onClick={handleSave}>
+            <Button size="sm" loading={saving} onClick={handleSave}>
               Save Preferences
             </Button>
           </div>
@@ -204,4 +247,3 @@ export default function NotificationPreferencesPanel() {
     </Card>
   );
 }
-

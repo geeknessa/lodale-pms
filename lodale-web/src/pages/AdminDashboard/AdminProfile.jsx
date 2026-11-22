@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Lock, LogOut, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
 import {
   Badge,
   Button,
@@ -7,35 +7,84 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  errorMessage,
   formatDate,
   Input,
   PageHeader,
-  PreviewTag,
   Switch,
   Timeline,
 } from "../../components/ui";
-import { listAuditLogs, recordAuditLog } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
 export default function AdminProfile() {
-  const [name, setName] = useState(() => safeGetItem("session", "username") || "Lodale Admin");
-  const [email] = useState(() => safeGetItem("session", "lastLoggedInEmail") || "admin@lodale.com");
+  const [name, setName] = useState(() => safeGetItem("session", "username") || "Administrator");
+  const [email, setEmail] = useState(() => safeGetItem("session", "lastLoggedInEmail") || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [sessions, setSessions] = useState([
-    { id: "cur", label: "Current Browser Session", current: true, lastSeen: new Date().toISOString() },
-    { id: "old", label: "Chrome on Windows · Lagos", current: false, lastSeen: new Date(Date.now() - 86400000).toISOString() },
-  ]);
+  const [saving, setSaving] = useState(false);
   const [recentActivity, setRecentActivity] = useState([]);
 
   useEffect(() => {
-    setRecentActivity(listAuditLogs().slice(0, 6));
+    let active = true;
+    apiClient("/auth/me")
+      .then((res) => {
+        const u = res?.user || res;
+        if (!active || !u) return;
+        const full = `${u.first_name || ""} ${u.last_name || ""}`.trim();
+        if (full) setName(full);
+        if (u.email) setEmail(u.email);
+      })
+      .catch(() => {});
+    apiClient("/admin/audit-log")
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        setRecentActivity(
+          rows.slice(0, 6).map((a) => ({
+            id: a.id,
+            action: a.action,
+            target: a.target,
+            time: a.created_at,
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const parts = name.trim().split(/\s+/);
+      await apiClient("/users/me", {
+        method: "PUT",
+        body: {
+          first_name: parts[0] || name.trim(),
+          last_name: parts.slice(1).join(" ") || parts[0] || "",
+        },
+      });
+      if (currentPassword && newPassword) {
+        await apiClient("/users/me/change-password", {
+          method: "PUT",
+          body: { currentPassword, newPassword },
+        });
+        setCurrentPassword("");
+        setNewPassword("");
+      }
+      triggerToast("Profile saved.", "success");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to save profile."), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My Profile" description="Manage your administrator account, mandatory 2FA, and active sessions." />
+      <PageHeader title="My Profile" description="Manage your administrator account, password, and recent audit activity." />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-6">
@@ -55,21 +104,13 @@ export default function AdminProfile() {
                 <Lock className="h-4 w-4 text-[var(--lodale-primary)]" />
                 <div>
                   <p className="text-sm font-semibold">Two-factor authentication</p>
-                  <p className="text-xs text-[var(--lodale-ink-muted)]">Required for all admin accounts (cannot be turned off).</p>
+                  <p className="text-xs text-[var(--lodale-ink-muted)]">Required for all admin accounts.</p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <PreviewTag />
-                <Switch checked disabled onChange={() => {}} />
-              </div>
+              <Switch checked disabled onChange={() => {}} />
             </div>
             <div className="flex justify-end">
-              <Button
-                onClick={() => {
-                  recordAuditLog({ action: "Updated admin profile", target: email });
-                  triggerToast("Profile saved.", "success");
-                }}
-              >
+              <Button loading={saving} onClick={handleSave}>
                 Save Profile
               </Button>
             </div>
@@ -77,31 +118,6 @@ export default function AdminProfile() {
         </Card>
 
         <div className="lg:col-span-6 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Active Sessions</CardTitle>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setSessions((s) => s.filter((x) => x.current));
-                  recordAuditLog({ action: "Signed out other admin sessions", target: email });
-                  triggerToast("Other sessions signed out.", "info");
-                }}
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out other sessions
-              </Button>
-            </CardHeader>
-            <CardContent className="divide-y divide-[var(--lodale-border)]">
-              {sessions.map((s) => (
-                <div key={s.id} className="py-2.5 flex items-center justify-between text-xs">
-                  <span>{s.label}</span>
-                  <Badge variant={s.current ? "verified" : "neutral"}>{s.current ? "Current" : formatDate(s.lastSeen)}</Badge>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader><CardTitle>Recent Activity</CardTitle></CardHeader>
             <CardContent>
@@ -125,4 +141,3 @@ export default function AdminProfile() {
     </div>
   );
 }
-

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { RotateCcw, ShieldAlert } from "lucide-react";
-import { Badge, Button, Card, CardContent } from "../components/ui";
+import { Button, Card, CardContent } from "../components/ui";
 import { Logo } from "../components/Logo";
 import { resetApp } from "../lib/resetApp";
-import { DATA_MODE } from "../lib/mode";
 
 export default function ResetPage() {
   const [clearing, setClearing] = useState(false);
@@ -19,7 +18,6 @@ export default function ResetPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <Logo />
-          <Badge variant="neutral">Mode: {DATA_MODE.toUpperCase()}</Badge>
         </div>
 
         <Card>
@@ -34,7 +32,7 @@ export default function ResetPage() {
                 </h1>
                 <p className="text-sm text-[var(--lodale-ink-muted)] mt-1">
                   Erase all local Lodale browser data on this device — including saved sessions,
-                  cached demo data, IndexedDB, service workers, and cookies — then return to sign in.
+                  cached application state, IndexedDB, service workers, and cookies — then return to sign in.
                 </p>
               </div>
             </div>

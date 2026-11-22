@@ -66,7 +66,7 @@ export default function PropertyDetailMap({
     }
 
     // If coordinates are missing, attempt dynamic Nominatim geocoding for accurate pin placement
-    if (!hasValidCoords && fullLocationStr && import.meta.env.VITE_DATA_MODE !== 'mock') {
+    if (!hasValidCoords && fullLocationStr) {
       let isMounted = true;
       fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fullLocationStr)}`)
         .then(res => res.json())

@@ -3,13 +3,13 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { Button, Card, CardContent, errorMessage, Input, PreviewTag } from "../components/ui";
 import AuthShowcase from "../components/AuthShowcase";
-import { completePasswordReset } from "../services/mock/authRecoveryMock";
+import { apiClient } from "../lib/apiClient";
 import { triggerToast } from "../context/ToastContext";
 
 export default function ResetPassword() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") || "demo";
+  const token = searchParams.get("token") || "";
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -36,10 +36,14 @@ export default function ResetPassword() {
       setErr("Passwords do not match.");
       return;
     }
+    if (!token) {
+      setErr("Missing or invalid password reset token. Please request a new reset link.");
+      return;
+    }
     setLoading(true);
     setErr("");
     try {
-      await completePasswordReset({ token, newPassword: password });
+      await apiClient("/auth/reset-password", { method: "POST", body: { token, newPassword: password } });
       triggerToast("Password updated. Please sign in.", "success");
       navigate("/login");
     } catch (eReset) {

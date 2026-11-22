@@ -13,7 +13,7 @@ import {
 } from "../../components/ui";
 import { useNotifications } from "../../hooks/useNotifications";
 import { useProfileSync } from "../../hooks/useProfileSync";
-import { now } from "../../lib/demoStore/clock";
+import { now } from "../../lib/time";
 import { formatRelativeTime } from "../../lib/notifications/renderer";
 
 function isToday(iso) {

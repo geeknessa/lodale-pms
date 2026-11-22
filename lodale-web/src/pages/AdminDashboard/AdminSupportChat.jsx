@@ -17,7 +17,6 @@ import {
   Tabs,
 } from "../../components/ui";
 import { supportService } from "../../services/supportService";
-import { recordAuditLog } from "../../services/mock/adminStore";
 import { triggerToast } from "../../context/ToastContext";
 
 const SAVED_REPLIES = [
@@ -232,7 +231,6 @@ export default function AdminSupportChat() {
                       variant="secondary"
                       onClick={() => {
                         setThreads((p) => p.map((t) => (t.id === activeThread.id ? { ...t, assignee: "Me" } : t)));
-                        recordAuditLog({ action: "Assign support ticket", target: activeThread.name });
                         triggerToast("Assigned to you.", "info");
                       }}
                     >
@@ -242,7 +240,6 @@ export default function AdminSupportChat() {
                       size="sm"
                       onClick={() => {
                         setThreads((p) => p.map((t) => (t.id === activeThread.id ? { ...t, status: "resolved" } : t)));
-                        recordAuditLog({ action: "Resolve support ticket", target: activeThread.name });
                         triggerToast("Ticket marked resolved.", "success");
                       }}
                     >

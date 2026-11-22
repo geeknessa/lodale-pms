@@ -30,11 +30,7 @@ import {
 } from "../../components/ui";
 import { adminService } from "../../services/adminService";
 import { propertyService } from "../../services/propertyService";
-import {
-  getAutoApprovalPaused,
-  recordAuditLog,
-  setAutoApprovalPaused,
-} from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function waitTimerLabel(iso) {
@@ -48,7 +44,7 @@ export default function AdminRequests({ embedded = false }) {
   const [err, setErr] = useState("");
   const [queue, setQueue] = useState([]);
   const [allProperties, setAllProperties] = useState([]);
-  const [autoPaused, setAutoPaused] = useState(getAutoApprovalPaused);
+  const [autoPaused, setAutoPaused] = useState(false);
 
   const [selected, setSelected] = useState(null);
   const [actionNote, setActionNote] = useState("");
@@ -117,12 +113,8 @@ export default function AdminRequests({ embedded = false }) {
     try {
       if (item.kind === "deletion") await adminService.approveDeletion(item.property_id || item.id);
       else if (item.kind === "suspension") await adminService.approveSuspension(item.property_id || item.id);
-      else await adminService.reviewProperty(item.id, "approve", isFalseAlarm ? "Marked false alarm" : "");
+      else await apiClient(`/admin/properties/${item.id}/status`, { method: "PATCH", body: { status: "approved", reason: isFalseAlarm ? "Marked false alarm" : "Verified" } });
 
-      recordAuditLog({
-        action: isFalseAlarm ? "Mark flagged request false alarm" : "Approve flagged request",
-        target: item.title || item.id,
-      });
       triggerToast(isFalseAlarm ? "Marked as false alarm and approved." : "Approved.", "success");
       setSelected(null);
       loadData();
@@ -138,11 +130,9 @@ export default function AdminRequests({ embedded = false }) {
     }
     const { item, mode } = noteModal;
     try {
-      await adminService.reviewProperty(item.id, mode === "reject" ? "reject" : "request_info", actionNote.trim());
-      recordAuditLog({
-        action: mode === "reject" ? "Reject property request" : "Request property changes",
-        target: item.title || item.id,
-        reason: actionNote.trim(),
+      await apiClient(`/admin/properties/${item.id}/status`, {
+        method: "PATCH",
+        body: { status: mode === "reject" ? "rejected" : "in_review", reason: actionNote.trim() },
       });
       triggerToast(mode === "reject" ? "Property rejected." : "Changes requested from landlord.", "info");
       setNoteModal(null);
@@ -155,11 +145,10 @@ export default function AdminRequests({ embedded = false }) {
   };
 
   const openSpotCheck = () => {
-    const live = allProperties.filter((p) => ["approved", "active", "live"].includes(String(p.status).toLowerCase()));
+    const live = allProperties.filter((p) => ["approved", "active", "active_vacant", "live"].includes(String(p.status).toLowerCase()));
     const shuffled = [...live].sort(() => Math.random() - 0.5).slice(0, 3);
     setSpotSample(shuffled);
     setSpotOpen(true);
-    recordAuditLog({ action: "Run auto-approval spot-check", target: `${shuffled.length} listings` });
   };
 
   return (
@@ -173,9 +162,17 @@ export default function AdminRequests({ embedded = false }) {
               <PreviewTag />
               <Switch
                 checked={autoPaused}
-                onChange={(val) => {
-                  setAutoPaused(setAutoApprovalPaused(val));
-                  triggerToast(val ? "Auto-approval paused." : "Auto-approval resumed.", "info");
+                onChange={async (val) => {
+                  try {
+                    await apiClient("/admin/settings/listing_rules", {
+                      method: "PUT",
+                      body: { value: { autoApprovalPaused: Boolean(val) } },
+                    });
+                    setAutoPaused(Boolean(val));
+                    triggerToast(val ? "Auto-approval pause proposed (requires 2nd admin)." : "Auto-approval resume proposed.", "info");
+                  } catch (e) {
+                    triggerToast(errorMessage(e, "Unable to update listing rules."), "error");
+                  }
                 }}
                 label="Pause auto-approval"
               />

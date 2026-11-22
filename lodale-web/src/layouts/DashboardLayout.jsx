@@ -6,15 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Clock,
   Compass,
   LayoutDashboard,
   LogOut,
-  Mail,
   Menu,
   MessageSquare,
   MoreHorizontal,
-  Play,
   Plus,
   RotateCcw,
   Search,
@@ -32,15 +29,12 @@ import { useNotifications } from "../hooks/useNotifications";
 import { useSignOut } from "../hooks/useSignOut";
 import { useProfileSync } from "../hooks/useProfileSync";
 import { useActingFor } from "../context/ActingForContext";
-import { resetDemoData } from "../lib/demoStore";
 import { resetApp } from "../lib/resetApp";
-import { advanceDemoTime, jumpToDate, now, nowDate, resetDemoTime } from "../lib/demoStore/clock";
-import { runDueJobs } from "../lib/notifications/scheduler";
+import { now } from "../lib/time";
 import { formatRelativeTime } from "../lib/notifications/renderer";
 import { playNotificationSound, registerSoundGestureListener } from "../lib/notifications/sound";
 import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
-import { IS_MOCK_MODE } from "../lib/mode";
 
 function isUrgentNotification(n) {
   if (!n) return false;
@@ -250,7 +244,7 @@ export default function DashboardLayout({ role = "landlord" }) {
   }, [activeTitle, unreadCount]);
 
   useEffect(() => {
-    if (!IS_MOCK_MODE && location.pathname) {
+    if (location.pathname) {
       import("../lib/apiClient")
         .then(({ apiClient }) =>
           apiClient("/notifications/seen", { method: "PATCH", body: { route: location.pathname } }).catch(() => { })
@@ -485,11 +479,6 @@ export default function DashboardLayout({ role = "landlord" }) {
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             {(!collapsed || isMobile) && <span>Sign Out</span>}
           </button>
-          {IS_MOCK_MODE && (!collapsed || isMobile) && (
-            <p className="px-3 pt-1 text-[11px] font-medium text-white/50">
-              Demo data
-            </p>
-          )}
         </div>
       </div>
     );
@@ -818,90 +807,6 @@ export default function DashboardLayout({ role = "landlord" }) {
                     <span>Theme</span>
                     <ThemeToggle className="text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]" />
                   </div>
-                  {IS_MOCK_MODE && (
-                    <div className="pt-1 mt-1 border-t border-[var(--lodale-border)] space-y-1">
-                      <p className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--lodale-ink-muted)] flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        <span>Demo Tools ({formatToday()} {nowDate().toTimeString().slice(0, 5)})</span>
-                      </p>
-                      <div className="grid grid-cols-4 gap-1 px-1.5">
-                        {[
-                          { label: "+1h", ms: 3600000 },
-                          { label: "+1d", ms: 86400000 },
-                          { label: "+48h", ms: 48 * 3600000 },
-                          { label: "+72h", ms: 72 * 3600000 },
-                        ].map((step) => (
-                          <button
-                            key={step.label}
-                            type="button"
-                            onClick={() => {
-                              advanceDemoTime(step.ms);
-                              const res = runDueJobs();
-                              triggerToast(
-                                `Clock advanced ${step.label}${res.jobsTriggered.length ? ` (${res.jobsTriggered.length} jobs)` : ""}.`,
-                                "info"
-                              );
-                            }}
-                            className="rounded-[8px] border border-[var(--lodale-border)] px-1.5 py-1 text-[11px] font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                          >
-                            {step.label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="px-1.5">
-                        <input
-                          type="date"
-                          aria-label="Jump to demo date"
-                          onChange={(e) => {
-                            if (!e.target.value) return;
-                            jumpToDate(`${e.target.value}T10:00:00.000Z`);
-                            const res = runDueJobs();
-                            triggerToast(`Jumped to ${e.target.value} (${res.jobsTriggered.length} jobs).`, "info");
-                          }}
-                          className="w-full rounded-[8px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-2 py-1 text-[11px] text-[var(--lodale-ink)]"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const res = runDueJobs();
-                          triggerToast(
-                            `Scheduled jobs ran (${res.jobsTriggered.length} triggered).`,
-                            "info"
-                          );
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        <span>Run scheduled jobs now</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAvatarMenuOpen(false);
-                          navigate("/dev/outbox");
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                        <span>Open outbox</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAvatarMenuOpen(false);
-                          resetDemoTime();
-                          resetDemoData();
-                          triggerToast("Demo data has been reset to initial seed.", "success");
-                          window.location.reload();
-                        }}
-                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>Reset demo data</span>
-                      </button>
-                    </div>
-                  )}
                   <button
                     type="button"
                     onClick={() => {

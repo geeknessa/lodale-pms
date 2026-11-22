@@ -1,6 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { listLinkedLandlordsForManager } from "../services/mock/managersMock";
-import { IS_LIVE_MODE } from "../lib/mode";
 import { apiClient } from "../lib/apiClient";
 import { safeGetItem } from "../utils/safeStorage";
 
@@ -10,12 +8,12 @@ const ActingForContext = createContext({
   landlords: [],
   selectedLandlordId: "",
   selectedLandlord: null,
-  setSelectedLandlordId: () => { },
-  refreshLandlords: () => { },
+  setSelectedLandlordId: () => {},
+  refreshLandlords: () => {},
 });
 
 export function ActingForProvider({ children }) {
-  const [landlords, setLandlords] = useState(() => (IS_LIVE_MODE ? [] : listLinkedLandlordsForManager()));
+  const [landlords, setLandlords] = useState([]);
   const [selectedLandlordId, setSelectedIdState] = useState(() => {
     try {
       return sessionStorage.getItem(ACTING_FOR_KEY) || "";
@@ -35,11 +33,6 @@ export function ActingForProvider({ children }) {
   }, []);
 
   const refreshLandlords = useCallback(async () => {
-    if (!IS_LIVE_MODE) {
-      const mockList = listLinkedLandlordsForManager();
-      setLandlords(mockList);
-      return;
-    }
     const role = safeGetItem("session", "userRole");
     const token = safeGetItem("session", "lodale_token");
     if (role !== "manager" || !token) {
@@ -55,6 +48,7 @@ export function ActingForProvider({ children }) {
         propertyIds: r.property_ids || [],
         permissions: r.permissions || {},
         costLimitKobo: Number(r.cost_limit_kobo || 5000000),
+        costLimitNgn: Math.round(Number(r.cost_limit_kobo || 5000000) / 100),
         exclusive: Boolean(r.exclusive),
       }));
       setLandlords(mapped);

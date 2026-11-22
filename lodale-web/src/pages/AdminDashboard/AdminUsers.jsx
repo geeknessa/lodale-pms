@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   Eye,
   KeyRound,
-  MailCheck,
   PauseCircle,
   PlayCircle,
   Trash2,
@@ -29,8 +28,7 @@ import {
   Table,
 } from "../../components/ui";
 import { adminService } from "../../services/adminService";
-import { listVerificationRequests, updateVerificationRequestStatus } from "../../services/mock/verificationStore";
-import { recordAuditLog } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -73,13 +71,22 @@ export default function AdminUsers() {
     try {
       const [res, verRes] = await Promise.all([
         adminService.getUsers(),
-        listVerificationRequests().catch(() => []),
+        apiClient("/admin/verifications").catch(() => []),
       ]);
       setUsers(Array.isArray(res) ? res : res?.users || []);
       setPendingVerDocs(
-        (Array.isArray(verRes) ? verRes : []).filter(
-          (v) => v.status === "pending" && (!v.type || v.type === "alternative_id")
-        )
+        (Array.isArray(verRes) ? verRes : [])
+          .filter((v) => String(v.status || "").toLowerCase() === "pending")
+          .map((v) => ({
+            id: v.id,
+            userId: v.user_id,
+            email: v.email,
+            docType: v.document_type || "Alternative ID",
+            documentUrl: v.signedDocumentUrl || v.document_url || null,
+            submittedAt: v.submitted_at || v.created_at,
+            note: v.review_note || v.note || "",
+            status: v.status,
+          }))
       );
     } catch (e) {
       setErr(errorMessage(e, "Unable to load users."));
@@ -145,13 +152,6 @@ export default function AdminUsers() {
     }
     try {
       await adminService.updateUserStatus(suspendTarget.id, "suspended");
-      recordAuditLog({
-        action: "Suspend user",
-        target: `${suspendTarget.displayName} (${suspendTarget.email})`,
-        reason: `${suspendReason.trim()} · Duration: ${suspendDuration}`,
-        before: { status: suspendTarget.statusNorm },
-        after: { status: "suspended", duration: suspendDuration },
-      });
       triggerToast(`${suspendTarget.displayName} suspended (${suspendDuration}). User notified.`, "info");
       setSuspendTarget(null);
       setSuspendReason("");
@@ -164,12 +164,6 @@ export default function AdminUsers() {
   const handleReactivate = async (u) => {
     try {
       await adminService.updateUserStatus(u.id, "active");
-      recordAuditLog({
-        action: "Reactivate user",
-        target: `${u.displayName} (${u.email})`,
-        before: { status: u.statusNorm },
-        after: { status: "active" },
-      });
       triggerToast(`${u.displayName} reactivated.`, "success");
       loadUsers();
     } catch (e) {
@@ -189,11 +183,6 @@ export default function AdminUsers() {
     }
     try {
       await adminService.deleteUser(deleteTarget.id);
-      recordAuditLog({
-        action: "Soft delete user to Recycle Bin",
-        target: `${deleteTarget.displayName} (${deleteTarget.email})`,
-        reason: deleteReason.trim() || "Admin deletion",
-      });
       triggerToast(`${deleteTarget.displayName} moved to Recycle Bin.`, "info");
       setDeleteTarget(null);
       setDeleteReason("");
@@ -223,13 +212,18 @@ export default function AdminUsers() {
             {selectedIds.length > 0 && (
               <Button
                 variant="secondary"
-                onClick={() => {
-                  recordAuditLog({ action: "Bulk resend verification", target: `${selectedIds.length} users` });
-                  triggerToast(`Verification reminders queued for ${selectedIds.length} users.`, "info");
+                onClick={async () => {
+                  const targets = users.filter((u) => selectedIds.includes(u.id) && u.email);
+                  await Promise.all(
+                    targets.map((u) =>
+                      apiClient("/auth/forgot-password", { method: "POST", body: { email: u.email } }).catch(() => {})
+                    )
+                  );
+                  triggerToast(`Account follow-up sent to ${targets.length} user(s).`, "info");
                   setSelectedIds([]);
                 }}
               >
-                Resend verification ({selectedIds.length})
+                Notify selected ({selectedIds.length})
               </Button>
             )}
           </div>
@@ -415,22 +409,16 @@ export default function AdminUsers() {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => {
-                  recordAuditLog({ action: "Send password reset link", target: profileUser.email });
-                  triggerToast("Password reset link sent.", "info");
+                onClick={async () => {
+                  try {
+                    await apiClient("/auth/forgot-password", { method: "POST", body: { email: profileUser.email } });
+                    triggerToast("Password reset link sent.", "info");
+                  } catch (e) {
+                    triggerToast(errorMessage(e, "Failed to send password reset link."), "error");
+                  }
                 }}
               >
                 <KeyRound className="h-3.5 w-3.5" /> Send password reset
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  recordAuditLog({ action: "Resend verification", target: profileUser.email });
-                  triggerToast("Verification email resent.", "info");
-                }}
-              >
-                <MailCheck className="h-3.5 w-3.5" /> Resend verification
               </Button>
             </div>
           )
@@ -509,15 +497,17 @@ export default function AdminUsers() {
                     triggerToast("Enter a reason before rejecting.", "error");
                     return;
                   }
-                  await updateVerificationRequestStatus(reviewDocTarget.doc.id, "rejected", reviewReason.trim());
-                  recordAuditLog({
-                    action: "Reject ID document",
-                    target: `${reviewDocTarget.user.displayName} (${reviewDocTarget.doc.id})`,
-                    reason: reviewReason.trim(),
-                  });
-                  triggerToast("ID document rejected.", "info");
-                  setReviewDocTarget(null);
-                  loadUsers();
+                  try {
+                    await apiClient(`/admin/verifications/${reviewDocTarget.doc.id}`, {
+                      method: "PATCH",
+                      body: { status: "rejected", note: reviewReason.trim() },
+                    });
+                    triggerToast("ID document rejected.", "info");
+                    setReviewDocTarget(null);
+                    loadUsers();
+                  } catch (e) {
+                    triggerToast(errorMessage(e, "Failed to reject ID document."), "error");
+                  }
                 }}
               >
                 Reject
@@ -526,15 +516,17 @@ export default function AdminUsers() {
                 variant="primary"
                 size="sm"
                 onClick={async () => {
-                  await updateVerificationRequestStatus(reviewDocTarget.doc.id, "approved", reviewReason.trim() || "Approved by admin");
-                  recordAuditLog({
-                    action: "Approve ID document",
-                    target: `${reviewDocTarget.user.displayName} (${reviewDocTarget.doc.id})`,
-                    reason: reviewReason.trim() || "Document verified",
-                  });
-                  triggerToast(`${reviewDocTarget.user.displayName} marked ID Verified.`, "success");
-                  setReviewDocTarget(null);
-                  loadUsers();
+                  try {
+                    await apiClient(`/admin/verifications/${reviewDocTarget.doc.id}`, {
+                      method: "PATCH",
+                      body: { status: "approved", note: reviewReason.trim() || "Approved by admin" },
+                    });
+                    triggerToast(`${reviewDocTarget.user.displayName} marked ID Verified.`, "success");
+                    setReviewDocTarget(null);
+                    loadUsers();
+                  } catch (e) {
+                    triggerToast(errorMessage(e, "Failed to approve ID document."), "error");
+                  }
                 }}
               >
                 Approve

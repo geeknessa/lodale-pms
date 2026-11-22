@@ -35,7 +35,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   Switch,
@@ -44,14 +43,37 @@ import {
 import PropertyDetailMap from "../../components/PropertyDetailMap";
 import { propertyService } from "../../services/propertyService";
 import { ratingService } from "../../services/ratingService";
-import {
-  deleteSavedSearch,
-  getSavedPropertyMeta,
-  listSavedSearches,
-  saveSearchConfig,
-  setSavedPropertyMeta,
-} from "../../services/mock/savedSearchesMock";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
+
+function channelsObjToArray(obj) {
+  const map = { inApp: "in_app", email: "email", sms: "sms", whatsapp: "whatsapp" };
+  const list = Object.entries(obj || {})
+    .filter(([, enabled]) => Boolean(enabled))
+    .map(([k]) => map[k])
+    .filter(Boolean);
+  return list.length > 0 ? list : ["in_app"];
+}
+
+function channelsArrayToObj(arr) {
+  const list = Array.isArray(arr) ? arr : ["in_app"];
+  return {
+    inApp: list.includes("in_app"),
+    email: list.includes("email"),
+    sms: list.includes("sms"),
+    whatsapp: list.includes("whatsapp"),
+  };
+}
+
+function normalizeSavedSearch(s) {
+  return {
+    ...s,
+    alertsEnabled: Boolean(s.alerts_enabled ?? s.alertsEnabled ?? true),
+    paused: Boolean(s.paused_at || s.paused),
+    autoPausedReason: s.pause_reason || "",
+    channels: Array.isArray(s.channels) ? channelsArrayToObj(s.channels) : s.channels || { inApp: true },
+  };
+}
 
 const AMENITY_KEYS = [
   { key: "generator", label: "Generator" },
@@ -124,7 +146,7 @@ export default function TenantSearch() {
   const [tab, setTab] = useState("results");
   const [properties, setProperties] = useState([]);
   const [savedIds, setSavedIds] = useState(new Set());
-  const [savedMeta, setSavedMeta] = useState(getSavedPropertyMeta);
+  const [savedMeta, setSavedMeta] = useState({});
   const [savedSearches, setSavedSearches] = useState([]);
 
   // Filters
@@ -154,6 +176,11 @@ export default function TenantSearch() {
   const [searchFrequency, setSearchFrequency] = useState("instant");
   const [searchChannels, setSearchChannels] = useState({ inApp: true, email: true, sms: false, whatsapp: false });
 
+  const fetchSavedSearches = useCallback(async () => {
+    const res = await apiClient("/searches").catch(() => []);
+    return (Array.isArray(res) ? res : []).map(normalizeSavedSearch);
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
@@ -161,19 +188,28 @@ export default function TenantSearch() {
       const [propsRes, savedRes, searchesRes] = await Promise.all([
         propertyService.getProperties().catch(() => []),
         propertyService.getSavedProperties().catch(() => []),
-        listSavedSearches().catch(() => []),
+        fetchSavedSearches(),
       ]);
       const propList = Array.isArray(propsRes) ? propsRes : propsRes?.properties || [];
       setProperties(propList);
       const savedList = Array.isArray(savedRes) ? savedRes : savedRes?.properties || [];
       setSavedIds(new Set(savedList.map((s) => String(s.property_id || s.id))));
+      const metaMap = {};
+      for (const s of savedList) {
+        const pid = String(s.property_id || s.id);
+        metaMap[pid] = {
+          note: s.note || "",
+          priceAlert: Boolean(s.price_alert ?? s.priceAlert),
+        };
+      }
+      setSavedMeta(metaMap);
       setSavedSearches(searchesRes);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load property listings."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchSavedSearches]);
 
   useEffect(() => {
     loadData();
@@ -258,21 +294,41 @@ export default function TenantSearch() {
       return;
     }
     try {
-      await saveSearchConfig({
-        id: editingSearchId,
+      const payload = {
         name: searchName.trim(),
-        filters: { query, stateFilter, lgaFilter, minPrice, maxPrice, bedsFilter, typeFilter, amenities },
-        channels: searchChannels,
+        filters: { query, stateFilter, lgaFilter, typeFilter, amenities },
+        channels: channelsObjToArray(searchChannels),
         frequency: searchFrequency,
-        newMatchCount: filteredResults.length,
-      });
-      setSavedSearches(await listSavedSearches());
+        alertsEnabled: true,
+      };
+      if (editingSearchId) {
+        await apiClient(`/searches/${editingSearchId}`, { method: "PATCH", body: payload });
+      } else {
+        await apiClient("/searches", { method: "POST", body: payload });
+      }
+      setSavedSearches(await fetchSavedSearches());
       setSaveSearchOpen(false);
       setEditingSearchId(null);
       setSearchName("");
       triggerToast("Saved search updated.", "success");
     } catch (errSave) {
       triggerToast(errorMessage(errSave, "Unable to save search."), "error");
+    }
+  };
+
+  const updateSavedMeta = async (propId, patch) => {
+    const pid = String(propId);
+    setSavedMeta((prev) => ({
+      ...prev,
+      [pid]: { ...(prev[pid] || {}), ...patch },
+    }));
+    try {
+      await apiClient(`/properties/${pid}/save-meta`, {
+        method: "PATCH",
+        body: patch,
+      });
+    } catch (errMeta) {
+      triggerToast(errorMessage(errMeta, "Failed to update saved property details."), "error");
     }
   };
 
@@ -337,12 +393,16 @@ export default function TenantSearch() {
                 id={`note-${prop.id}`}
                 placeholder="Add personal note..."
                 value={meta.note || ""}
-                onChange={(e) => setSavedMeta(setSavedPropertyMeta(prop.id, { note: e.target.value }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSavedMeta((prev) => ({ ...prev, [String(prop.id)]: { ...(prev[String(prop.id)] || {}), note: val } }));
+                }}
+                onBlur={(e) => updateSavedMeta(prop.id, { note: e.target.value })}
               />
               <div className="flex items-center justify-between gap-2">
                 <Switch
                   checked={Boolean(meta.priceAlert)}
-                  onChange={(val) => setSavedMeta(setSavedPropertyMeta(prop.id, { priceAlert: val }))}
+                  onChange={(val) => updateSavedMeta(prop.id, { priceAlert: val })}
                   label="Price alert"
                 />
                 <Checkbox
@@ -528,7 +588,6 @@ export default function TenantSearch() {
             <p className="text-xs text-[var(--lodale-ink-muted)]">
               Up to 10 saved searches. Searches with no activity for 60 days are paused automatically.
             </p>
-            <PreviewTag />
           </div>
           {savedSearches.length === 0 ? (
             <EmptyState
@@ -545,7 +604,6 @@ export default function TenantSearch() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold text-sm text-[var(--lodale-ink)]">{s.name}</h3>
-                        <Badge variant="info">{s.newMatchCount || 0} matches</Badge>
                         {s.paused && <Badge variant="warning">Paused</Badge>}
                       </div>
                       <p className="text-xs text-[var(--lodale-ink-muted)]">
@@ -559,8 +617,12 @@ export default function TenantSearch() {
                       <Switch
                         checked={Boolean(s.alertsEnabled)}
                         onChange={async (val) => {
-                          await saveSearchConfig({ ...s, alertsEnabled: val });
-                          setSavedSearches(await listSavedSearches());
+                          try {
+                            await apiClient(`/searches/${s.id}`, { method: "PATCH", body: { alertsEnabled: val } });
+                            setSavedSearches(await fetchSavedSearches());
+                          } catch (errUpd) {
+                            triggerToast(errorMessage(errUpd, "Failed to update search."), "error");
+                          }
                         }}
                         label="Alerts"
                       />
@@ -582,8 +644,12 @@ export default function TenantSearch() {
                         size="sm"
                         variant="ghost"
                         onClick={async () => {
-                          await saveSearchConfig({ ...s, paused: !s.paused, autoPausedReason: "" });
-                          setSavedSearches(await listSavedSearches());
+                          try {
+                            await apiClient(`/searches/${s.id}`, { method: "PATCH", body: { paused: !s.paused } });
+                            setSavedSearches(await fetchSavedSearches());
+                          } catch (errPause) {
+                            triggerToast(errorMessage(errPause, "Failed to update search."), "error");
+                          }
                         }}
                         aria-label={s.paused ? "Resume search" : "Pause search"}
                       >
@@ -593,9 +659,13 @@ export default function TenantSearch() {
                         size="sm"
                         variant="ghost"
                         onClick={async () => {
-                          await deleteSavedSearch(s.id);
-                          setSavedSearches(await listSavedSearches());
-                          triggerToast("Saved search deleted.", "info");
+                          try {
+                            await apiClient(`/searches/${s.id}`, { method: "DELETE" });
+                            setSavedSearches(await fetchSavedSearches());
+                            triggerToast("Saved search deleted.", "info");
+                          } catch (errDel) {
+                            triggerToast(errorMessage(errDel, "Failed to delete search."), "error");
+                          }
                         }}
                         aria-label="Delete saved search"
                       >

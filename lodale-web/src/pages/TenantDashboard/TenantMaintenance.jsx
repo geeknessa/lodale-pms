@@ -19,8 +19,6 @@ import {
   Timeline,
 } from "../../components/ui";
 import { maintenanceService } from "../../services/maintenanceService";
-import { addMaintenanceComment, getMaintenanceComments } from "../../services/mock/tenantMaintenanceMock";
-import { IS_LIVE_MODE } from "../../lib/mode";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -91,21 +89,17 @@ export default function TenantMaintenance() {
 
   useEffect(() => {
     if (!selected) return;
-    if (IS_LIVE_MODE) {
-      apiClient(`/maintenance/${selected.id}/comments`)
-        .then((rows) => {
-          setComments(
-            (Array.isArray(rows) ? rows : []).map((c) => ({
-              id: c.id,
-              author: c.author_name || "User",
-              text: c.body,
-            }))
-          );
-        })
-        .catch(() => setComments([]));
-    } else {
-      setComments(getMaintenanceComments(selected.id));
-    }
+    apiClient(`/maintenance/${selected.id}/comments`)
+      .then((rows) => {
+        setComments(
+          (Array.isArray(rows) ? rows : []).map((c) => ({
+            id: c.id,
+            author: c.author_name || "User",
+            text: c.body,
+          }))
+        );
+      })
+      .catch(() => setComments([]));
   }, [selected]);
 
   const statusCounts = useMemo(() => {
@@ -164,11 +158,7 @@ export default function TenantMaintenance() {
 
   const handleConfirmResolved = async (req) => {
     try {
-      if (IS_LIVE_MODE) {
-        await apiClient(`/maintenance/${req.id}/confirm`, { method: "POST" });
-      } else {
-        await maintenanceService.updateRequestStatus(req.id, { status: "closed" });
-      }
+      await apiClient(`/maintenance/${req.id}/confirm`, { method: "POST" });
       triggerToast("Repair confirmed and closed.", "success");
       setSelected((s) => (s ? { ...s, status: "closed" } : null));
       loadData();
@@ -179,11 +169,7 @@ export default function TenantMaintenance() {
 
   const handleReopen = async (req) => {
     try {
-      if (IS_LIVE_MODE) {
-        await apiClient(`/maintenance/${req.id}/reopen`, { method: "POST" });
-      } else {
-        await maintenanceService.updateRequestStatus(req.id, { status: "in_progress" });
-      }
+      await apiClient(`/maintenance/${req.id}/reopen`, { method: "POST" });
       triggerToast("Request reopened.", "success");
       setSelected((s) => (s ? { ...s, status: "in_progress" } : null));
       loadData();
@@ -195,22 +181,16 @@ export default function TenantMaintenance() {
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (!selected || !commentText.trim()) return;
-    if (IS_LIVE_MODE) {
-      try {
-        const created = await apiClient(`/maintenance/${selected.id}/comments`, {
-          method: "POST",
-          body: { body: commentText.trim() },
-        });
-        setComments((prev) => [...prev, { id: created.id, author: "You", text: created.body }]);
-        setCommentText("");
-      } catch (errCmt) {
-        triggerToast(errorMessage(errCmt, "Unable to post comment."), "error");
-      }
-      return;
+    try {
+      const created = await apiClient(`/maintenance/${selected.id}/comments`, {
+        method: "POST",
+        body: { body: commentText.trim() },
+      });
+      setComments((prev) => [...prev, { id: created.id, author: "You", text: created.body }]);
+      setCommentText("");
+    } catch (errCmt) {
+      triggerToast(errorMessage(errCmt, "Unable to post comment."), "error");
     }
-    const next = await addMaintenanceComment(selected.id, commentText.trim());
-    setComments(next);
-    setCommentText("");
   };
 
   const columns = [

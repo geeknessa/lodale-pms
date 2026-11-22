@@ -17,8 +17,8 @@ test("Every event in NOTIFICATION_CATALOG renders with no leftover variables and
     unitName: "Unit 2",
     tenantName: "Tunde Alabi",
     actorName: "Chinedu Okeke",
-    senderName: "Deji Adeyemi",
-    landlordName: "Deji Adeyemi",
+    senderName: "Amaka Obi",
+    landlordName: "Amaka Obi",
     managerName: "Chinedu Okeke",
     guarantorName: "Mrs. Shade Alabi",
     userName: "Babajide Adeyemi",
@@ -57,16 +57,16 @@ test("Every event in NOTIFICATION_CATALOG renders with no leftover variables and
 test("Recipient resolver enforces actor exclusion, manager scope & permissions, suspended users, and manager-tenant chat privacy", () => {
   const store = {
     users: [
-      { id: "usr-landlord", role: "landlord", full_name: "Deji Adeyemi", email: "deji@lodale.ng", status: "active" },
-      { id: "usr-mgr-ok", role: "manager", full_name: "Chinedu Okeke", email: "chinedu@lodale.ng", status: "active" },
-      { id: "usr-mgr-no-perm", role: "manager", full_name: "Ngozi Mgr", email: "ngozi@lodale.ng", status: "active" },
-      { id: "usr-mgr-susp", role: "manager", full_name: "Suspended Mgr", email: "susp@lodale.ng", status: "suspended" },
-      { id: "usr-tenant", role: "tenant", full_name: "Tunde Alabi", email: "tunde@lodale.ng", status: "active" },
-      { id: "usr-admin", role: "admin", full_name: "Admin", email: "admin@lodale.ng", status: "active" },
+      { id: "usr-landlord", role: "landlord", full_name: "Amaka Obi", email: "amaka@example.com", status: "active" },
+      { id: "usr-mgr-ok", role: "manager", full_name: "Chinedu Okeke", email: "chinedu@example.com", status: "active" },
+      { id: "usr-mgr-no-perm", role: "manager", full_name: "Ngozi Mgr", email: "ngozi@example.com", status: "active" },
+      { id: "usr-mgr-susp", role: "manager", full_name: "Suspended Mgr", email: "susp@example.com", status: "suspended" },
+      { id: "usr-tenant", role: "tenant", full_name: "Tunde Alabi", email: "tunde@example.com", status: "active" },
+      { id: "usr-admin", role: "admin", full_name: "Admin", email: "admin@example.com", status: "active" },
     ],
     properties: [{ id: "prop-1", landlord_id: "usr-landlord", name: "Palm City" }],
     managers: [
-      { userId: "usr-mgr-ok", landlordId: "usr-landlord", landlordName: "Deji Adeyemi", propertyIds: ["prop-1"], permissions: { view_applications: true, handle_maintenance: true }, status: "Active" },
+      { userId: "usr-mgr-ok", landlordId: "usr-landlord", landlordName: "Amaka Obi", propertyIds: ["prop-1"], permissions: { view_applications: true, handle_maintenance: true }, status: "Active" },
       { userId: "usr-mgr-ok", landlordId: "usr-landlord-2", landlordName: "Ngozi Eze", propertyIds: ["prop-2"], permissions: { view_applications: true }, status: "Active" },
       { userId: "usr-mgr-no-perm", landlordId: "usr-landlord", propertyIds: ["prop-1"], permissions: { view_applications: false }, status: "Active" },
       { userId: "usr-mgr-susp", landlordId: "usr-landlord", propertyIds: ["prop-1"], permissions: { view_applications: true }, status: "Active" },
@@ -92,7 +92,7 @@ test("Recipient resolver enforces actor exclusion, manager scope & permissions, 
     { recipientIds: ["usr-landlord"], propertyId: "prop-1", actingUserId: "usr-tenant" }
   );
   const mgrNotif = resApp.store.notifications.find((n) => n.recipientId === "usr-mgr-ok");
-  assert.ok(mgrNotif.title.startsWith("Deji Adeyemi: "));
+  assert.ok(mgrNotif.title.startsWith("Amaka Obi: "));
 
   const resChat = notifyInStoreWithClock(
     store,

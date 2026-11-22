@@ -35,9 +35,7 @@ import { rentService } from "../../services/rentService";
 import { invoiceService } from "../../services/invoiceService";
 import { propertyService } from "../../services/propertyService";
 import { leaseService } from "../../services/leaseService";
-import { registerReceiptVerification } from "../../services/mock/receiptVerificationMock";
 import { safeGetItem } from "../../utils/safeStorage";
-import { IS_LIVE_MODE } from "../../lib/mode";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -86,7 +84,6 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const [invoices, setInvoices] = useState([]);
   const [properties, setProperties] = useState([]);
   const [leases, setLeases] = useState([]);
-  const [voidedMap, setVoidedMap] = useState({});
 
   const [search, setSearch] = useState("");
   const [tenantFilter, setTenantFilter] = useState("all");
@@ -143,38 +140,29 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
 
   const enrichedInvoices = useMemo(() => {
     return invoices.map((inv, idx) => {
-      const voidInfo = voidedMap[inv.id];
-      const merged = voidInfo ? { ...inv, status: "void", void_reason: voidInfo.reason } : inv;
-      const meta = invoiceStatusMeta(merged);
-      const amount = Number(merged.grand_total ?? merged.amount ?? 0);
-      const number = merged.invoice_number || merged.invoiceNumber || `INV-${String(idx + 1).padStart(4, "0")}`;
-      const type = String(merged.invoice_type || merged.type || "rent").toLowerCase();
+      const meta = invoiceStatusMeta(inv);
+      const amount = Number(inv.grand_total ?? inv.amount ?? 0);
+      const number = inv.invoice_number || inv.invoiceNumber || `INV-${String(idx + 1).padStart(4, "0")}`;
+      const type = String(inv.invoice_type || inv.type || "rent").toLowerCase();
       return {
-        ...merged,
+        ...inv,
         displayNumber: number,
-        tenantDisplay: merged.tenant_name || merged.tenantName || "Tenant",
-        propertyDisplay: merged.property_title || merged.propertyName || "Property",
-        unitDisplay: merged.unit_name || merged.unit_number || merged.property_title || "Unit",
+        tenantDisplay: inv.tenant_name || inv.tenantName || "Tenant",
+        propertyDisplay: inv.property_title || inv.propertyName || "Property",
+        unitDisplay: inv.unit_name || inv.unit_number || inv.property_title || "Unit",
         typeDisplay: type,
         amountNum: amount,
         statusMeta: meta,
       };
     });
-  }, [invoices, voidedMap]);
+  }, [invoices]);
 
   const receipts = useMemo(() => {
     const paid = enrichedInvoices.filter((i) => i.statusMeta.label === "Paid" || i.statusMeta.label === "Part-paid");
     return paid.map((inv, idx) => {
-      const receiptNumber = `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
+      const receiptNumber = inv.receipt_number || `RCP-2026-${String(idx + 1).padStart(4, "0")}`;
       const code = verificationCodeFor(inv, idx);
       const date = inv.paid_at || inv.updated_at || inv.due_date || inv.created_at;
-      registerReceiptVerification({
-        code,
-        receiptNumber,
-        amount: inv.amountNum,
-        date,
-        propertyName: inv.propertyDisplay,
-      });
       return {
         ...inv,
         receiptNumber,
@@ -368,26 +356,18 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const handleVoid = async () => {
     if (!voidTarget) return;
     const reason = (voidReason || "Voided by landlord").trim();
-    if (IS_LIVE_MODE) {
-      try {
-        await apiClient(`/rent/invoices/${voidTarget.id}/void`, {
-          method: "POST",
-          body: { reason: reason.length >= 3 ? reason : "Voided by landlord" },
-        });
-        loadData();
-      } catch (e) {
-        triggerToast(errorMessage(e, "Unable to void invoice."), "error");
-        return;
-      }
-    } else {
-      setVoidedMap((prev) => ({
-        ...prev,
-        [voidTarget.id]: { reason, at: new Date().toISOString() },
-      }));
+    try {
+      await apiClient(`/rent/invoices/${voidTarget.id}/void`, {
+        method: "POST",
+        body: { reason: reason.length >= 3 ? reason : "Voided by landlord" },
+      });
+      loadData();
+      triggerToast(`Invoice ${voidTarget.displayNumber} marked void.`, "info");
+      setVoidTarget(null);
+      setVoidReason("");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to void invoice."), "error");
     }
-    triggerToast(`Invoice ${voidTarget.displayNumber} marked void.`, "info");
-    setVoidTarget(null);
-    setVoidReason("");
   };
 
   const handleExportCsv = () => {
@@ -557,7 +537,19 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
                     All rent is paid through Lodale
                   </span>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => triggerToast(`Invoice ${inv.displayNumber} resent.`, "info")} aria-label="Resend">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={async () => {
+                    try {
+                      await apiClient(`/rent/invoices/${inv.id}/remind`, { method: "POST", body: { channel: "in_app" } });
+                      triggerToast(`Reminder sent for invoice ${inv.displayNumber}.`, "success");
+                    } catch (e) {
+                      triggerToast(errorMessage(e, "Failed to send reminder."), "error");
+                    }
+                  }}
+                  aria-label="Send reminder"
+                >
                   <Send className="h-3.5 w-3.5" />
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => window.print()} aria-label="Download PDF">

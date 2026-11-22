@@ -22,7 +22,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   ProgressBar,
   SkeletonCard,
   StatusChip,
@@ -31,8 +30,7 @@ import {
 import { profileService } from "../../services/profileService";
 import { leaseService } from "../../services/leaseService";
 import { ratingService } from "../../services/ratingService";
-import { flagReviewToAdmin, replyToReview } from "../../services/mock/profileReviewMock";
-import { getTenantPassportExtras, saveTenantPassportExtras } from "../../services/mock/tenantProfileMock";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -47,15 +45,14 @@ export default function TenantProfile() {
   const [avgScore, setAvgScore] = useState(0);
   const [landlordPreview, setLandlordPreview] = useState(false);
 
-  const [extras, setExtras] = useState(() => ({
+  const [extras, setExtras] = useState({
     employer: "",
     occupation: "",
     monthlyIncome: "",
     guarantorName: "",
     guarantorPhone: "",
     guarantorEmail: "",
-    ...getTenantPassportExtras(),
-  }));
+  });
 
   const [replies, setReplies] = useState({});
   const [replyTarget, setReplyTarget] = useState(null);
@@ -67,13 +64,25 @@ export default function TenantProfile() {
     setLoading(true);
     setErr("");
     try {
-      const [prof, leasesRes, ratRes] = await Promise.all([
+      const [prof, leasesRes, ratRes, settingsRes] = await Promise.all([
         profileService.getMyProfile().catch(() => ({})),
         leaseService.getMyLeases().catch(() => []),
         tenantId ? ratingService.getTenantReviews?.(tenantId).catch(() => null) : null,
+        apiClient("/profile/settings").catch(() => ({ settings: {} })),
       ]);
       setProfile(prof || {});
       setLeases(Array.isArray(leasesRes) ? leasesRes : leasesRes?.leases || []);
+
+      const savedPassport = settingsRes?.settings?.passport_extras || {};
+      setExtras((prev) => ({
+        ...prev,
+        occupation: savedPassport.occupation ?? prof?.occupation ?? "",
+        employer: savedPassport.employer ?? prof?.employer_name ?? "",
+        monthlyIncome: savedPassport.monthlyIncome ?? prof?.monthly_income ?? "",
+        guarantorName: savedPassport.guarantorName ?? "",
+        guarantorPhone: savedPassport.guarantorPhone ?? "",
+        guarantorEmail: savedPassport.guarantorEmail ?? "",
+      }));
 
       const revList = Array.isArray(ratRes?.reviews) ? ratRes.reviews : Array.isArray(ratRes?.ratings) ? ratRes.ratings : [];
       setReviews(
@@ -254,7 +263,6 @@ export default function TenantProfile() {
           <Card>
             <CardHeader>
               <CardTitle>Reviews Received</CardTitle>
-              {!landlordPreview && <PreviewTag />}
             </CardHeader>
             <CardContent>
               {reviews.length === 0 ? (
@@ -263,7 +271,7 @@ export default function TenantProfile() {
                 <div className="divide-y divide-[var(--lodale-border)]">
                   {reviews.map((rev, idx) => {
                     const id = rev.id || idx;
-                    const publicReply = rev.reply || replies[id];
+                    const publicReply = rev.reply_text || rev.reply || replies[id];
                     return (
                       <div key={id} className="py-4 space-y-2">
                         <div className="flex items-center justify-between">
@@ -306,7 +314,6 @@ export default function TenantProfile() {
             <Card>
               <CardHeader>
                 <CardTitle>Saved Employment & Guarantor Details</CardTitle>
-                <PreviewTag />
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -320,8 +327,15 @@ export default function TenantProfile() {
                 <div className="flex justify-end">
                   <Button
                     onClick={async () => {
-                      await saveTenantPassportExtras(extras);
-                      triggerToast("Saved for reuse in applications.", "success");
+                      try {
+                        await apiClient("/profile/settings", {
+                          method: "PUT",
+                          body: { section: "passport_extras", data: extras },
+                        });
+                        triggerToast("Saved for reuse in applications.", "success");
+                      } catch (errSave) {
+                        triggerToast(errorMessage(errSave, "Failed to save passport details."), "error");
+                      }
                     }}
                   >
                     Save Details
@@ -343,10 +357,17 @@ export default function TenantProfile() {
             <Button
               onClick={async () => {
                 if (!replyTarget || !replyText.trim()) return;
-                await replyToReview({ reviewId: replyTarget.id, replyText: replyText.trim() });
-                setReplies((p) => ({ ...p, [replyTarget.id]: replyText.trim() }));
-                setReplyTarget(null);
-                triggerToast("Reply posted.", "success");
+                try {
+                  await apiClient(`/ratings/${replyTarget.id}/reply`, {
+                    method: "POST",
+                    body: { replyText: replyText.trim() },
+                  });
+                  setReplies((p) => ({ ...p, [replyTarget.id]: replyText.trim() }));
+                  setReplyTarget(null);
+                  triggerToast("Reply posted.", "success");
+                } catch (errReply) {
+                  triggerToast(errorMessage(errReply, "Failed to post reply."), "error");
+                }
               }}
             >
               Post Reply
@@ -362,10 +383,17 @@ export default function TenantProfile() {
         onClose={() => setFlagTarget(null)}
         onConfirm={async () => {
           if (!flagTarget) return;
-          await flagReviewToAdmin({ reviewId: flagTarget.id, reason: flagReason || "Flagged by tenant" });
-          setFlagTarget(null);
-          setFlagReason("");
-          triggerToast("Review flagged to admin.", "info");
+          try {
+            await apiClient(`/ratings/${flagTarget.id}/flag`, {
+              method: "POST",
+              body: { reason: (flagReason || "Flagged by tenant").trim() },
+            });
+            setFlagTarget(null);
+            setFlagReason("");
+            triggerToast("Review flagged to admin.", "info");
+          } catch (errFlag) {
+            triggerToast(errorMessage(errFlag, "Failed to flag review."), "error");
+          }
         }}
         title="Flag Review to Admin"
         message="Report this review for admin moderation?"

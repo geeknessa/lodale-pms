@@ -29,7 +29,6 @@ import {
   MediaPreviewModal,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonTable,
   StatusChip,
@@ -40,15 +39,33 @@ import {
 } from "../../components/ui";
 import { leaseService } from "../../services/leaseService";
 import { propertyService } from "../../services/propertyService";
-import { listOtherDocuments, updateOtherDocument, uploadOtherDocument } from "../../services/mock/documentsMock";
+import { apiClient } from "../../lib/apiClient";
 import { LockedAction } from "../../components/Permitted";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
-import { now as demoNow } from "../../lib/demoStore/clock";
+import { now as currentTime } from "../../lib/time";
+
+function normalizeDoc(d) {
+  return {
+    ...d,
+    uploadedAt: d.created_at || d.uploadedAt || new Date().toISOString(),
+    sharedWithTenant: Boolean(d.shared_with_tenant ?? d.sharedWithTenant),
+    url: d.signedUrl || d.url || "",
+  };
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read file."));
+    reader.readAsDataURL(file);
+  });
+}
 
 function leaseStatusMeta(lease) {
   const s = String(lease.status || "").toLowerCase();
-  const nowDate = new Date(demoNow());
+  const nowDate = new Date(currentTime());
   if (s === "terminated" || s === "ended") return { status: "overdue", label: "Terminated" };
   if (s === "active") return { status: "verified", label: "Active Tenancy" };
   if (s === "ready_for_move_in") return { status: "verified", label: "Ready for Move-In" };
@@ -64,7 +81,7 @@ function leaseStatusMeta(lease) {
 
 function isExpiringWithin60Days(lease) {
   if (!lease.end_date) return false;
-  const nowDate = new Date(demoNow());
+  const nowDate = new Date(currentTime());
   const end = new Date(lease.end_date);
   const diffDays = (end - nowDate) / 86400000;
   return diffDays >= 0 && diffDays <= 60;
@@ -115,11 +132,15 @@ export default function DocumentsPage({ managerMode = false } = {}) {
   const [terminateTarget, setTerminateTarget] = useState(null);
   const [terminateReason, setTerminateReason] = useState("");
 
-  // Other documents rename / recycle bin
+  // Other documents rename
   const [dragOver, setDragOver] = useState(false);
   const [renameTarget, setRenameTarget] = useState(null);
   const [renameValue, setRenameValue] = useState("");
-  const [showRecycle, setShowRecycle] = useState(false);
+
+  const fetchOtherDocs = useCallback(async () => {
+    const res = await apiClient("/documents").catch(() => []);
+    return (Array.isArray(res) ? res : []).map(normalizeDoc);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -128,17 +149,17 @@ export default function DocumentsPage({ managerMode = false } = {}) {
       const [leaseRes, propRes, docsRes] = await Promise.all([
         leaseService.getMyLeases().catch(() => []),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
-        listOtherDocuments().catch(() => []),
+        fetchOtherDocs(),
       ]);
       setLeases(Array.isArray(leaseRes) ? leaseRes : []);
       setProperties(Array.isArray(propRes) ? propRes : propRes?.properties || []);
-      setOtherDocs(Array.isArray(docsRes) ? docsRes : []);
+      setOtherDocs(docsRes);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load documents."));
     } finally {
       setLoading(false);
     }
-  }, [landlordId]);
+  }, [landlordId, fetchOtherDocs]);
 
   useEffect(() => {
     loadData();
@@ -188,10 +209,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
     }
   }, [searchParams, setSearchParams]);
 
-  const visibleDocs = useMemo(
-    () => otherDocs.filter((d) => (showRecycle ? d.deleted : !d.deleted)),
-    [otherDocs, showRecycle]
-  );
+  const visibleDocs = otherDocs;
 
   const openCreateLease = () => {
     setLeaseMode("create");
@@ -255,12 +273,28 @@ export default function DocumentsPage({ managerMode = false } = {}) {
 
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []);
+    if (!files.length) return;
+    let uploadedCount = 0;
     for (const f of files) {
-      await uploadOtherDocument({ name: f.name, size: f.size, category: "Property Document" });
+      try {
+        const fileBase64 = await readFileAsDataUrl(f);
+        await apiClient("/documents", {
+          method: "POST",
+          body: {
+            name: f.name,
+            category: "Property Document",
+            fileBase64,
+            sharedWithTenant: false,
+          },
+        });
+        uploadedCount += 1;
+      } catch (e) {
+        triggerToast(errorMessage(e, `Failed to upload ${f.name}.`), "error");
+      }
     }
-    if (files.length) {
-      triggerToast(`Uploaded ${files.length} document${files.length > 1 ? "s" : ""}.`, "success");
-      setOtherDocs(await listOtherDocuments());
+    if (uploadedCount) {
+      triggerToast(`Uploaded ${uploadedCount} document${uploadedCount > 1 ? "s" : ""}.`, "success");
+      setOtherDocs(await fetchOtherDocs());
     }
   };
 
@@ -415,44 +449,38 @@ export default function DocumentsPage({ managerMode = false } = {}) {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-[var(--lodale-ink-muted)]">
-                {showRecycle ? "Recycle Bin" : "Property Documents"}
+                Property Documents
               </span>
-              <PreviewTag />
             </div>
-            <Button size="sm" variant="ghost" onClick={() => setShowRecycle((s) => !s)}>
-              {showRecycle ? "Back to active files" : "Recycle Bin"}
-            </Button>
           </div>
 
-          {!showRecycle && (
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                handleFiles(e.dataTransfer.files);
-              }}
-              className={`flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${dragOver
-                ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]"
-                : "border-[var(--lodale-border)] hover:border-[var(--lodale-primary)]"
-                }`}
-            >
-              <Upload className="h-6 w-6 text-[var(--lodale-primary)]" />
-              <p className="text-sm font-semibold text-[var(--lodale-ink)]">Drag and drop files here, or click to browse</p>
-              <p className="text-xs text-[var(--lodale-ink-muted)]">PDF, images, or property deeds</p>
-              <input type="file" multiple className="hidden" onChange={(e) => handleFiles(e.target.files)} />
-            </label>
-          )}
+          <label
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              handleFiles(e.dataTransfer.files);
+            }}
+            className={`flex flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${dragOver
+              ? "border-[var(--lodale-primary)] bg-[var(--lodale-surface-muted)]"
+              : "border-[var(--lodale-border)] hover:border-[var(--lodale-primary)]"
+              }`}
+          >
+            <Upload className="h-6 w-6 text-[var(--lodale-primary)]" />
+            <p className="text-sm font-semibold text-[var(--lodale-ink)]">Drag and drop files here, or click to browse</p>
+            <p className="text-xs text-[var(--lodale-ink-muted)]">PDF, PNG, JPEG, or WEBP property documents</p>
+            <input type="file" multiple accept=".pdf,image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => handleFiles(e.target.files)} />
+          </label>
 
           {visibleDocs.length === 0 ? (
             <EmptyState
               icon={FolderOpen}
-              title={showRecycle ? "Recycle Bin is empty" : "No uploaded documents"}
-              text={showRecycle ? "Deleted documents appear here." : "Upload receipts, deeds, or house rules above."}
+              title="No uploaded documents"
+              text="Upload receipts, deeds, or house rules above."
             />
           ) : (
             <Table
@@ -461,7 +489,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 setPreviewMedia({
                   title: d.name,
                   subtitle: `${d.category || "Document"} · Uploaded ${formatDate(d.uploadedAt)}`,
-                  url: d.dataUrl || d.url,
+                  url: d.url,
                   meta: [
                     { label: "Category", value: d.category || "General" },
                     { label: "Uploaded", value: formatDate(d.uploadedAt) },
@@ -480,9 +508,13 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                     <Switch
                       checked={Boolean(d.sharedWithTenant)}
                       onChange={async (val) => {
-                        await updateOtherDocument(d.id, { sharedWithTenant: val });
-                        setOtherDocs(await listOtherDocuments());
-                        triggerToast(val ? "Shared with tenant." : "Unshared from tenant.", "info");
+                        try {
+                          await apiClient(`/documents/${d.id}`, { method: "PATCH", body: { sharedWithTenant: val } });
+                          setOtherDocs(await fetchOtherDocs());
+                          triggerToast(val ? "Shared with tenant." : "Unshared from tenant.", "info");
+                        } catch (e) {
+                          triggerToast(errorMessage(e, "Failed to update document."), "error");
+                        }
                       }}
                     />
                   ),
@@ -505,8 +537,12 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                     size="sm"
                     variant="ghost"
                     onClick={async () => {
-                      await updateOtherDocument(d.id, { sharedWithTenant: !d.sharedWithTenant });
-                      setOtherDocs(await listOtherDocuments());
+                      try {
+                        await apiClient(`/documents/${d.id}`, { method: "PATCH", body: { sharedWithTenant: !d.sharedWithTenant } });
+                        setOtherDocs(await fetchOtherDocs());
+                      } catch (e) {
+                        triggerToast(errorMessage(e, "Failed to update sharing."), "error");
+                      }
                     }}
                     aria-label="Share"
                   >
@@ -516,9 +552,13 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                     size="sm"
                     variant="ghost"
                     onClick={async () => {
-                      await updateOtherDocument(d.id, { deleted: !d.deleted });
-                      setOtherDocs(await listOtherDocuments());
-                      triggerToast(d.deleted ? "Document restored." : "Moved to Recycle Bin.", "info");
+                      try {
+                        await apiClient(`/documents/${d.id}`, { method: "DELETE" });
+                        setOtherDocs(await fetchOtherDocs());
+                        triggerToast("Document moved to Recycle Bin.", "info");
+                      } catch (e) {
+                        triggerToast(errorMessage(e, "Failed to delete document."), "error");
+                      }
                     }}
                     aria-label="Delete"
                   >
@@ -870,9 +910,17 @@ export default function DocumentsPage({ managerMode = false } = {}) {
             <Button
               onClick={async () => {
                 if (!renameTarget || !renameValue.trim()) return;
-                await updateOtherDocument(renameTarget.id, { name: renameValue.trim() });
-                setOtherDocs(await listOtherDocuments());
-                setRenameTarget(null);
+                try {
+                  await apiClient(`/documents/${renameTarget.id}`, {
+                    method: "PATCH",
+                    body: { name: renameValue.trim() },
+                  });
+                  setOtherDocs(await fetchOtherDocs());
+                  setRenameTarget(null);
+                  triggerToast("Document renamed.", "success");
+                } catch (e) {
+                  triggerToast(errorMessage(e, "Failed to rename document."), "error");
+                }
               }}
             >
               Save

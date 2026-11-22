@@ -20,18 +20,6 @@ function handleFeeAckRedirect(code) {
  * Custom REST API Client for communicating with the local Express Backend
  */
 export async function apiClient(endpoint, options = {}) {
-  if (import.meta.env.VITE_DATA_MODE === 'mock') {
-    const { handleMockRequest } = await import('./mockApi');
-    try {
-      return await handleMockRequest(endpoint, options);
-    } catch (mockErr) {
-      if (mockErr?.code === 'FEE_ACK_REQUIRED') {
-        handleFeeAckRedirect(mockErr.code);
-      }
-      throw mockErr;
-    }
-  }
-
   const token = safeGetItem('session', 'lodale_token');
   const actingFor = safeGetItem('session', 'lodale_acting_for_landlord_id');
   const currentRole = safeGetItem('session', 'userRole');

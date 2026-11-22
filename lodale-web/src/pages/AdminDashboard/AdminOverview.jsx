@@ -27,8 +27,7 @@ import {
 import { adminService } from "../../services/adminService";
 import { propertyService } from "../../services/propertyService";
 import { supportService } from "../../services/supportService";
-import { listVerificationRequests } from "../../services/mock/verificationStore";
-import { getPlatformHealth, listFlaggedReviews } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 
 export default function AdminOverview() {
   const [loading, setLoading] = useState(true);
@@ -40,23 +39,23 @@ export default function AdminOverview() {
   const [supportThreads, setSupportThreads] = useState([]);
   const [verifications, setVerifications] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [health, setHealth] = useState(null);
 
-  const health = useMemo(() => getPlatformHealth(), []);
-  const serviceDown =
-    health.ninService?.status !== "operational" ||
-    health.paymentPartner?.status !== "operational";
+  const serviceDown = Boolean(health && (health.database !== "connected" || !health.paystackConfigured));
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const [uRes, pRes, pendRes, reqRes, supRes, verRes] = await Promise.all([
+      const [uRes, pRes, pendRes, reqRes, supRes, verRes, revRes, healthRes] = await Promise.all([
         adminService.getUsers().catch(() => []),
         propertyService.getProperties().catch(() => []),
         adminService.getPendingProperties().catch(() => []),
         adminService.getPendingRequests().catch(() => []),
         supportService.getAdminThreads().catch(() => []),
-        listVerificationRequests().catch(() => []),
+        apiClient("/admin/verifications").catch(() => []),
+        apiClient("/admin/reviews").catch(() => []),
+        apiClient("/admin/health").catch(() => null),
       ]);
       setUsers(Array.isArray(uRes) ? uRes : uRes?.users || []);
       setProperties(Array.isArray(pRes) ? pRes : pRes?.properties || []);
@@ -64,7 +63,8 @@ export default function AdminOverview() {
       setRequests(Array.isArray(reqRes) ? reqRes : []);
       setSupportThreads(Array.isArray(supRes) ? supRes : supRes?.threads || []);
       setVerifications(Array.isArray(verRes) ? verRes : []);
-      setReviews(listFlaggedReviews());
+      setReviews(Array.isArray(revRes) ? revRes : []);
+      setHealth(healthRes);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load admin overview."));
     } finally {
@@ -81,10 +81,10 @@ export default function AdminOverview() {
     const tenants = users.filter((u) => String(u.primary_role || u.role).toLowerCase() === "tenant").length;
     const managers = users.filter((u) => String(u.primary_role || u.role).toLowerCase() === "manager").length;
 
-    const pendingVerifications = verifications.filter((v) => v.status === "pending").length;
-    const liveListings = properties.filter((p) => ["approved", "active", "live"].includes(String(p.status).toLowerCase())).length;
+    const pendingVerifications = verifications.filter((v) => String(v.status).toLowerCase() === "pending").length;
+    const liveListings = properties.filter((p) => ["approved", "active", "active_vacant", "live"].includes(String(p.status).toLowerCase())).length;
     const flaggedListings = requests.length + pendingProps.length;
-    const flaggedReviews = reviews.filter((r) => r.status === "pending").length;
+    const flaggedReviews = reviews.filter((r) => Boolean(r.flagged_at) && !r.moderated_at).length;
     const openSupport = supportThreads.filter((t) => String(t.status || "open").toLowerCase() !== "resolved").length;
 
     return {
@@ -127,7 +127,7 @@ export default function AdminOverview() {
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--lodale-danger)]">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>
-              Service alert: {health.ninService?.status !== "operational" ? "NIN lookup" : "Payment partner"} is currently degraded.
+              Service alert: {health.database !== "connected" ? "Database" : "Paystack payment partner"} requires attention.
             </span>
           </div>
         </Card>

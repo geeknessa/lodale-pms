@@ -33,15 +33,30 @@ import { applicationService } from "../../services/applicationService";
 import { propertyService } from "../../services/propertyService";
 import { leaseService } from "../../services/leaseService";
 import { useProfileSync } from "../../hooks/useProfileSync";
-import {
-  getOfferCountdownLabel,
-  listApplicationDrafts,
-  removeApplicationDraft,
-  saveApplicationDraft,
-} from "../../services/mock/applicationOfferMock";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 import { getStatusLabel, normalizeAppStatus } from "../../lib/applications/stateMachine";
+
+function getOfferCountdownLabel(app) {
+  const expiresAt = app?.offer_expires_at ? new Date(app.offer_expires_at).getTime() : null;
+  if (!expiresAt || Number.isNaN(expiresAt)) return "72h offer window";
+  const diff = expiresAt - Date.now();
+  if (diff <= 0) return "Offer expired";
+  const hours = Math.floor(diff / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  return `${hours}h ${mins}m left`;
+}
+
+function normalizeDraftRow(row) {
+  const payload = typeof row?.payload === "string" ? JSON.parse(row.payload || "{}") : row?.payload || {};
+  return {
+    ...payload,
+    id: row.id || row.property_id,
+    propertyId: String(row.property_id || payload.propertyId || ""),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+  };
+}
 
 function appBucket(status = "") {
   const s = normalizeAppStatus(status);
@@ -71,7 +86,7 @@ export default function TenantApplications() {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState("submitted");
   const [applications, setApplications] = useState([]);
-  const [drafts, setDrafts] = useState(listApplicationDrafts);
+  const [drafts, setDrafts] = useState([]);
   const [properties, setProperties] = useState([]);
 
   const [withdrawTarget, setWithdrawTarget] = useState(null);
@@ -105,22 +120,29 @@ export default function TenantApplications() {
     message: "",
   });
 
+  const fetchDrafts = useCallback(async () => {
+    const rows = await apiClient("/applications/drafts").catch(() => []);
+    return (Array.isArray(rows) ? rows : []).map(normalizeDraftRow);
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const [appsRes, propsRes] = await Promise.all([
+      const [appsRes, propsRes, draftsRes] = await Promise.all([
         applicationService.getMyApplications().catch(() => []),
         propertyService.getProperties().catch(() => []),
+        fetchDrafts(),
       ]);
       setApplications(Array.isArray(appsRes) ? appsRes : []);
       setProperties(Array.isArray(propsRes) ? propsRes : propsRes?.properties || []);
+      setDrafts(draftsRes);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load your applications."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchDrafts]);
 
   useEffect(() => {
     loadData();
@@ -144,15 +166,24 @@ export default function TenantApplications() {
     }
   }, [searchParams]);
 
-  // Autosave draft while modal is open
+  // Autosave draft to backend while modal is open (debounced)
   useEffect(() => {
-    if (!applyOpen || !form.propertyId) return;
-    const saved = saveApplicationDraft(form);
-    if (!form.id && saved?.id) {
-      setForm((f) => ({ ...f, id: saved.id }));
-    }
-    setDrafts(listApplicationDrafts());
-  }, [applyOpen, form]);
+    if (!applyOpen || !form.propertyId) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        const saved = await apiClient("/applications/drafts", {
+          method: "POST",
+          body: { propertyId: form.propertyId, payload: form },
+        });
+        if (saved) {
+          setDrafts(await fetchDrafts());
+        }
+      } catch {
+        // Ignore transient autosave errors (e.g. non-UUID or offline)
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [applyOpen, form, fetchDrafts]);
 
   const grouped = useMemo(() => {
     return {
@@ -180,10 +211,8 @@ export default function TenantApplications() {
         guarantorPhone: form.guarantorPhone,
         guarantorEmail: form.guarantorEmail,
       });
-      if (form.id) {
-        removeApplicationDraft(form.id);
-        setDrafts(listApplicationDrafts());
-      }
+      await apiClient(`/applications/drafts/${form.propertyId}`, { method: "DELETE" }).catch(() => {});
+      setDrafts(await fetchDrafts());
       triggerToast("Application submitted.", "success");
       setApplyOpen(false);
       setStep(0);
@@ -309,9 +338,9 @@ export default function TenantApplications() {
                     size="sm"
                     variant="ghost"
                     aria-label="Delete draft"
-                    onClick={() => {
-                      removeApplicationDraft(d.id);
-                      setDrafts(listApplicationDrafts());
+                    onClick={async () => {
+                      await apiClient(`/applications/drafts/${d.propertyId || d.id}`, { method: "DELETE" }).catch(() => {});
+                      setDrafts(await fetchDrafts());
                     }}
                   >
                     <Trash2 className="h-4 w-4 text-[var(--lodale-danger)]" />

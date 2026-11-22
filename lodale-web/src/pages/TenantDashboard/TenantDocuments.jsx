@@ -14,7 +14,6 @@ import {
   MediaPreviewModal,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   StatusChip,
@@ -23,12 +22,18 @@ import {
 } from "../../components/ui";
 import { leaseService } from "../../services/leaseService";
 import { inspectionService } from "../../services/inspectionService";
-import {
-  addTenantUpload,
-  listTenantUploads,
-  toggleTenantUploadReuse,
-} from "../../services/mock/tenantDocumentsMock";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
+
+function normalizeTenantDoc(d) {
+  return {
+    ...d,
+    docType: d.category || d.docType || "Document",
+    uploadedAt: d.created_at || d.uploadedAt || new Date().toISOString(),
+    reuseInApplications: Boolean(d.reuse_in_applications ?? d.reuseInApplications),
+    url: d.signedUrl || d.url || "",
+  };
+}
 
 function leaseChip(lease) {
   const s = String(lease.status || "").toLowerCase();
@@ -67,6 +72,11 @@ export default function TenantDocuments() {
   const [reuseFlag, setReuseFlag] = useState(true);
   const [previewMedia, setPreviewMedia] = useState(null);
 
+  const fetchTenantDocs = useCallback(async () => {
+    const res = await apiClient("/documents").catch(() => []);
+    return (Array.isArray(res) ? res : []).map(normalizeTenantDoc);
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
@@ -74,17 +84,17 @@ export default function TenantDocuments() {
       const [leaseRes, inspRes, upRes] = await Promise.all([
         leaseService.getMyLeases().catch(() => []),
         inspectionService.getAllInspections().catch(() => []),
-        listTenantUploads().catch(() => []),
+        fetchTenantDocs(),
       ]);
       setLeases(Array.isArray(leaseRes) ? leaseRes : leaseRes?.leases || []);
       setInspections(Array.isArray(inspRes) ? inspRes : []);
-      setUploads(Array.isArray(upRes) ? upRes : []);
+      setUploads(upRes);
     } catch (e) {
       setErr(errorMessage(e, "Unable to load your documents."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchTenantDocs]);
 
   useEffect(() => {
     loadData();
@@ -105,16 +115,28 @@ export default function TenantDocuments() {
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    if (!docFileName) {
-      triggerToast("Choose a file to upload.", "error");
+    if (!docFileName || !docDataUrl) {
+      triggerToast("Choose a valid PDF or image file to upload.", "error");
       return;
     }
-    await addTenantUpload({ name: docFileName, docType, dataUrl: docDataUrl, reuseInApplications: reuseFlag });
-    setUploads(await listTenantUploads());
-    setUploadOpen(false);
-    setDocFileName("");
-    setDocDataUrl("");
-    triggerToast("Document uploaded.", "success");
+    try {
+      await apiClient("/documents", {
+        method: "POST",
+        body: {
+          name: docFileName,
+          category: docType,
+          fileBase64: docDataUrl,
+          reuseInApplications: reuseFlag,
+        },
+      });
+      setUploads(await fetchTenantDocs());
+      setUploadOpen(false);
+      setDocFileName("");
+      setDocDataUrl("");
+      triggerToast("Document uploaded.", "success");
+    } catch (errUp) {
+      triggerToast(errorMessage(errUp, "Failed to upload document."), "error");
+    }
   };
 
   return (
@@ -258,7 +280,6 @@ export default function TenantDocuments() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-xs text-[var(--lodale-ink-muted)]">Toggle &quot;Reuse in applications&quot; to pre-attach verified documents when applying.</p>
-            <PreviewTag />
           </div>
           {uploads.length === 0 ? (
             <EmptyState
@@ -277,7 +298,7 @@ export default function TenantDocuments() {
                     setPreviewMedia({
                       title: u.name,
                       subtitle: `${u.docType} · Uploaded ${formatDate(u.uploadedAt)}`,
-                      url: u.dataUrl || u.url,
+                      url: u.url,
                       meta: [
                         { label: "Document Type", value: u.docType || "Document" },
                         { label: "Uploaded", value: formatDate(u.uploadedAt) },
@@ -295,8 +316,15 @@ export default function TenantDocuments() {
                       <Switch
                         checked={Boolean(u.reuseInApplications)}
                         onChange={async (val) => {
-                          await toggleTenantUploadReuse(u.id, val);
-                          setUploads(await listTenantUploads());
+                          try {
+                            await apiClient(`/documents/${u.id}`, {
+                              method: "PATCH",
+                              body: { reuseInApplications: val },
+                            });
+                            setUploads(await fetchTenantDocs());
+                          } catch (errToggle) {
+                            triggerToast(errorMessage(errToggle, "Failed to update document."), "error");
+                          }
                         }}
                         label="Reuse in applications"
                       />

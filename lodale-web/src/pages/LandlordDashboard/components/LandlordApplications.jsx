@@ -15,7 +15,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   StatusChip,
@@ -25,7 +24,7 @@ import { applicationService } from "../../../services/applicationService";
 import { ratingService } from "../../../services/ratingService";
 import { chatService } from "../../../services/chatService";
 import { inspectionService } from "../../../services/inspectionService";
-import { requestGuarantorConfirmation } from "../../../services/mock/guarantorMock";
+import { apiClient } from "../../../lib/apiClient";
 import { usePermissions } from "../../../hooks/usePermissions";
 import LeaseBuilderModal from "../../../components/LeaseBuilderModal";
 import ApplicationTimeline from "../../../components/applications/ApplicationTimeline";
@@ -199,11 +198,8 @@ export default function LandlordApplications({ managerMode = false } = {}) {
 
   const handleGuarantorConfirm = async (app) => {
     try {
-      await requestGuarantorConfirmation({
-        applicationId: app.id,
-        guarantorName: app.guarantor_name,
-        guarantorEmail: app.guarantor_email,
-        guarantorPhone: app.guarantor_phone,
+      await apiClient(`/applications/${app.id}/guarantor-confirmation`, {
+        method: "POST",
       });
       triggerToast("Guarantor confirmation request sent.", "success");
     } catch (e) {
@@ -393,7 +389,6 @@ export default function LandlordApplications({ managerMode = false } = {}) {
             <Card padding="p-4" className="space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase text-[var(--lodale-ink-muted)]">Guarantor</p>
-                <PreviewTag />
               </div>
               <p>{activeApp.guarantor_name || "No guarantor provided"}</p>
               <Button size="sm" variant="secondary" onClick={() => handleGuarantorConfirm(activeApp)}>

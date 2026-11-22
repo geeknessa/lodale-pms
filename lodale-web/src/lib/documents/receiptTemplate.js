@@ -2,23 +2,42 @@ import { amountInWords } from "./amountInWords";
 
 export function buildReceiptDocumentModel(receipt, invoice = null) {
   if (!receipt) return null;
-  const amount = Number(receipt.amount || invoice?.paid_amount || 0);
-  const code = receipt.code || receipt.receiptNumber || receipt.id;
+  const amount =
+    receipt.amount_kobo != null
+      ? Number(receipt.amount_kobo) / 100
+      : Number(receipt.amount ?? invoice?.paid_amount ?? 0);
+  const code = receipt.verification_code || receipt.code || receipt.receipt_number || receipt.receiptNumber || receipt.id;
+  const payerName =
+    receipt.tenantName ||
+    receipt.tenant_name ||
+    [receipt.tenant_first_name, receipt.tenant_last_name].filter(Boolean).join(" ").trim() ||
+    invoice?.tenant_name ||
+    "Tenant";
+  const payeeName =
+    receipt.landlordName ||
+    receipt.landlord_name ||
+    [receipt.landlord_first_name, receipt.landlord_last_name].filter(Boolean).join(" ").trim() ||
+    "Landlord";
   return {
     id: receipt.id,
-    receiptNumber: receipt.receiptNumber || `RCP-${String(receipt.id || "").toUpperCase()}`,
+    receiptNumber: receipt.receipt_number || receipt.receiptNumber || `RCP-${String(receipt.id || "").toUpperCase()}`,
     verificationCode: code,
     verifyPath: `/verify/${encodeURIComponent(code)}`,
-    date: receipt.date || receipt.created_at,
-    payerName: receipt.tenantName || receipt.tenant_name || invoice?.tenant_name || "Tenant",
-    payeeName: receipt.landlordName || "Deji Adeyemi",
-    propertyName: receipt.propertyName || receipt.property_name || invoice?.property_name || "Property",
-    description: invoice?.description || "Rent & Tenancy Payment",
-    method: receipt.method || "Paystack",
-    reference: receipt.reference || receipt.payment_reference || "REF-DEMO",
+    date: receipt.paid_at || receipt.date || receipt.created_at,
+    payerName,
+    payeeName,
+    propertyName: receipt.property_title || receipt.propertyName || receipt.property_name || invoice?.property_name || "Property",
+    description: receipt.invoice_notes || invoice?.description || "Rent & Tenancy Payment",
+    method: receipt.payment_method || receipt.method || "Paystack",
+    reference: receipt.reference || receipt.payment_reference || receipt.transaction_id || "—",
     amount,
     amountWords: amountInWords(amount),
-    lodaleFee: Number(invoice?.lodaleFee || Math.round(amount * 0.015)),
+    lodaleFee:
+      receipt.platform_fee_kobo != null
+        ? Number(receipt.platform_fee_kobo) / 100
+        : invoice?.lodaleFee != null
+          ? Number(invoice.lodaleFee)
+          : null,
   };
 }
 

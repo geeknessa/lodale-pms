@@ -31,7 +31,6 @@ import {
   formatDate,
   formatNaira,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   SkeletonTable,
@@ -42,7 +41,7 @@ import { propertyService } from "../../services/propertyService";
 import { rentService } from "../../services/rentService";
 import { leaseService } from "../../services/leaseService";
 import { maintenanceService } from "../../services/maintenanceService";
-import { sendOverdueReminder } from "../../services/mock/financePerformanceMock";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -341,13 +340,11 @@ export default function PerformanceOverview() {
   const handleSendReminder = async (item) => {
     setSendingReminderId(String(item.id));
     try {
-      await sendOverdueReminder({
-        tenantId: item.tenantId,
-        tenantName: item.tenantName,
-        invoiceId: item.id,
-        bucket: selectedBucket?.name,
+      await apiClient(`/rent/invoices/${item.id}/remind`, {
+        method: "POST",
+        body: { channel: "in_app" },
       });
-      triggerToast(`Reminder queued for ${item.tenantName}.`, "success");
+      triggerToast(`Reminder sent to ${item.tenantName}.`, "success");
     } catch (e) {
       triggerToast(errorMessage(e, "Failed to send reminder."), "error");
     } finally {
@@ -544,7 +541,6 @@ export default function PerformanceOverview() {
               <CardTitle>Overdue Ageing Buckets</CardTitle>
               <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">Click a bar to view tenants and send reminders</p>
             </div>
-            <PreviewTag />
           </CardHeader>
           <CardContent>
             {metrics.ageing.some((b) => b.value > 0) ? (

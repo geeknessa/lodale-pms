@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
-  Check,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -31,10 +30,8 @@ import { authService } from "../services/authService";
 import {
   getRemainingNinLookups,
   identityService,
-  isIdentityServiceDownSimulated,
-  setIdentityServiceDownSimulated,
 } from "../services/identityService";
-import { submitVerificationRequest } from "../services/mock/verificationStore";
+import { apiClient } from "../lib/apiClient";
 import { safeSetItem, safeSetJSON } from "../utils/safeStorage";
 import { triggerToast } from "../context/ToastContext";
 
@@ -78,14 +75,11 @@ export default function SignUp({ inviteContext = null }) {
   const [identityToken, setIdentityToken] = useState("");
   const [lookupErrorMsg, setLookupErrorMsg] = useState("");
   const [notifyEmail, setNotifyEmail] = useState("");
-  const [downSim, setDownSim] = useState(isIdentityServiceDownSimulated);
+  const [pendingAltIdPayload, setPendingAltIdPayload] = useState(null);
 
-  // Step 4: Contact & OTP & Password
+  // Step 4: Contact & Password
   const [email, setEmail] = useState(inviteContext?.email || "");
   const [phone, setPhone] = useState(inviteContext?.phone || "");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -158,18 +152,16 @@ export default function SignUp({ inviteContext = null }) {
       triggerToast("Enter your full name and attach your passport or residence permit.", "error");
       return;
     }
-    await submitVerificationRequest({
-      type: "alternative_id",
-      role,
-      fullName: altFullName.trim(),
+    setPendingAltIdPayload({
       documentType: altIdType,
       fileName: altIdFileName,
+      fullName: altFullName.trim(),
     });
     setLockedName(altFullName.trim());
     setIsPendingReview(true);
     setNoNinMode(false);
     setStep(steps.indexOf("Contact"));
-    triggerToast("Alternative ID submitted for manual review.", "info");
+    triggerToast("Alternative ID attached. It will be submitted for admin review when your account is created.", "info");
   };
 
   const handleFinishAccount = async () => {
@@ -206,6 +198,15 @@ export default function SignUp({ inviteContext = null }) {
       safeSetJSON("session", "lodale_user", userObj);
       if (role === "landlord") {
         safeSetItem("session", "lodale_fee_ack_required", "true");
+      }
+      if (pendingAltIdPayload) {
+        await apiClient("/verifications", {
+          method: "POST",
+          body: {
+            documentType: pendingAltIdPayload.documentType,
+            note: `Submitted file: ${pendingAltIdPayload.fileName}`,
+          },
+        }).catch(() => {});
       }
       if (guidedTour) safeSetItem("local", "lodale_start_tour", "true");
       setStep(steps.indexOf("Welcome"));
@@ -318,19 +319,6 @@ export default function SignUp({ inviteContext = null }) {
                     label="I am 18 or older"
                   />
                 </div>
-
-                {import.meta.env.DEV && (
-                  <div className="flex items-center justify-between rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs">
-                    <span>Dev: Simulate NIN service unavailable</span>
-                    <Switch
-                      checked={downSim}
-                      onChange={(val) => {
-                        setDownSim(val);
-                        setIdentityServiceDownSimulated(val);
-                      }}
-                    />
-                  </div>
-                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <div className="flex items-center gap-3">
@@ -512,51 +500,14 @@ export default function SignUp({ inviteContext = null }) {
                   placeholder="you@example.com"
                 />
 
-                <div className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <Input
-                      id="su-phone"
-                      label="Phone Number"
-                      value={phone}
-                      disabled={Boolean(inviteContext?.phone)}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+234 803 000 0000"
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      setOtpSent(true);
-                      triggerToast("Mock OTP sent: use 123456", "info");
-                    }}
-                  >
-                    {otpSent ? "Resend code" : "Send code"}
-                  </Button>
-                </div>
-
-                {otpSent && !otpVerified && (
-                  <div className="flex items-end gap-2 rounded-[14px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3">
-                    <div className="flex-1">
-                      <Input id="su-otp" label="One-time code (mock: 123456)" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} maxLength={6} />
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        if (otpCode.trim().length >= 4) {
-                          setOtpVerified(true);
-                          triggerToast("Phone confirmed.", "success");
-                        } else {
-                          triggerToast("Enter the 6-digit code.", "error");
-                        }
-                      }}
-                    >
-                      Confirm
-                    </Button>
-                    <PreviewTag />
-                  </div>
-                )}
-                {otpVerified && <Badge variant="verified"><Check className="h-3 w-3" /> Phone confirmed</Badge>}
+                <Input
+                  id="su-phone"
+                  label="Phone Number"
+                  value={phone}
+                  disabled={Boolean(inviteContext?.phone)}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+234 803 000 0000"
+                />
 
                 <div className="relative">
                   <Input

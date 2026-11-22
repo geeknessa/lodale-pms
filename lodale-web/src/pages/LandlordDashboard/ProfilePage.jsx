@@ -23,7 +23,6 @@ import {
   Input,
   Modal,
   PageHeader,
-  PreviewTag,
   ProgressBar,
   SkeletonCard,
   Switch,
@@ -32,7 +31,7 @@ import { profileService } from "../../services/profileService";
 import { propertyService } from "../../services/propertyService";
 import { ratingService } from "../../services/ratingService";
 import { leaseService } from "../../services/leaseService";
-import { flagReviewToAdmin, replyToReview } from "../../services/mock/profileReviewMock";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -153,19 +152,33 @@ export default function ProfilePage() {
 
   const handleSendReply = async () => {
     if (!replyTarget || !replyText.trim()) return;
-    await replyToReview({ reviewId: replyTarget.id, replyText: replyText.trim() });
-    setReplies((prev) => ({ ...prev, [replyTarget.id]: replyText.trim() }));
-    setReplyTarget(null);
-    setReplyText("");
-    triggerToast("Public reply posted.", "success");
+    try {
+      await apiClient(`/ratings/${replyTarget.id}/reply`, {
+        method: "POST",
+        body: { replyText: replyText.trim() },
+      });
+      setReplies((prev) => ({ ...prev, [replyTarget.id]: replyText.trim() }));
+      setReplyTarget(null);
+      setReplyText("");
+      triggerToast("Public reply posted.", "success");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Failed to post reply."), "error");
+    }
   };
 
   const handleFlag = async () => {
     if (!flagTarget) return;
-    await flagReviewToAdmin({ reviewId: flagTarget.id, reason: flagReason || "Flagged by landlord" });
-    setFlagTarget(null);
-    setFlagReason("");
-    triggerToast("Review flagged to Lodale admin.", "info");
+    try {
+      await apiClient(`/ratings/${flagTarget.id}/flag`, {
+        method: "POST",
+        body: { reason: (flagReason || "Flagged by landlord").trim() },
+      });
+      setFlagTarget(null);
+      setFlagReason("");
+      triggerToast("Review flagged to Lodale admin.", "info");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Failed to flag review."), "error");
+    }
   };
 
   return (
@@ -284,7 +297,6 @@ export default function ProfilePage() {
           <Card>
             <CardHeader>
               <CardTitle>Tenant Reviews</CardTitle>
-              {!tenantPreview && <PreviewTag />}
             </CardHeader>
             <CardContent>
               {reviews.length === 0 ? (
@@ -297,7 +309,7 @@ export default function ProfilePage() {
                 <div className="divide-y divide-[var(--lodale-border)]">
                   {reviews.map((rev, idx) => {
                     const id = rev.id || idx;
-                    const publicReply = rev.reply || replies[id];
+                    const publicReply = rev.reply_text || rev.reply || replies[id];
                     return (
                       <div key={id} className="py-4 space-y-2">
                         <div className="flex items-center justify-between gap-2">

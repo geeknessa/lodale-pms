@@ -12,7 +12,7 @@ import {
   errorMessage,
 } from "../../components/ui";
 import { applicationService } from "../../services/applicationService";
-import { now } from "../../lib/demoStore/clock";
+import { now } from "../../lib/time";
 import { triggerToast } from "../../context/ToastContext";
 import ApplicationTimeline from "../../components/applications/ApplicationTimeline";
 import NextStepCard from "../../components/applications/NextStepCard";

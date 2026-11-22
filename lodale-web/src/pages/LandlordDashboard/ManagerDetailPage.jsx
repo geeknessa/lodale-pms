@@ -12,7 +12,6 @@ import {
   formatDate,
   Input,
   PageHeader,
-  PreviewTag,
   SkeletonCard,
   StatCard,
   StatusChip,
@@ -21,14 +20,28 @@ import {
   Timeline,
 } from "../../components/ui";
 import { propertyService } from "../../services/propertyService";
-import {
-  DEFAULT_MANAGER_PERMISSIONS,
-  getManagerById,
-  removeManager,
-  updateManager,
-} from "../../services/mock/managersMock";
+import { DEFAULT_MANAGER_PERMISSIONS } from "../../lib/permissions";
+import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
+
+function normalizeManager(m) {
+  if (!m) return null;
+  const rawStatus = String(m.status || "INVITED").toUpperCase();
+  const displayStatus =
+    rawStatus === "ACTIVE" ? "Active" : rawStatus === "SUSPENDED" ? "Suspended" : "Invited";
+  return {
+    ...m,
+    name: m.invitee_name || m.invited_email || "Manager",
+    email: m.invited_email || "",
+    phone: m.phone || "",
+    propertyIds: m.property_ids || [],
+    permissions: m.permissions || {},
+    costLimitNgn: Math.round(Number(m.cost_limit_kobo || 0) / 100),
+    status: displayStatus,
+    activityLog: Array.isArray(m.activityLog) ? m.activityLog : [],
+  };
+}
 
 export default function ManagerDetailPage() {
   const { id } = useParams();
@@ -44,11 +57,12 @@ export default function ManagerDetailPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [mgr, propsRes] = await Promise.all([
-        getManagerById(id),
+      const [mgrRows, propsRes] = await Promise.all([
+        apiClient("/managers").catch(() => []),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
       ]);
-      setManager(mgr);
+      const found = (Array.isArray(mgrRows) ? mgrRows : []).find((m) => String(m.id) === String(id));
+      setManager(normalizeManager(found));
       setProperties(Array.isArray(propsRes) ? propsRes : propsRes?.properties || []);
     } catch (e) {
       triggerToast(errorMessage(e, "Failed to load manager details."), "error");
@@ -68,30 +82,38 @@ export default function ManagerDetailPage() {
 
   const handleTogglePerm = async (key, value) => {
     if (!manager) return;
-    const updated = await updateManager(manager.id, {
-      permissions: { ...manager.permissions, [key]: value },
-      logAction: "Updated permissions",
-      logDetail: `${key} set to ${value ? "ON" : "OFF"}`,
-    });
-    setManager(updated);
-    triggerToast("Permission updated.", "success");
+    try {
+      const updated = await apiClient(`/managers/${manager.id}`, {
+        method: "PATCH",
+        body: { permissions: { ...manager.permissions, [key]: value } },
+      });
+      setManager(normalizeManager(updated));
+      triggerToast("Permission updated.", "success");
+    } catch (e) {
+      triggerToast(errorMessage(e, "Failed to update permission."), "error");
+    }
   };
 
   const handleConfirm = async () => {
     if (!manager) return;
-    if (confirmAction === "suspend") {
-      const nextStatus = manager.status === "Suspended" ? "Active" : "Suspended";
-      const updated = await updateManager(manager.id, {
-        status: nextStatus,
-        logAction: nextStatus === "Suspended" ? "Manager suspended" : "Manager reactivated",
-      });
-      setManager(updated);
-      triggerToast(`Manager ${nextStatus.toLowerCase()}.`, "info");
+    try {
+      if (confirmAction === "suspend") {
+        const nextStatus = manager.status === "Suspended" ? "ACTIVE" : "SUSPENDED";
+        const updated = await apiClient(`/managers/${manager.id}`, {
+          method: "PATCH",
+          body: { status: nextStatus },
+        });
+        setManager(normalizeManager(updated));
+        triggerToast(`Manager ${nextStatus === "SUSPENDED" ? "suspended" : "reactivated"}.`, "info");
+        setConfirmAction(null);
+      } else if (confirmAction === "remove") {
+        await apiClient(`/managers/${manager.id}`, { method: "DELETE" });
+        triggerToast("Manager removed.", "info");
+        navigate("/dashboard/landlord/managers");
+      }
+    } catch (e) {
+      triggerToast(errorMessage(e, "Action failed."), "error");
       setConfirmAction(null);
-    } else if (confirmAction === "remove") {
-      await removeManager(manager.id);
-      triggerToast("Manager removed.", "info");
-      navigate("/dashboard/landlord/managers");
     }
   };
 
@@ -123,7 +145,6 @@ export default function ManagerDetailPage() {
         description={[manager.email, manager.phone].filter(Boolean).join(" · ")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <PreviewTag />
             <Button variant="ghost" onClick={() => navigate("/dashboard/landlord/managers")}>
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
@@ -187,14 +208,19 @@ export default function ManagerDetailPage() {
                   id="mgr-cost-limit"
                   label="Maintenance Cost Limit (NGN)"
                   type="number"
-                  value={manager.costLimitNgn ?? 100000}
+                  value={manager.costLimitNgn ?? 50000}
                   onChange={async (e) => {
-                    const updated = await updateManager(manager.id, {
-                      costLimitNgn: Number(e.target.value || 0),
-                      logAction: "Updated maintenance cost limit",
-                      logDetail: `₦${Number(e.target.value || 0).toLocaleString()}`,
-                    });
-                    setManager(updated);
+                    const nextNgn = Math.max(0, Number(e.target.value || 0));
+                    setManager((prev) => (prev ? { ...prev, costLimitNgn: nextNgn } : prev));
+                    try {
+                      const updated = await apiClient(`/managers/${manager.id}`, {
+                        method: "PATCH",
+                        body: { costLimitKobo: Math.round(nextNgn * 100) },
+                      });
+                      setManager(normalizeManager(updated));
+                    } catch (errUpdate) {
+                      triggerToast(errorMessage(errUpdate, "Failed to update cost limit."), "error");
+                    }
                   }}
                 />
               </div>
@@ -240,9 +266,9 @@ export default function ManagerDetailPage() {
 
       {tab === "performance" && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <StatCard icon={Clock} label="Avg Response Time" value={`${manager.performance?.responseTimeHours ?? 2.4}h`} state="info" />
-          <StatCard icon={Clock} label="Avg Resolution Time" value={`${manager.performance?.resolutionTimeHours ?? 18}h`} state="neutral" />
-          <StatCard icon={Building2} label="Collection Rate (Your Properties)" value={`${manager.performance?.collectionRate ?? 94}%`} state="success" />
+          <StatCard icon={Clock} label="Avg Response Time" value={manager.performance?.responseTimeHours != null ? `${manager.performance.responseTimeHours}h` : "—"} state="info" />
+          <StatCard icon={Clock} label="Avg Resolution Time" value={manager.performance?.resolutionTimeHours != null ? `${manager.performance.resolutionTimeHours}h` : "—"} state="neutral" />
+          <StatCard icon={Building2} label="Collection Rate (Your Properties)" value={manager.performance?.collectionRate != null ? `${manager.performance.collectionRate}%` : "—"} state="success" />
         </div>
       )}
 

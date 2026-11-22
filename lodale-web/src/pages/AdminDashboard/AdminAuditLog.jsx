@@ -1,19 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, FileSpreadsheet } from "lucide-react";
 import {
   Badge,
   Button,
+  Card,
   DateRangeFilter,
   Drawer,
   EmptyState,
+  errorMessage,
   FilterBar,
   formatDate,
   Input,
   PageHeader,
-  PreviewTag,
+  SkeletonTable,
   Table,
 } from "../../components/ui";
-import { listAuditLogs, recordAuditLog } from "../../services/mock/adminStore";
+import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
 function downloadCsv(filename, rows) {
@@ -30,16 +32,42 @@ function downloadCsv(filename, rows) {
 
 export default function AdminAuditLog() {
   const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selected, setSelected] = useState(null);
 
-  useEffect(() => {
-    recordAuditLog({ action: "Viewed Audit Log", target: "AdminAuditLog" });
-    setLogs(listAuditLogs());
+  const loadLogs = useCallback(async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      const rows = await apiClient("/admin/audit-log");
+      const mapped = (Array.isArray(rows) ? rows : []).map((r) => ({
+        id: r.id,
+        time: r.created_at,
+        who: r.actor_name || r.actor_id || "Admin",
+        role: r.actor_role || "admin",
+        action: r.action || "",
+        target: r.target || "",
+        reason: r.reason || "",
+        device: r.ip_address || r.user_agent || "Server",
+        before: r.before_state || null,
+        after: r.after_state || null,
+      }));
+      setLogs(mapped);
+    } catch (e) {
+      setErr(errorMessage(e, "Unable to load audit log."));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadLogs();
+  }, [loadLogs]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -55,8 +83,6 @@ export default function AdminAuditLog() {
   }, [logs, search, actionFilter, dateFrom, dateTo]);
 
   const handleExport = () => {
-    recordAuditLog({ action: "Exported Audit Log CSV", target: `${filtered.length} entries` });
-    setLogs(listAuditLogs());
     downloadCsv("lodale-audit-log.csv", [
       ["Time", "Who", "Role", "Action", "Target", "Reason", "Device"],
       ...filtered.map((l) => [l.time, l.who, l.role, l.action, l.target, l.reason, l.device]),
@@ -70,12 +96,9 @@ export default function AdminAuditLog() {
         title="Audit Log"
         description="A permanent record of every sensitive action: who did what, to whom, and when. Entries cannot be edited or deleted."
         actions={
-          <div className="flex items-center gap-2">
-            <PreviewTag />
-            <Button variant="secondary" onClick={handleExport}>
-              <FileSpreadsheet className="h-4 w-4" /> Export CSV
-            </Button>
-          </div>
+          <Button variant="secondary" onClick={handleExport}>
+            <FileSpreadsheet className="h-4 w-4" /> Export CSV
+          </Button>
         }
       />
 
@@ -107,7 +130,18 @@ export default function AdminAuditLog() {
         </div>
       </FilterBar>
 
-      {filtered.length === 0 ? (
+      {err && (
+        <Card className="border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)]" padding="p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-[var(--lodale-danger)]">{err}</p>
+            <Button size="sm" variant="secondary" onClick={loadLogs}>Retry</Button>
+          </div>
+        </Card>
+      )}
+
+      {loading ? (
+        <SkeletonTable rows={6} />
+      ) : filtered.length === 0 ? (
         <EmptyState icon={Activity} title="No audit entries" text="Admin actions are recorded automatically here." />
       ) : (
         <Table
@@ -149,4 +183,3 @@ export default function AdminAuditLog() {
     </div>
   );
 }
-

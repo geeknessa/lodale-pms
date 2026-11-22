@@ -19,12 +19,10 @@ import {
   errorMessage,
   Input,
   PageHeader,
-  PreviewTag,
   SkeletonCard,
 } from "../../../components/ui";
 import { chatService } from "../../../services/chatService";
 import { supportService } from "../../../services/supportService";
-import { reportConversation, uploadChatAttachment } from "../../../services/mock/chatAttachmentMock";
 import { safeGetItem } from "../../../utils/safeStorage";
 import { triggerToast } from "../../../context/ToastContext";
 
@@ -143,6 +141,8 @@ export default function LandlordChat({ managerMode = false } = {}) {
             text: m.message || m.text || "",
             at: m.created_at,
             delivered: true,
+            attachmentName: m.attachment_name || null,
+            attachmentUrl: m.attachment_url || null,
           }))
         );
       })
@@ -172,27 +172,41 @@ export default function LandlordChat({ managerMode = false } = {}) {
   const handleAttach = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const uploaded = await uploadChatAttachment(file);
-    setPendingAttachment(uploaded);
+    try {
+      const uploaded = await chatService.uploadAttachment(file);
+      setPendingAttachment({
+        ...uploaded,
+        name: uploaded.fileName || file.name,
+      });
+    } catch (errUpload) {
+      triggerToast(errorMessage(errUpload, "Could not upload attachment (PDF, PNG, JPEG, WEBP up to 10MB)."), "error");
+    }
+    e.target.value = "";
   };
 
   const handleSend = async (e) => {
     e.preventDefault();
     if (!selectedConv) return;
-    const text = pendingAttachment
-      ? `${draft.trim() ? `${draft.trim()} ` : ""}[Attachment: ${pendingAttachment.name}]`
-      : draft.trim();
-    if (!text) return;
+    const text = draft.trim() || (pendingAttachment ? `Attachment: ${pendingAttachment.name}` : "");
+    if (!text && !pendingAttachment) return;
     setSending(true);
     try {
       if (selectedConv.isSupport) {
         await supportService.sendMessage(text);
         setSupportMessages((prev) => [...prev, { id: `local-${Date.now()}`, message: text, created_at: new Date().toISOString() }]);
       } else {
-        await chatService.sendMessage(selectedConv.id, text, selectedConv.propertyId);
+        const sent = await chatService.sendMessage(selectedConv.id, text, selectedConv.propertyId, pendingAttachment);
         setMessages((prev) => [
           ...prev,
-          { id: `local-${Date.now()}`, senderId: String(myId || "me"), text, at: new Date().toISOString(), delivered: true },
+          {
+            id: sent?.id || `local-${Date.now()}`,
+            senderId: String(myId || "me"),
+            text: sent?.message || text,
+            at: sent?.created_at || new Date().toISOString(),
+            delivered: true,
+            attachmentName: sent?.attachment_name || pendingAttachment?.name || null,
+            attachmentUrl: sent?.attachment_url || pendingAttachment?.signedUrl || null,
+          },
         ]);
       }
       setDraft("");
@@ -206,10 +220,16 @@ export default function LandlordChat({ managerMode = false } = {}) {
 
   const handleReport = async () => {
     if (!selectedConv) return;
-    await reportConversation({ partnerId: selectedConv.id, reason: reportReason || "Reported by landlord" });
-    triggerToast("Conversation reported to Lodale safety team.", "info");
-    setReportOpen(false);
-    setReportReason("");
+    try {
+      if (!selectedConv.isSupport) {
+        await chatService.reportConversation(selectedConv.id, reportReason || "Reported by landlord");
+      }
+      triggerToast("Conversation reported to Lodale safety team.", "info");
+      setReportOpen(false);
+      setReportReason("");
+    } catch (errReport) {
+      triggerToast(errorMessage(errReport, "Failed to report conversation."), "error");
+    }
   };
 
   return (
@@ -362,6 +382,17 @@ export default function LandlordChat({ managerMode = false } = {}) {
                               }`}
                           >
                             <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                            {m.attachmentUrl && (
+                              <a
+                                href={m.attachmentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={`mt-1.5 inline-flex items-center gap-1 text-xs underline ${mine ? "text-white" : "text-[var(--lodale-primary)]"}`}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                <span>{m.attachmentName || "Download attachment"}</span>
+                              </a>
+                            )}
                             <div className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-white/75" : "text-[var(--lodale-ink-muted)]"}`}>
                               <span>{formatTime(m.at)}</span>
                               {mine && <CheckCheck className="h-3 w-3" />}
@@ -382,7 +413,6 @@ export default function LandlordChat({ managerMode = false } = {}) {
                         {pendingAttachment.name}
                       </span>
                       <div className="flex items-center gap-2">
-                        <PreviewTag />
                         <button type="button" onClick={() => setPendingAttachment(null)} className="text-[var(--lodale-danger)] cursor-pointer">
                           Remove
                         </button>

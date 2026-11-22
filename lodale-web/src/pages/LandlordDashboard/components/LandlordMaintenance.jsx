@@ -12,7 +12,6 @@ import {
   formatNaira,
   Input,
   PageHeader,
-  PreviewTag,
   Select,
   SkeletonCard,
   StatusChip,
@@ -24,7 +23,7 @@ import {
 import { LockedAction } from "../../../components/Permitted";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { maintenanceService } from "../../../services/maintenanceService";
-import { listRecurringServices, toggleRecurringServicePause } from "../../../services/mock/recurringServicesMock";
+import { apiClient } from "../../../lib/apiClient";
 import { triggerToast } from "../../../context/ToastContext";
 
 const BOARD_COLS = [
@@ -71,10 +70,18 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
     try {
       const [reqRes, recRes] = await Promise.all([
         maintenanceService.getMyRequests(),
-        listRecurringServices(),
+        apiClient("/maintenance/recurring").catch(() => []),
       ]);
       setRequests(Array.isArray(reqRes) ? reqRes : reqRes?.requests || []);
-      setRecurring(recRes);
+      setRecurring(
+        (Array.isArray(recRes) ? recRes : []).map((s) => ({
+          ...s,
+          cadence: s.frequency || s.cadence || "Monthly",
+          property: s.property_title || s.property || "All properties",
+          nextDue: s.next_due_date || s.nextDue || null,
+          paused: Boolean(s.paused),
+        }))
+      );
     } catch (e) {
       setErr(errorMessage(e, "Failed to load maintenance requests."));
     } finally {
@@ -151,8 +158,16 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
 
   const handleTogglePause = async (svc, paused) => {
     setRecurring((prev) => prev.map((s) => (s.id === svc.id ? { ...s, paused } : s)));
-    await toggleRecurringServicePause(svc.id, paused);
-    triggerToast(`${svc.title} ${paused ? "paused" : "resumed"}.`, "info");
+    try {
+      await apiClient(`/maintenance/recurring/${svc.id}`, {
+        method: "PATCH",
+        body: { paused },
+      });
+      triggerToast(`${svc.title} ${paused ? "paused" : "resumed"}.`, "info");
+    } catch (e) {
+      setRecurring((prev) => prev.map((s) => (s.id === svc.id ? { ...s, paused: !paused } : s)));
+      triggerToast(errorMessage(e, "Failed to update recurring service."), "error");
+    }
   };
 
   return (
@@ -262,30 +277,37 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <p className="text-sm text-[var(--lodale-ink-muted)]">Scheduled building services &amp; meter reminders</p>
-            <PreviewTag />
           </div>
-          <div className="divide-y divide-[var(--lodale-border)] rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4">
-            {recurring.map((svc) => (
-              <div key={svc.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-[var(--lodale-ink)]">{svc.title}</p>
-                    <Badge variant="neutral" className="capitalize">{svc.category}</Badge>
-                    <Badge variant={svc.paused ? "neutral" : "info"}>{svc.paused ? "Paused" : svc.cadence || "Monthly"}</Badge>
+          {recurring.length === 0 ? (
+            <EmptyState
+              icon={Wrench}
+              title="No recurring services scheduled"
+              text="Scheduled generator, borehole, and building service reminders will appear here."
+            />
+          ) : (
+            <div className="divide-y divide-[var(--lodale-border)] rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface)] px-4">
+              {recurring.map((svc) => (
+                <div key={svc.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-[var(--lodale-ink)]">{svc.title}</p>
+                      <Badge variant="neutral" className="capitalize">{svc.category}</Badge>
+                      <Badge variant={svc.paused ? "neutral" : "info"}>{svc.paused ? "Paused" : svc.cadence || "Monthly"}</Badge>
+                    </div>
+                    <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
+                      {svc.property || "All properties"} · Next due: {svc.nextDue ? formatDate(svc.nextDue) : "Scheduled"}
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--lodale-ink-muted)] mt-0.5">
-                    {svc.property || "All properties"} · Next due: {svc.nextDue ? formatDate(svc.nextDue) : "Scheduled"}
-                  </p>
+                  <Switch
+                    id={`pause-${svc.id}`}
+                    checked={svc.paused}
+                    onChange={(val) => handleTogglePause(svc, val)}
+                    label={svc.paused ? "Paused" : "Active"}
+                  />
                 </div>
-                <Switch
-                  id={`pause-${svc.id}`}
-                  checked={svc.paused}
-                  onChange={(val) => handleTogglePause(svc, val)}
-                  label={svc.paused ? "Paused" : "Active"}
-                />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
