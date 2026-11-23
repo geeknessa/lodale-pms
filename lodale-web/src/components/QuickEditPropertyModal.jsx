@@ -251,7 +251,7 @@ export default function QuickEditPropertyModal({ isOpen, onClose, property, onSa
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/65 dark:bg-black/80 backdrop-blur-md overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white dark:bg-[#07130D] border border-ink-200 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden my-8 text-left text-ink-900 dark:text-white font-sans">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-ink-100 dark:border-white/10 bg-cream-50 dark:bg-[#07130D]">
           <div className="flex items-center gap-3">
@@ -440,11 +440,10 @@ export default function QuickEditPropertyModal({ isOpen, onClose, property, onSa
                     key={amenity}
                     type="button"
                     onClick={() => toggleAmenity(amenity)}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      isSelected
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${isSelected
                         ? "bg-moss-700 text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                         : "bg-cream-50 dark:bg-white/5 text-ink-700 dark:text-cream-100 border-ink-200 dark:border-white/10 hover:bg-cream-100 dark:hover:bg-white/10"
-                    }`}
+                      }`}
                   >
                     {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                     <span>{amenity}</span>
@@ -541,11 +540,10 @@ export default function QuickEditPropertyModal({ isOpen, onClose, property, onSa
                           prev.includes(rule) ? prev.filter(r => r !== rule) : [...prev, rule]
                         );
                       }}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                        isSelected
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${isSelected
                           ? "bg-moss-700 text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                           : "bg-cream-50 dark:bg-white/5 text-ink-700 dark:text-cream-100 border-ink-200 dark:border-white/10 hover:bg-cream-100 dark:hover:bg-white/10"
-                      }`}
+                        }`}
                     >
                       {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                       <span>{rule}</span>

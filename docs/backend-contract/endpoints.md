@@ -144,7 +144,10 @@
 
 | Method | Path | Roles | Summary |
 |---|---|---|---|
-| `POST` | `/api/tenants/invite` | L,M | Invite a tenant to a unit via single-use link (never password) |
+| `POST` | `/api/tenants/invite` | L,M | Invite a tenant to a vacant unit via 7-day single-use link (`propertyId`, `unitId`, `name`, `email`, `phone`, `leaseStartDate`, `leaseTermMonths`, `note`; `409 UNIT_NOT_VACANT` if occupied) |
+| `GET` | `/api/tenants/invitations` | L,M | List tenant invitations with `invited`, `accepted`, `declined`, `expired`, `cancelled` status |
+| `POST` | `/api/tenants/invitations/{id}/resend` | L,M | Rotate token and resend tenant invitation link |
+| `POST` | `/api/tenants/invitations/{id}/cancel` | L,M | Cancel pending tenant invitation |
 | `GET` | `/api/tenancies` | T,L,M | List tenancies in scope |
 | `GET` | `/api/tenancies/{id}` | T,L,M | Get tenancy details, including `landlord` (verified, score) and `manager`; `phone`/`email` unlocked only once lease is fully signed (`contactsUnlocked: true`) |
 | `POST` | `/api/tenancies/{id}/move-out-request` | T | Tenant requests move-out |

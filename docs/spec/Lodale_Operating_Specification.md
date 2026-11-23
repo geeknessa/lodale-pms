@@ -71,7 +71,12 @@ Lodale earns **3% of every rent payment** made through the platform. All rent an
 | **Avatar menu** | Profile (admin: My Profile), Notifications, Settings, Light/Dark, Restart tours (not admin), Sign out | Keeps the sidebar short |
 | **Page header** | One h1 (serif), one line of description, page actions on the right | One title per page; the top bar never repeats it |
 
-**Contextual primary button (top bar):** Landlord Home and Properties: Add New Property. Receipts: Generate Invoice. Tenants: Invite Tenant. Tenant: Search Homes. Pages that have their own header action show no duplicate in the top bar. Admin has none.
+**Contextual primary button (top bar):** Landlord Home and Properties: Add New Property. Receipts: Generate Invoice. Tenants: Invite Tenant. Tenant: Search Homes. Pages that have their own header action show no duplicate in the top bar. Admin has none. Pages register their action via `PageActions` so repeated clicks on the same page always trigger the modal/action.
+
+**Mobile shell (< 768 px):**
+- **Tenant bottom bar:** Fixed 5-tab bar with full labels **Home**, **Search**, **Applications**, **Receipts**, and **More** (44 px minimum touch targets, iOS safe-area bottom padding, active tab highlighted, main content padded below). Each tab shows its attention count pill and pulsing ring (respecting `prefers-reduced-motion`). **More** shows the sum of unread items for **Documents**, **Maintenance**, **Chat**, **Settings**, and **Profile**, and opens a bottom sheet listing those five destinations with their own indicators.
+- **Landlord & Manager mobile drawer:** Keep the sidebar drawer triggered from the mobile hamburger button with the same attention indicator rules.
+- **Mobile top bar (< 640 px):** Omit the hamburger for tenants (covered by the bottom bar + More sheet + avatar menu), show the contextual page action as an icon-only button, notification bell, and avatar menu (which includes **Take a Tour** on mobile).
 
 ### G3. Page patterns (used everywhere, so every page feels the same)
 - **List page:** header, then segmented status chips with counts (only where statuses matter), then **one filter row** (search plus at most three controls, never wrapping; extra filters sit in a "More" popover; mobile: search plus one Filters button opening a bottom sheet), then a table (at most 6 columns). Clicking a row opens the detail drawer.
@@ -108,8 +113,8 @@ Lodale earns **3% of every rent payment** made through the platform. All rent an
 
 ### G7. Take a Tour
 - Only for tenant, landlord and manager. Never for admin.
-- Each main page has its own short tour (steps pointing at real elements). The top-bar button starts the tour for the page the user is on. The first visit to a page offers it once. "Restart tours" is in the avatar menu.
-- On mobile the tour uses a bottom sheet.
+- Each main page has its own short tour (steps pointing at real, currently visible elements using exact menu/button labels; steps whose target is hidden at the current viewport are skipped). The top-bar button (or avatar menu on mobile) starts the tour for the page the user is on. The first visit to a page offers it once. "Restart tours" is in the avatar menu.
+- On mobile (< 768 px) the tour uses a bottom sheet (max 40% viewport height) positioned above the tenant bottom bar and safe area, with step count and dots, 44 px Back/Next/Close buttons, a clear highlight ring around the scrolled-into-view target, body scroll lock, focus trapped/restored, and Esc / swipe-down dismissal. Steps pointing inside the mobile drawer or More sheet open it first and close it afterwards.
 
 ### G8. Privacy rules
 - A landlord sees only their own data. A manager sees only the properties assigned to them, for the landlord they are acting for. A manager never sees which other landlords they work for while inside one landlord's context.
@@ -614,7 +619,7 @@ Each tab saves separately with a "Saved" confirmation. Lodale never stores card 
 
 | Button | Result | Other roles |
 |---|---|---|
-| Invite Tenant | Sends a single-use invitation link (never a password) | Tenant: invitation |
+| Invite Tenant | Opens modal with vacant unit selector, full name, email, phone, lease start date, lease term (months, default 12), optional note; sends single-use link valid 7 days (never a password). Lists pending invitations as **Invited** with **Resend** and **Cancel invitation**. | Tenant: `/invite/:token` sign-up with locked email & phone, attached to unit with lease in Documents; Landlord notified on accept/decline |
 | Send reminder (single or bulk) | Reminder sent | Tenant: notification |
 | Message | Opens chat | Tenant: Chat indicator |
 | View lease | Opens the lease | |

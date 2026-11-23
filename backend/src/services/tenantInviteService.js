@@ -45,12 +45,19 @@ export async function acceptTenantInvitation(tx, { invite, tenantUser }) {
     if (existingTen.length === 0) {
       const { rows: appRows } = await tx.query(
         `INSERT INTO property_applications (
-           id, property_id, unit_id, landlord_id, tenant_id,
-           status, desired_move_in_date, note, updated_at
+           id, property_id, listing_id, unit_id, landlord_id, tenant_id,
+           status, notes, form, submitted_at, updated_at
          )
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'lease_in_progress', $5, $6, NOW())
+         VALUES (gen_random_uuid(), $1, $1, $2, $3, $4, 'lease_in_progress', $5, $6::jsonb, NOW(), NOW())
          RETURNING *`,
-        [propertyId, unitId, landlordId, tenantUser.id, startDate, meta.note || "Invited by landlord"]
+        [
+          propertyId,
+          unitId,
+          landlordId,
+          tenantUser.id,
+          meta.note || "Invited by landlord",
+          JSON.stringify({ desiredMoveInDate: startDate, leaseTermMonths: termMonths, source: "invite" }),
+        ]
       );
       const application = appRows[0];
 

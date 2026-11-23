@@ -184,6 +184,15 @@ function DashboardLayoutInner({ role = "landlord" }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
   const [openGroups, setOpenGroups] = useState(() => ({
     finance: location.pathname.includes("/finance"),
     "safety-group": true,
@@ -340,7 +349,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
                   <div key={item.id} className="space-y-1">
                     <button
                       type="button"
-                      data-tour={!isMobile ? `nav-${item.id}` : undefined}
+                      data-tour={`nav-${item.id}`}
                       onClick={() => toggleGroup(item.id)}
                       aria-expanded={isOpen}
                       className="flex w-full items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] cursor-pointer"
@@ -436,7 +445,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
                 <NavLink
                   key={item.id}
                   to={item.to}
-                  data-tour={!isMobile ? `nav-${item.id}` : undefined}
+                  data-tour={`nav-${item.id}`}
                   onClick={() => isMobile && setMobileOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-accent)] ${isActive
@@ -957,10 +966,9 @@ function DashboardLayoutInner({ role = "landlord" }) {
                           to={item.to}
                           onClick={() => setMoreOpen(false)}
                           className={({ isActive }) =>
-                            `flex min-h-[44px] items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors ${
-                              isActive
-                                ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
-                                : "text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]"
+                            `flex min-h-[44px] items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors ${isActive
+                              ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                              : "text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]"
                             }`
                           }
                         >
@@ -979,11 +987,10 @@ function DashboardLayoutInner({ role = "landlord" }) {
                           </span>
                           {item.att.count > 0 && (
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                                item.att.urgent
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${item.att.urgent
                                   ? "bg-[var(--lodale-danger)] text-white"
                                   : "bg-[var(--lodale-primary)] text-white"
-                              }`}
+                                }`}
                             >
                               {item.att.count > 99 ? "99+" : item.att.count}
                             </span>
@@ -1015,10 +1022,9 @@ function DashboardLayoutInner({ role = "landlord" }) {
                     to={tab.to}
                     data-tour={`mobile-nav-${tab.id}`}
                     className={({ isActive }) =>
-                      `relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium transition-colors ${
-                        isActive
-                          ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
-                          : "text-[var(--lodale-ink-muted)]"
+                      `relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium transition-colors ${isActive
+                        ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                        : "text-[var(--lodale-ink-muted)]"
                       }`
                     }
                   >
@@ -1027,11 +1033,10 @@ function DashboardLayoutInner({ role = "landlord" }) {
                       {tabAtt.count > 0 && (
                         <span
                           aria-label={`${tab.label}: ${tabAtt.count} unread`}
-                          className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
-                            tabAtt.urgent
+                          className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${tabAtt.urgent
                               ? "bg-[var(--lodale-danger)] text-white"
                               : "bg-[var(--lodale-primary)] text-white"
-                          }`}
+                            }`}
                         >
                           {tabAtt.count > 99 ? "99+" : tabAtt.count}
                         </span>
@@ -1053,21 +1058,19 @@ function DashboardLayoutInner({ role = "landlord" }) {
                 data-tour="mobile-nav-more"
                 aria-label={moreCount > 0 ? `More (${moreCount} unread)` : "More"}
                 onClick={() => setMoreOpen(true)}
-                className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium cursor-pointer ${
-                  moreOpen
+                className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium cursor-pointer ${moreOpen
                     ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
                     : "text-[var(--lodale-ink-muted)]"
-                }`}
+                  }`}
               >
                 <span className="relative inline-flex">
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                   {moreCount > 0 && (
                     <span
-                      className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
-                        moreUrgent
+                      className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${moreUrgent
                           ? "bg-[var(--lodale-danger)] text-white"
                           : "bg-[var(--lodale-primary)] text-white"
-                      }`}
+                        }`}
                     >
                       {moreCount > 99 ? "99+" : moreCount}
                     </span>

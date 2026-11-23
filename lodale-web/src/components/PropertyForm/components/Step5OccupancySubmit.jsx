@@ -5,17 +5,17 @@ import Button from "../../Button";
 export default function Step5OccupancySubmit({
   isMultiUnit = false,
   unitsList = [],
-  setUnitsList = () => {},
+  setUnitsList = () => { },
   occupied = null,
-  setOccupied = () => {},
+  setOccupied = () => { },
   tenantName = "",
-  setTenantName = () => {},
+  setTenantName = () => { },
   tenantContact = "",
-  setTenantContact = () => {},
+  setTenantContact = () => { },
   leaseStartDate = "",
-  setLeaseStartDate = () => {},
+  setLeaseStartDate = () => { },
   availableFrom = "",
-  setAvailableFrom = () => {},
+  setAvailableFrom = () => { },
   isEditing = false,
   isFormFullyValid = true
 }) {
@@ -48,11 +48,10 @@ export default function Step5OccupancySubmit({
                 setOccupied(false);
                 setUnitsList((prev) => (prev || []).map((u) => ({ ...u, status: "vacant" })));
               }}
-              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${
-                occupied === false
+              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${occupied === false
                   ? "bg-[#2C4633] dark:bg-[#E5C583] text-white dark:text-[#263b33] border-transparent shadow-xs"
                   : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-              }`}
+                }`}
             >
               <div>All Units Vacant & Available</div>
               <div className="text-[11px] font-normal opacity-80 mt-1">List all {safeUnits.length} units on public tenant search</div>
@@ -63,11 +62,10 @@ export default function Step5OccupancySubmit({
               onClick={() => {
                 setOccupied(true);
               }}
-              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${
-                occupied === true
+              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${occupied === true
                   ? "bg-[#2C4633] dark:bg-[#E5C583] text-white dark:text-[#263b33] border-transparent shadow-xs"
                   : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-              }`}
+                }`}
             >
               <div className="flex items-center gap-1.5">
                 <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -96,11 +94,10 @@ export default function Step5OccupancySubmit({
                           onClick={() => {
                             setUnitsList((prev) => (prev || []).map((u, i) => (i === idx ? { ...u, status: "vacant" } : u)));
                           }}
-                          className={`px-3 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
-                            unit.status !== "occupied"
+                          className={`px-3 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${unit.status !== "occupied"
                               ? "bg-emerald-600 text-white border-transparent"
                               : "bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/15"
-                          }`}
+                            }`}
                         >
                           Vacant
                         </button>
@@ -109,11 +106,10 @@ export default function Step5OccupancySubmit({
                           onClick={() => {
                             setUnitsList((prev) => (prev || []).map((u, i) => (i === idx ? { ...u, status: "occupied" } : u)));
                           }}
-                          className={`px-3 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${
-                            unit.status === "occupied"
+                          className={`px-3 py-1 text-[11px] font-bold rounded-lg border cursor-pointer ${unit.status === "occupied"
                               ? "bg-amber-700 text-white border-transparent"
                               : "bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/15"
-                          }`}
+                            }`}
                         >
                           Occupied
                         </button>
@@ -152,22 +148,20 @@ export default function Step5OccupancySubmit({
             <button
               type="button"
               onClick={() => setOccupied(false)}
-              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${
-                occupied === false
+              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${occupied === false
                   ? "bg-[#2C4633] dark:bg-[#E5C583] text-white dark:text-[#263b33] border-transparent"
                   : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-              }`}
+                }`}
             >
               Vacant (Public Listing)
             </button>
             <button
               type="button"
               onClick={() => setOccupied(true)}
-              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${
-                occupied === true
+              className={`p-4 rounded-xl border-2 font-bold text-xs text-left transition-all cursor-pointer ${occupied === true
                   ? "bg-[#2C4633] dark:bg-[#E5C583] text-white dark:text-[#263b33] border-transparent"
                   : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-              }`}
+                }`}
             >
               Occupied (Invite Current Tenant)
             </button>
@@ -198,11 +192,10 @@ export default function Step5OccupancySubmit({
           type="submit"
           variant="primary"
           disabled={!isFormFullyValid}
-          className={`w-full py-3 text-xs font-bold transition-all ${
-            !isFormFullyValid
+          className={`w-full py-3 text-xs font-bold transition-all ${!isFormFullyValid
               ? "opacity-50 cursor-not-allowed bg-slate-400 dark:bg-slate-700"
               : "cursor-pointer"
-          }`}
+            }`}
         >
           {!isFormFullyValid ? (
             <span className="inline-flex items-center gap-1.5">

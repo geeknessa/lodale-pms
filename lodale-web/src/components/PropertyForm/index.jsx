@@ -26,7 +26,7 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
 
   const {
     currentStep = 1,
-    setCurrentStep = () => {},
+    setCurrentStep = () => { },
     isEditing = false,
     showSuccessOverlay = false,
     formError = "",
@@ -34,17 +34,17 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
     username = "Landlord Account",
     landlordAvatar = "",
     showLandlordProfileModal = false,
-    setShowLandlordProfileModal = () => {},
+    setShowLandlordProfileModal = () => { },
     runTour = false,
-    setRunTour = () => {},
+    setRunTour = () => { },
     tourStep = 0,
-    setTourStep = () => {},
+    setTourStep = () => { },
     spotlightStyle = {},
     tooltipStyle = {},
-    handlePrevStep = () => {},
-    handleNextStep = () => {},
-    handleSubmit = () => {},
-    navigate = () => {}
+    handlePrevStep = () => { },
+    handleNextStep = () => { },
+    handleSubmit = () => { },
+    navigate = () => { }
   } = state || {};
 
   const displayError = formError || errors?.general;

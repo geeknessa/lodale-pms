@@ -13,6 +13,12 @@ function isElementVisible(el) {
   return rect.width > 0 && rect.height > 0;
 }
 
+function findVisibleElement(selector) {
+  if (!selector) return null;
+  const matches = Array.from(document.querySelectorAll(selector));
+  return matches.find(isElementVisible) || null;
+}
+
 export default function DashboardTour({
   isOpen,
   onClose,
@@ -42,9 +48,7 @@ export default function DashboardTour({
     return allSteps.filter((step) => {
       if (step.requiresDrawer) return true;
       const selector = isMobile ? step.mobileTarget || step.target : step.target;
-      if (!selector) return false;
-      const el = document.querySelector(selector);
-      return isElementVisible(el);
+      return Boolean(findVisibleElement(selector));
     });
   }, [isOpen, allSteps, isMobile]);
 
@@ -93,8 +97,8 @@ export default function DashboardTour({
     const selector = isMobile ? current.mobileTarget || current.target : current.target;
 
     const findTarget = (shouldScroll = false) => {
-      const el = selector ? document.querySelector(selector) : null;
-      if (el && isElementVisible(el)) {
+      const el = findVisibleElement(selector);
+      if (el) {
         if (shouldScroll) {
           el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
         }
