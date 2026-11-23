@@ -1087,7 +1087,14 @@ function DashboardLayoutInner({ role = "landlord" }) {
         );
       })()}
 
-      <DashboardTour isOpen={tourOpen} onClose={() => setTourOpen(false)} role={role} />
+      <DashboardTour
+        isOpen={tourOpen}
+        onClose={() => setTourOpen(false)}
+        role={role}
+        pathname={location.pathname}
+        onOpenMobileMenu={setMobileOpen}
+        onOpenMore={setMoreOpen}
+      />
     </div>
   );
 }
