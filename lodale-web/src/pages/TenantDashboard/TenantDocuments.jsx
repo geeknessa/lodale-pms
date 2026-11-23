@@ -38,7 +38,7 @@ function normalizeTenantDoc(d) {
 function leaseChip(lease) {
   const s = String(lease.status || "").toLowerCase();
   if (s === "active" || s === "ready_for_move_in") {
-    return { status: "verified", label: s === "active" ? "Active" : "Ready for Move-In", signed: true };
+    return { status: "verified", label: s === "active" ? "Active" : "Ready for move-in", signed: true };
   }
   if (s === "executed" || s === "fully_signed" || s === "signed" || (lease.tenant_signed && lease.landlord_signed)) {
     return { status: "verified", label: "Executed", signed: true };

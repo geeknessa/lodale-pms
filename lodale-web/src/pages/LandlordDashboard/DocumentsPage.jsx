@@ -68,7 +68,7 @@ function leaseStatusMeta(lease) {
   const nowDate = new Date(currentTime());
   if (s === "terminated" || s === "ended") return { status: "overdue", label: "Terminated" };
   if (s === "active") return { status: "verified", label: "Active Tenancy" };
-  if (s === "ready_for_move_in") return { status: "verified", label: "Ready for Move-In" };
+  if (s === "ready_for_move_in") return { status: "verified", label: "Ready for move-in" };
   if (s === "changes_requested") return { status: "warning", label: "Changes Requested" };
   if (lease.end_date && new Date(lease.end_date) < nowDate) return { status: "neutral", label: "Expired" };
   if (s === "executed" || s === "fully_signed" || (lease.landlord_signed && lease.tenant_signed)) {

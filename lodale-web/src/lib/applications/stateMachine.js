@@ -66,7 +66,7 @@ export function getStatusLabel(status) {
     offer_accepted: "Offer Accepted",
     lease_in_progress: "Lease in Progress",
     awaiting_move_in_payment: "Awaiting Move-In Payment",
-    ready_for_move_in: "Ready for Move-In",
+    ready_for_move_in: "Ready for move-in",
     active: "Active Tenancy",
     declined: "Declined",
     withdrawn: "Withdrawn",

@@ -7,16 +7,19 @@ import {
   ChevronRight,
   ClipboardList,
   Compass,
+  FolderOpen,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
   MoreHorizontal,
   Plus,
+  Receipt,
   RotateCcw,
   Search,
   Settings,
   User,
+  Wrench,
   X,
 } from "lucide-react";
 import { Logo } from "../components/Logo";
@@ -180,6 +183,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState(() => ({
     finance: location.pathname.includes("/finance"),
     "safety-group": true,
@@ -527,20 +531,23 @@ function DashboardLayoutInner({ role = "landlord" }) {
         {/* Top Bar */}
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 px-4 md:px-6 h-16 bg-[var(--lodale-surface)]/95 backdrop-blur border-b border-[var(--lodale-border)]">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label={unreadCount > 0 ? `Open navigation menu (${unreadCount} unread)` : "Open navigation menu"}
-              className="relative md:hidden rounded-[12px] p-2 text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
-            >
-              <Menu className="h-5 w-5" />
-              {unreadCount > 0 && (
-                <span
-                  data-attention-pulse="true"
-                  className="lodale-pulse-dot absolute top-1.5 right-1.5"
-                />
-              )}
-            </button>
+            {role !== "tenant" && (
+              <button
+                type="button"
+                data-tour="mobile-menu-trigger"
+                onClick={() => setMobileOpen(true)}
+                aria-label={unreadCount > 0 ? `Open navigation menu (${unreadCount} unread)` : "Open navigation menu"}
+                className="relative md:hidden rounded-[12px] p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] cursor-pointer"
+              >
+                <Menu className="h-5 w-5" />
+                {unreadCount > 0 && (
+                  <span
+                    data-attention-pulse="true"
+                    className="lodale-pulse-dot absolute top-2 right-2"
+                  />
+                )}
+              </button>
+            )}
             {!isHomePage && role !== "admin" && (
               <div className="min-w-0 md:hidden">
                 <span className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] truncate">
@@ -750,6 +757,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
             <div className="relative">
               <button
                 type="button"
+                data-tour="avatar-menu"
                 onClick={() => {
                   setAvatarMenuOpen((o) => !o);
                   setNotifOpen(false);
@@ -811,18 +819,31 @@ function DashboardLayoutInner({ role = "landlord" }) {
                     <span>Messages</span>
                   </button>
                   {role !== "admin" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAvatarMenuOpen(false);
-                        clearTourSeen(role);
-                        setTourOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
-                    >
-                      <Compass className="h-3.5 w-3.5" />
-                      <span>Restart tours</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarMenuOpen(false);
+                          setTourOpen(true);
+                        }}
+                        className="flex md:hidden w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      >
+                        <Compass className="h-3.5 w-3.5" />
+                        <span>Take a Tour</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAvatarMenuOpen(false);
+                          clearTourSeen(role);
+                          setTourOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-xs font-medium text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                      >
+                        <Compass className="h-3.5 w-3.5" />
+                        <span>Restart tours</span>
+                      </button>
+                    </>
                   )}
                   <div className="flex md:hidden items-center justify-between rounded-[10px] px-2.5 py-1 text-xs font-medium text-[var(--lodale-ink)]">
                     <span>Theme</span>
@@ -885,62 +906,186 @@ function DashboardLayoutInner({ role = "landlord" }) {
         </main>
       </div>
 
-      {role === "tenant" && (
-        <nav
-          aria-label="Tenant mobile navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)]/95 backdrop-blur px-1 py-1"
-        >
-          {[
-            { id: "home", label: "Home", to: "/dashboard/tenant/home", icon: LayoutDashboard },
-            { id: "search", label: "Search", to: "/dashboard/tenant/search", icon: Search },
-            { id: "applications", label: "Apps", to: "/dashboard/tenant/applications", icon: ClipboardList },
-            { id: "chat", label: "Chat", to: "/dashboard/tenant/chat", icon: MessageSquare },
-          ].map((tab) => {
-            const TabIcon = tab.icon;
-            const tabAtt = getNavAttention(tab.id, categoryCounts, notifications, role);
-            return (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                className={({ isActive }) =>
-                  `relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium ${isActive ? "text-[var(--lodale-primary)] font-semibold" : "text-[var(--lodale-ink-muted)]"
-                  }`
-                }
+      {role === "tenant" && (() => {
+        const moreItems = [
+          { id: "documents", label: "Documents", to: "/dashboard/tenant/documents", icon: FolderOpen },
+          { id: "maintenance", label: "Maintenance", to: "/dashboard/tenant/maintenance", icon: Wrench },
+          { id: "chat", label: "Chat", to: "/dashboard/tenant/chat", icon: MessageSquare },
+          { id: "settings", label: "Settings", to: "/dashboard/tenant/settings", icon: Settings },
+          { id: "profile", label: "Profile", to: "/dashboard/tenant/profile", icon: User },
+        ];
+        const moreAttList = moreItems.map((it) => ({
+          ...it,
+          att: getNavAttention(it.id, categoryCounts, notifications, role),
+        }));
+        const moreCount = moreAttList.reduce((sum, it) => sum + it.att.count, 0);
+        const moreUrgent = moreAttList.some((it) => it.att.urgent);
+        const moreHasUnseen = moreAttList.some((it) => it.att.hasUnseen);
+
+        return (
+          <>
+            {moreOpen && (
+              <div
+                className="md:hidden fixed inset-0 z-50 flex items-end bg-black/40"
+                onClick={() => setMoreOpen(false)}
+                onKeyDown={(e) => e.key === "Escape" && setMoreOpen(false)}
+              >
+                <div
+                  role="dialog"
+                  aria-label="More navigation"
+                  data-tour="mobile-more-sheet"
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full rounded-t-[20px] border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[var(--shadow-lg)] space-y-2"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-[var(--lodale-border)]">
+                    <span className="text-sm font-bold text-[var(--lodale-ink)]">More</span>
+                    <button
+                      type="button"
+                      onClick={() => setMoreOpen(false)}
+                      aria-label="Close More menu"
+                      className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-[12px] text-[var(--lodale-ink-muted)] hover:bg-[var(--lodale-surface-muted)] cursor-pointer"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {moreAttList.map((item) => {
+                      const ItemIcon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.id}
+                          to={item.to}
+                          onClick={() => setMoreOpen(false)}
+                          className={({ isActive }) =>
+                            `flex min-h-[44px] items-center justify-between rounded-[12px] px-3 py-2 text-sm font-medium transition-colors ${
+                              isActive
+                                ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                                : "text-[var(--lodale-ink)] hover:bg-[var(--lodale-surface-muted)]"
+                            }`
+                          }
+                        >
+                          <span className="flex items-center gap-3">
+                            <span className="relative inline-flex">
+                              <ItemIcon className="h-4 w-4" aria-hidden="true" />
+                              {item.att.hasUnseen && (
+                                <span
+                                  data-attention-pulse="true"
+                                  data-attention-urgent={item.att.urgent ? "true" : "false"}
+                                  className={`lodale-pulse-dot absolute -top-1 -right-1 ${item.att.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                                />
+                              )}
+                            </span>
+                            <span>{item.label}</span>
+                          </span>
+                          {item.att.count > 0 && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                item.att.urgent
+                                  ? "bg-[var(--lodale-danger)] text-white"
+                                  : "bg-[var(--lodale-primary)] text-white"
+                              }`}
+                            >
+                              {item.att.count > 99 ? "99+" : item.att.count}
+                            </span>
+                          )}
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <nav
+              aria-label="Tenant mobile navigation"
+              data-testid="tenant-mobile-bottom-bar"
+              className="md:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 border-t border-[var(--lodale-border)] bg-[var(--lodale-surface)]/95 backdrop-blur px-1 pt-1 pb-[calc(0.25rem+env(safe-area-inset-bottom))]"
+            >
+              {[
+                { id: "home", label: "Home", to: "/dashboard/tenant/home", icon: LayoutDashboard },
+                { id: "search", label: "Search", to: "/dashboard/tenant/search", icon: Search },
+                { id: "applications", label: "Applications", to: "/dashboard/tenant/applications", icon: ClipboardList },
+                { id: "receipts", label: "Receipts", to: "/dashboard/tenant/receipts", icon: Receipt },
+              ].map((tab) => {
+                const TabIcon = tab.icon;
+                const tabAtt = getNavAttention(tab.id, categoryCounts, notifications, role);
+                return (
+                  <NavLink
+                    key={tab.to}
+                    to={tab.to}
+                    data-tour={`mobile-nav-${tab.id}`}
+                    className={({ isActive }) =>
+                      `relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium transition-colors ${
+                        isActive
+                          ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                          : "text-[var(--lodale-ink-muted)]"
+                      }`
+                    }
+                  >
+                    <span className="relative inline-flex">
+                      <TabIcon className="h-4 w-4" aria-hidden="true" />
+                      {tabAtt.count > 0 && (
+                        <span
+                          aria-label={`${tab.label}: ${tabAtt.count} unread`}
+                          className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
+                            tabAtt.urgent
+                              ? "bg-[var(--lodale-danger)] text-white"
+                              : "bg-[var(--lodale-primary)] text-white"
+                          }`}
+                        >
+                          {tabAtt.count > 99 ? "99+" : tabAtt.count}
+                        </span>
+                      )}
+                      {tabAtt.hasUnseen && (
+                        <span
+                          data-attention-pulse="true"
+                          data-attention-urgent={tabAtt.urgent ? "true" : "false"}
+                          className={`lodale-pulse-dot absolute -top-1 -right-1.5 ${tabAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                        />
+                      )}
+                    </span>
+                    <span className="truncate max-w-full">{tab.label}</span>
+                  </NavLink>
+                );
+              })}
+              <button
+                type="button"
+                data-tour="mobile-nav-more"
+                aria-label={moreCount > 0 ? `More (${moreCount} unread)` : "More"}
+                onClick={() => setMoreOpen(true)}
+                className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium cursor-pointer ${
+                  moreOpen
+                    ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                    : "text-[var(--lodale-ink-muted)]"
+                }`}
               >
                 <span className="relative inline-flex">
-                  <TabIcon className="h-4 w-4" aria-hidden="true" />
-                  {tabAtt.count > 0 && (
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  {moreCount > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
+                        moreUrgent
+                          ? "bg-[var(--lodale-danger)] text-white"
+                          : "bg-[var(--lodale-primary)] text-white"
+                      }`}
+                    >
+                      {moreCount > 99 ? "99+" : moreCount}
+                    </span>
+                  )}
+                  {moreHasUnseen && (
                     <span
                       data-attention-pulse="true"
-                      data-attention-urgent={tabAtt.urgent ? "true" : "false"}
-                      aria-label={`${tab.label}: ${tabAtt.count} unread`}
-                      className={`lodale-pulse-dot absolute -top-1 -right-1.5 ${tabAtt.urgent ? "lodale-pulse-dot-urgent" : ""}`}
+                      data-attention-urgent={moreUrgent ? "true" : "false"}
+                      className={`lodale-pulse-dot absolute -top-1 -right-1.5 ${moreUrgent ? "lodale-pulse-dot-urgent" : ""}`}
                     />
                   )}
                 </span>
-                <span>{tab.label}</span>
-              </NavLink>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            className="relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-[10px] font-medium text-[var(--lodale-ink-muted)] cursor-pointer"
-          >
-            <span className="relative inline-flex">
-              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              {(categoryCounts.maintenance > 0 || categoryCounts.receipts > 0 || categoryCounts.leases > 0) && (
-                <span
-                  data-attention-pulse="true"
-                  aria-label="More menu has unread items"
-                  className="lodale-pulse-dot absolute -top-1 -right-1.5"
-                />
-              )}
-            </span>
-            <span>More</span>
-          </button>
-        </nav>
-      )}
+                <span>More</span>
+              </button>
+            </nav>
+          </>
+        );
+      })()}
 
       <DashboardTour isOpen={tourOpen} onClose={() => setTourOpen(false)} role={role} />
     </div>

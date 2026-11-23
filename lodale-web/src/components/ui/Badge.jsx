@@ -1,3 +1,5 @@
+import { formatEnumLabel } from "./utils";
+
 const CHIP_VARIANTS = {
   paid: "bg-[var(--lodale-success-soft)] text-[var(--lodale-success)]",
   verified: "bg-[var(--lodale-success-soft)] text-[var(--lodale-success)]",
@@ -24,9 +26,9 @@ export function StatusChip({ status = "neutral", label, className = "" }) {
   const normalized = String(status).toLowerCase();
   const variant = CHIP_VARIANTS[normalized] ? normalized : "neutral";
   return (
-    <Badge variant={variant} className={`capitalize ${className}`}>
+    <Badge variant={variant} className={className}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-      {label || status}
+      {label || formatEnumLabel(status)}
     </Badge>
   );
 }
