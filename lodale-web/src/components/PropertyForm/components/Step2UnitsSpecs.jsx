@@ -1,4 +1,4 @@
-import { Building2, Info } from "lucide-react";
+import { Building2, Camera, ClipboardList, Info, Sparkles } from "lucide-react";
 import Input from "../../Input";
 import DropdownWithOther from "../../DropdownWithOther";
 
@@ -299,8 +299,8 @@ export default function Step2UnitsSpecs({
                           onChange={(e) => setManualHostelPricingType(e.target.value)}
                           className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#07130D] text-slate-900 dark:text-white outline-none font-medium"
                         >
-                          <option value="per_bedspace">🛏️ Per Bedspace (Student)</option>
-                          <option value="per_room">🚪 Per Room (Private Room)</option>
+                          <option value="per_bedspace">Per Bedspace (Student)</option>
+                          <option value="per_room">Per Room (Private Room)</option>
                         </select>
                       </div>
                     )}
@@ -418,8 +418,8 @@ export default function Step2UnitsSpecs({
                           onChange={(e) => setBulkHostelPricingType(e.target.value)}
                           className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#07130D] text-slate-900 dark:text-white outline-none font-medium"
                         >
-                          <option value="per_bedspace">🛏️ Per Bedspace</option>
-                          <option value="per_room">🚪 Per Room</option>
+                          <option value="per_bedspace">Per Bedspace</option>
+                          <option value="per_room">Per Room</option>
                         </select>
                       </div>
                     )}
@@ -586,8 +586,8 @@ export default function Step2UnitsSpecs({
                                           onChange={(e) => setEditingUnitForm(prev => ({ ...prev, pricing_type: e.target.value }))}
                                           className="w-full px-2 py-1.5 text-xs rounded-md border border-slate-300 dark:border-white/20 bg-white dark:bg-[#07130D] text-slate-900 dark:text-white font-medium"
                                         >
-                                          <option value="per_bedspace">🛏️ Bedspace</option>
-                                          <option value="per_room">🚪 Room</option>
+                                          <option value="per_bedspace">Bedspace</option>
+                                          <option value="per_room">Room</option>
                                         </select>
                                       </div>
                                     )}
@@ -636,8 +636,9 @@ export default function Step2UnitsSpecs({
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                      <label className="px-2.5 py-1 text-xs font-bold rounded-md bg-amber-200 dark:bg-white/20 text-amber-950 dark:text-white cursor-pointer hover:opacity-90">
-                                        📷 Upload Photos
+                                      <label className="px-2.5 py-1 text-xs font-bold rounded-md bg-amber-200 dark:bg-white/20 text-amber-950 dark:text-white cursor-pointer hover:opacity-90 inline-flex items-center gap-1.5">
+                                        <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Upload Photos</span>
                                         <input type="file" accept="image/*" multiple onChange={handleEditingUnitImageUpload} className="hidden" />
                                       </label>
                                     </div>
@@ -689,8 +690,9 @@ export default function Step2UnitsSpecs({
                                 <div className="flex items-center gap-1.5">
                                   <div className="font-bold text-slate-900 dark:text-white">{u.unit_name}</div>
                                   {uPhotos.length > 0 ? (
-                                    <span className="px-1.5 py-0.5 text-[9px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 rounded border border-blue-200 dark:border-blue-800/40">
-                                      📷 {uPhotos.length} photo{uPhotos.length > 1 ? "s" : ""}
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 rounded border border-blue-200 dark:border-blue-800/40">
+                                      <Camera className="h-2.5 w-2.5" aria-hidden="true" />
+                                      <span>{uPhotos.length} photo{uPhotos.length > 1 ? "s" : ""}</span>
                                     </span>
                                   ) : (
                                     <span className="text-[9px] text-slate-400 dark:text-slate-500 italic">
@@ -729,13 +731,15 @@ export default function Step2UnitsSpecs({
                                 {hasUnitSpecs && (
                                   <div className="flex flex-wrap gap-1 mt-1">
                                     {u.amenities && (
-                                      <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded border border-emerald-200 dark:border-emerald-800/40">
-                                        ✨ {typeof u.amenities === "string" ? u.amenities : u.amenities.join(", ")}
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 rounded border border-emerald-200 dark:border-emerald-800/40">
+                                        <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                        <span>{typeof u.amenities === "string" ? u.amenities : u.amenities.join(", ")}</span>
                                       </span>
                                     )}
                                     {u.rules && (
-                                      <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-[#E5C583] rounded border border-amber-200 dark:border-amber-800/40">
-                                        📋 {typeof u.rules === "string" ? u.rules : u.rules.join(", ")}
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-[#E5C583] rounded border border-amber-200 dark:border-amber-800/40">
+                                        <ClipboardList className="h-2.5 w-2.5" aria-hidden="true" />
+                                        <span>{typeof u.rules === "string" ? u.rules : u.rules.join(", ")}</span>
                                       </span>
                                     )}
                                   </div>

@@ -1,4 +1,4 @@
-import { Building2 } from "lucide-react";
+import { Building2, Lock, Users } from "lucide-react";
 import Input from "../../Input";
 import Button from "../../Button";
 
@@ -69,7 +69,10 @@ export default function Step5OccupancySubmit({
                   : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
               }`}
             >
-              <div>👥 Unit-by-Unit Occupancy</div>
+              <div className="flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Unit-by-Unit Occupancy</span>
+              </div>
               <div className="text-[11px] font-normal opacity-80 mt-1">Configure occupied vs vacant per unit</div>
             </button>
           </div>
@@ -201,11 +204,16 @@ export default function Step5OccupancySubmit({
               : "cursor-pointer"
           }`}
         >
-          {!isFormFullyValid
-            ? "🔒 Complete All Required Fields to Submit"
-            : isEditing
-            ? "Save Property Changes"
-            : "Complete Property Submission"}
+          {!isFormFullyValid ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Complete All Required Fields to Submit</span>
+            </span>
+          ) : isEditing ? (
+            "Save Property Changes"
+          ) : (
+            "Complete Property Submission"
+          )}
         </Button>
         {!isFormFullyValid && (
           <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 text-center">

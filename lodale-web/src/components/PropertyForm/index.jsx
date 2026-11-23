@@ -1,4 +1,4 @@
-import { CheckCircle2, ShieldCheck, Building2, Layers, SlidersHorizontal, LogOut } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ShieldCheck, Building2, Layers, SlidersHorizontal, Lock, LogOut } from "lucide-react";
 import usePropertyFormState from "./usePropertyFormState";
 import PropertyFormHeader from "./components/PropertyFormHeader";
 import PropertyFormCapsuleNav from "./components/PropertyFormCapsuleNav";
@@ -105,7 +105,7 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
                     <StepIcon className="h-4 w-4 shrink-0" />
                     <span className="truncate">{stepItem.title}</span>
                     <span className="dap-step-nav-badge">
-                      {!isAccessible ? "🔒" : isCompleted ? "✓" : stepItem.id}
+                      {!isAccessible ? <Lock className="h-3 w-3" aria-hidden="true" /> : isCompleted ? <Check className="h-3 w-3" aria-hidden="true" /> : stepItem.id}
                     </span>
                   </button>
                 );
@@ -127,7 +127,8 @@ export default function PropertyForm({ isStandalone = false, initialEditId = nul
           <div className="dap-main-card">
             {displayError && (
               <div className="mb-6 p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
-                <span>⚠️ {displayError}</span>
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{displayError}</span>
               </div>
             )}
 

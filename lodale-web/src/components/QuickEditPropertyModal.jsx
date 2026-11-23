@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { X, Lock, CheckCircle2, Loader2, SlidersHorizontal, Image, Plus, Trash2, Send, Upload, ShieldCheck } from "lucide-react";
+import { X, Lock, Check, CheckCircle2, Loader2, SlidersHorizontal, Image, Plus, Trash2, Send, Upload, ShieldCheck } from "lucide-react";
 import Button from "./Button";
 import { propertyService } from "../services/propertyService";
 import { triggerToast } from "../context/ToastContext";
@@ -440,13 +440,14 @@ export default function QuickEditPropertyModal({ isOpen, onClose, property, onSa
                     key={amenity}
                     type="button"
                     onClick={() => toggleAmenity(amenity)}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                       isSelected
                         ? "bg-moss-700 text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                         : "bg-cream-50 dark:bg-white/5 text-ink-700 dark:text-cream-100 border-ink-200 dark:border-white/10 hover:bg-cream-100 dark:hover:bg-white/10"
                     }`}
                   >
-                    {isSelected ? "✓ " : "+ "}{amenity}
+                    {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{amenity}</span>
                   </button>
                 );
               })}
@@ -540,13 +541,14 @@ export default function QuickEditPropertyModal({ isOpen, onClose, property, onSa
                           prev.includes(rule) ? prev.filter(r => r !== rule) : [...prev, rule]
                         );
                       }}
-                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                         isSelected
                           ? "bg-moss-700 text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                           : "bg-cream-50 dark:bg-white/5 text-ink-700 dark:text-cream-100 border-ink-200 dark:border-white/10 hover:bg-cream-100 dark:hover:bg-white/10"
                       }`}
                     >
-                      {isSelected ? "✓ " : "+ "}{rule}
+                      {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                      <span>{rule}</span>
                     </button>
                   );
                 })}

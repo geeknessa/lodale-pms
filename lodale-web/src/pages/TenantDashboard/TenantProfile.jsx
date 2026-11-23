@@ -269,7 +269,7 @@ export default function TenantProfile() {
                       <div>
                         <p className="text-sm font-semibold text-[var(--lodale-ink)]">{l.property_title || "Tenancy"}</p>
                         <p className="text-xs text-[var(--lodale-ink-muted)]">
-                          {l.start_date ? formatDate(l.start_date) : "—"} → {l.end_date ? formatDate(l.end_date) : "—"}
+                          {l.start_date ? formatDate(l.start_date) : "—"} to {l.end_date ? formatDate(l.end_date) : "—"}
                         </p>
                       </div>
                       <StatusChip

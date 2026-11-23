@@ -379,7 +379,14 @@ export default function HowItWorks() {
               <div className="rounded-lg bg-cream-50 p-2.5">
                 <div className="flex items-center justify-between font-bold text-ink-900">
                   <span>Landlord Review (Ada)</span>
-                  <span className="text-moss-600">★★★★★ 5.0</span>
+                  <span className="text-moss-600 inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star key={n} className="h-3 w-3 fill-current" />
+                      ))}
+                    </span>
+                    <span>5.0</span>
+                  </span>
                 </div>
                 <p className="mt-1 italic text-ink-700 text-[10.5px]">
                   "Emeka took excellent care of the property and paid every invoice early."
@@ -388,7 +395,14 @@ export default function HowItWorks() {
               <div className="rounded-lg bg-cream-50 p-2.5">
                 <div className="flex items-center justify-between font-bold text-ink-900">
                   <span>Tenant Review (Emeka)</span>
-                  <span className="text-moss-600">★★★★☆ 4.8</span>
+                  <span className="text-moss-600 inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star key={n} className={`h-3 w-3 ${n <= 4 ? "fill-current" : ""}`} />
+                      ))}
+                    </span>
+                    <span>4.8</span>
+                  </span>
                 </div>
                 <p className="mt-1 italic text-ink-700 text-[10.5px]">
                   "Ada was quick to solve fixes and caution deposit was returned in 24 hrs."

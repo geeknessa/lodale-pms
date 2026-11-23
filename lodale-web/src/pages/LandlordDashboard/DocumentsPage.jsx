@@ -405,7 +405,7 @@ export default function DocumentsPage({ managerMode = false } = {}) {
                 render: (l) => (
                   <div className="flex items-center gap-2">
                     <span className="text-xs tabular-nums">
-                      {l.start_date ? formatDate(l.start_date) : "—"} → {l.end_date ? formatDate(l.end_date) : "—"}
+                      {l.start_date ? formatDate(l.start_date) : "—"} to {l.end_date ? formatDate(l.end_date) : "—"}
                     </span>
                     {l.expiringSoon && (
                       <Badge variant="warning">

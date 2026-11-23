@@ -135,3 +135,4 @@ export async function acceptTenantInvitation(tx, { invite, tenantUser }) {
 export function hashInviteToken(raw) {
   return crypto.createHash("sha256").update(String(raw)).digest("hex");
 }
+

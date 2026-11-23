@@ -1,4 +1,4 @@
-import { Info, Plus, ShieldCheck } from "lucide-react";
+import { Check, Info, Plus, ShieldCheck } from "lucide-react";
 import { INCOME_RANGES, PRESET_HOUSE_RULES } from "../../../utils/incomeRanges";
 import { AMENITY_CATEGORIES } from "../../../utils/propertyUtils";
 
@@ -76,12 +76,13 @@ export default function Step3AmenitiesRules({
                     key={amenity}
                     type="button"
                     onClick={() => toggleAmenity(amenity)}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${isSelected
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${isSelected
                         ? "bg-[#2C4633] text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                         : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
                       }`}
                   >
-                    {isSelected ? "✓ " : "+ "}{amenity}
+                    {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                    <span>{amenity}</span>
                   </button>
                 );
               })}
@@ -102,7 +103,10 @@ export default function Step3AmenitiesRules({
                   key={amenity}
                   className="px-3 py-1.5 text-xs font-bold rounded-lg border bg-[#2C4633] text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33] flex items-center gap-1.5 shadow-xs"
                 >
-                  <span>✓ {amenity}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{amenity}</span>
+                  </span>
                   <button
                     type="button"
                     onClick={() => toggleAmenity(amenity)}
@@ -217,12 +221,13 @@ export default function Step3AmenitiesRules({
                       (prev || []).includes(rule) ? (prev || []).filter(r => r !== rule) : [...(prev || []), rule]
                     );
                   }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${isSelected
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${isSelected
                       ? "bg-[#2C4633] text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                       : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
                     }`}
                 >
-                  {isSelected ? "✓ " : "+ "}{rule}
+                  {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                  <span>{rule}</span>
                 </button>
               );
             })}

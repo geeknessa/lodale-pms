@@ -138,7 +138,7 @@ export async function recomputeUserScore(db = pool, userId, role) {
       landlordReviews: { weight: 0.2, score: Number(revStars.toFixed(1)) },
       wouldRentAgain: { weight: 0.1, score: Number(wraStars.toFixed(1)) },
     };
-    summary = `${stars.toFixed(1)}★ Tenant Reliability across ${published.length} review(s) (${Math.round(onTimeRate * 100)}% on-time rent).`;
+    summary = `${stars.toFixed(1)}/5 Tenant Reliability across ${published.length} review(s) (${Math.round(onTimeRate * 100)}% on-time rent).`;
   } else {
     // Landlord score: 35% maintenance responsiveness, 30% deposit fairness, 20% listing accuracy, 15% overall reviews
     const { rows: mStats } = await db.query(
@@ -171,10 +171,10 @@ export async function recomputeUserScore(db = pool, userId, role) {
       listingAccuracy: { weight: 0.2, score: Number(accStars.toFixed(1)) },
       overallReviews: { weight: 0.15, score: Number(revStars.toFixed(1)) },
     };
-    summary = `${stars.toFixed(1)}★ Landlord Score across ${published.length} review(s).`;
+    summary = `${stars.toFixed(1)}/5 Landlord Score across ${published.length} review(s).`;
   }
 
-  const displayLabel = `${stars.toFixed(1)}★ (${published.length} review${published.length === 1 ? "" : "s"})`;
+  const displayLabel = `${stars.toFixed(1)}/5 (${published.length} review${published.length === 1 ? "" : "s"})`;
   await db.query(
     `INSERT INTO scores (user_id, role, stars, display_label, summary, components, review_count, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, NOW())

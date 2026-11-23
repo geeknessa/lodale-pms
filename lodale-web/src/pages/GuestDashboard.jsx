@@ -8,6 +8,7 @@ import {
   Wrench,
   ArrowRight,
   AlertTriangle,
+  Check,
   CheckCircle2,
   Home,
   CreditCard,
@@ -422,7 +423,10 @@ function HowItWorksSection({ C: _C, isDark }) {
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 bg-[#F4F7F5] rounded-xl border border-[#E2EBE5] text-center">
                   <p className="text-[8px] uppercase tracking-widest text-stone-500 font-bold mb-1.5">Landlord</p>
-                  <p className="text-[10px] font-bold text-[#2C4633] italic">Ada Benson ✓</p>
+                  <p className="text-[10px] font-bold text-[#2C4633] italic inline-flex items-center justify-center gap-1">
+                    <span>Ada Benson</span>
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  </p>
                 </div>
                 <div className="p-2.5 bg-white rounded-xl border border-dashed border-stone-300 text-center flex flex-col justify-center cursor-pointer hover:bg-stone-50 shadow-sm">
                   <p className="text-[8px] uppercase tracking-widest text-stone-500 font-bold mb-1.5">Tenant</p>

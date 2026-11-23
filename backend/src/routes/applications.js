@@ -239,7 +239,7 @@ router.get(
     );
     const avg = revRows.length ? Number((revRows.reduce((s, r) => s + Number(r.rating || 0), 0) / revRows.length).toFixed(1)) : null;
     res.json({
-      badge: revRows.length === 0 ? "New · ID Verified" : `${avg}★ (${revRows.length} reviews)`,
+      badge: revRows.length === 0 ? "New · ID Verified" : `${avg}/5 (${revRows.length} reviews)`,
       averageRating: avg,
       reviewCount: revRows.length,
       reviews: revRows,

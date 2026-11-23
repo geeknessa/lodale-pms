@@ -41,3 +41,4 @@ export function usePagePrimaryAction(action) {
     return () => setPrimaryAction(null);
   }, [enabled, label, to, disabled, hasOnClick, stableClick, setPrimaryAction]);
 }
+

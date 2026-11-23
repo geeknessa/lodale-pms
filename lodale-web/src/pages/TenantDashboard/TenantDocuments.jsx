@@ -216,7 +216,7 @@ export default function TenantDocuments() {
                           )}
                         </div>
                         <p className="text-xs text-[var(--lodale-ink-muted)] mt-1">
-                          Term: {l.start_date ? formatDate(l.start_date) : "—"} → {l.end_date ? formatDate(l.end_date) : "—"} ·{" "}
+                          Term: {l.start_date ? formatDate(l.start_date) : "—"} to {l.end_date ? formatDate(l.end_date) : "—"} ·{" "}
                           Rent: {formatNaira(l.rent_amount || 0)}
                         </p>
                       </div>

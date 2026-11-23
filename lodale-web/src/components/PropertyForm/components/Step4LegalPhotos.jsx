@@ -1,4 +1,4 @@
-import { Camera, Info, Trash2 } from "lucide-react";
+import { Camera, Info, Star, Trash2 } from "lucide-react";
 import DropdownWithOther from "../../DropdownWithOther";
 
 export default function Step4LegalPhotos({
@@ -101,8 +101,9 @@ export default function Step4LegalPhotos({
                         {fileName}
                       </div>
                       {isCover && (
-                        <span className="text-[10px] font-bold text-[#2C4633] dark:text-[#E5C583]">
-                          ★ Primary Cover Image
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#2C4633] dark:text-[#E5C583]">
+                          <Star className="h-3 w-3 fill-current" aria-hidden="true" />
+                          <span>Primary Cover Image</span>
                         </span>
                       )}
                     </div>
