@@ -446,8 +446,8 @@ export default function LandlordHome() {
           <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
         </div>
       ) : (
-        <div data-tour="kpi-cards" className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-          <Link to="/dashboard/landlord/properties" className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
+        <div data-tour="kpi-cards" className="grid grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+          <Link to="/dashboard/landlord/properties" className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
             <StatCard
               icon={Building2}
               label="Properties"
@@ -461,7 +461,7 @@ export default function LandlordHome() {
             />
           </Link>
 
-          <Link to="/dashboard/landlord/tenants" className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
+          <Link to="/dashboard/landlord/tenants" className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
             <StatCard
               icon={Users}
               label="Tenants"
@@ -475,7 +475,7 @@ export default function LandlordHome() {
             />
           </Link>
 
-          <Link to="/dashboard/landlord/finance/receipts" className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
+          <Link to="/dashboard/landlord/finance/receipts" className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
             <StatCard
               icon={Wallet}
               label="This Month's Rent Received"
@@ -484,14 +484,14 @@ export default function LandlordHome() {
               changeDirection={metrics.prevMonthPaid > metrics.thisMonthPaid ? "down" : "up"}
               state="success"
               action={
-                <span className="text-xs text-[var(--lodale-ink-muted)] tabular-nums">
-                  {metrics.paidTenantsCount} of {metrics.activeTenants} tenants paid · net after Lodale fee
+                <span className="text-xs text-[var(--lodale-ink-muted)] tabular-nums block truncate">
+                  {metrics.paidTenantsCount} of {metrics.activeTenants} paid · net after fee
                 </span>
               }
             />
           </Link>
 
-          <Link to="/dashboard/landlord/finance/overview" className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
+          <Link to="/dashboard/landlord/finance/overview" className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lodale-primary)] rounded-[24px]">
             <StatCard
               icon={CheckCircle2}
               label="Total Collected Revenue"

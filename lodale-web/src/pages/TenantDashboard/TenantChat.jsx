@@ -254,9 +254,8 @@ export default function TenantChat() {
                         key={c.id}
                         type="button"
                         onClick={() => setSelectedId(c.id)}
-                        className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 cursor-pointer ${
-                          c.id === selectedId ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
-                        }`}
+                        className={`w-full text-left px-4 py-3 flex items-center justify-between gap-2 cursor-pointer ${c.id === selectedId ? "bg-[var(--lodale-surface-muted)]" : "hover:bg-[var(--lodale-surface-muted)]/60"
+                          }`}
                       >
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-[var(--lodale-ink)] truncate">{c.name}</p>
@@ -317,7 +316,7 @@ export default function TenantChat() {
                       variant="ghost"
                       onClick={async () => {
                         if (!selectedConv.isSupport) {
-                          await apiClient(`/chat/${selectedConv.id}/mute`, { method: "POST" }).catch(() => {});
+                          await apiClient(`/chat/${selectedConv.id}/mute`, { method: "POST" }).catch(() => { });
                         }
                         setMutedIds((m) => ({ ...m, [selectedConv.id]: !m[selectedConv.id] }));
                       }}
@@ -342,11 +341,10 @@ export default function TenantChat() {
                       return (
                         <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
                           <div
-                            className={`max-w-[78%] rounded-[16px] px-3.5 py-2.5 text-sm ${
-                              mine
+                            className={`max-w-[78%] rounded-[16px] px-3.5 py-2.5 text-sm ${mine
                                 ? "bg-[var(--lodale-primary)] text-white"
                                 : "bg-[var(--lodale-surface)] border border-[var(--lodale-border)] text-[var(--lodale-ink)]"
-                            }`}
+                              }`}
                           >
                             <p className="whitespace-pre-wrap break-words">{m.text}</p>
                             {m.attachmentUrl && (

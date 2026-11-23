@@ -6,25 +6,25 @@ export default function Step3AmenitiesRules({
   wasBulkGenerated = false,
   unitsList = [],
   description = "",
-  setDescription = () => {},
+  setDescription = () => { },
   selectedAmenities = [],
-  toggleAmenity = () => {},
+  toggleAmenity = () => { },
   customAddedAmenities = [],
   customAmenityInput = "",
-  setCustomAmenityInput = () => {},
-  handleAddCustomAmenity = () => {},
+  setCustomAmenityInput = () => { },
+  handleAddCustomAmenity = () => { },
   requiredIncomeRange = "No Minimum Income",
-  setRequiredIncomeRange = () => {},
+  setRequiredIncomeRange = () => { },
   employmentRequirement = "Any Employment",
-  setEmploymentRequirement = () => {},
-  requiresGuarantor: _requiresGuarantor = false,
-  setRequiresGuarantor: _setRequiresGuarantor = () => {},
+  setEmploymentRequirement = () => { },
+  requiresGuarantor = false,
+  setRequiresGuarantor = () => { },
   selectedHouseRules = [],
-  setSelectedHouseRules = () => {},
+  setSelectedHouseRules = () => { },
   customRuleInput = "",
-  setCustomRuleInput = () => {},
+  setCustomRuleInput = () => { },
   rules = "",
-  setRules = () => {}
+  setRules = () => { }
 }) {
   const safeDesc = description || "";
   const safeRules = rules || "";
@@ -76,11 +76,10 @@ export default function Step3AmenitiesRules({
                     key={amenity}
                     type="button"
                     onClick={() => toggleAmenity(amenity)}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                      isSelected
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${isSelected
                         ? "bg-[#2C4633] text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                         : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-                    }`}
+                      }`}
                   >
                     {isSelected ? "✓ " : "+ "}{amenity}
                   </button>
@@ -188,6 +187,18 @@ export default function Step3AmenitiesRules({
           </div>
         </div>
 
+        <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={Boolean(requiresGuarantor)}
+            onChange={(e) => setRequiresGuarantor(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-[#2C4633] focus:ring-[#2C4633]"
+          />
+          <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+            Require a Guarantor from applicants
+          </span>
+        </label>
+
 
         {/* House Rules Checklist */}
         <div className="pt-3 border-t border-slate-200 dark:border-white/10">
@@ -206,11 +217,10 @@ export default function Step3AmenitiesRules({
                       (prev || []).includes(rule) ? (prev || []).filter(r => r !== rule) : [...(prev || []), rule]
                     );
                   }}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                    isSelected
+                  className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${isSelected
                       ? "bg-[#2C4633] text-white border-transparent dark:bg-[#E5C583] dark:text-[#263b33]"
                       : "bg-white dark:bg-[#07130D] text-slate-800 dark:text-slate-200 border-slate-200 dark:border-white/15"
-                  }`}
+                    }`}
                 >
                   {isSelected ? "✓ " : "+ "}{rule}
                 </button>

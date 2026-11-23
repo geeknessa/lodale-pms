@@ -369,12 +369,14 @@ export const getMyLeases = async (req, res) => {
                (l.tenant_signed_at IS NOT NULL) AS tenant_signed,
                (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'landlord' ORDER BY ls.signed_at DESC LIMIT 1) AS landlord_signature_name,
                (SELECT ls.typed_name FROM lease_signatures ls WHERE ls.lease_id = l.id AND ls.signer_role = 'tenant' ORDER BY ls.signed_at DESC LIMIT 1) AS tenant_signature_name,
-               p.title as property_title, p.address_line1 as property_address, p.state as property_location, p.city as property_city, p.cover_image, p.images as property_images,
+               ten.status as tenancy_status,
+               p.title as property_title, p.property_type, p.address_line1 as property_address, p.state as property_location, p.city as property_city, p.cover_image, p.images as property_images,
                ld.first_name || ' ' || ld.last_name as landlord_name, ld.email as landlord_email,
                ld.settings_json->'invoice_branding' as landlord_branding
         FROM leases l
         JOIN properties p ON l.property_id = p.id
         JOIN users ld ON l.landlord_id = ld.id
+        LEFT JOIN tenancies ten ON l.tenancy_id = ten.id
         WHERE l.tenant_id = $1
         ORDER BY l.created_at DESC
       `;

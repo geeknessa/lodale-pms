@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { AlertCircle, Bell, CheckCircle2, MessageSquare, Users, Wallet } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { AlertCircle, Bell, CheckCircle2, Mail, MessageSquare, RotateCw, Users, Wallet, XCircle } from "lucide-react";
 import Avatar from "../../components/Avatar";
 import {
   Button,
@@ -13,8 +13,10 @@ import {
   FilterBar,
   formatDate,
   formatNaira,
+  Input,
   Modal,
   PageHeader,
+  Select,
   SkeletonCard,
   SkeletonTable,
   StatCard,
@@ -26,9 +28,14 @@ import { LockedAction } from "../../components/Permitted";
 import { leaseService } from "../../services/leaseService";
 import { rentService } from "../../services/rentService";
 import { maintenanceService } from "../../services/maintenanceService";
+import { propertyService } from "../../services/propertyService";
 import { ratingService } from "../../services/ratingService";
 import { reminderService } from "../../services/reminderService";
+import { apiClient } from "../../lib/apiClient";
+import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
+import { usePagePrimaryAction } from "../../hooks/usePageActions";
+import WriteReviewDrawer from "../../components/WriteReviewDrawer";
 
 function rentStatusOf(invoices) {
   const unpaid = invoices.filter((i) => String(i.status).toLowerCase() !== "paid");
@@ -44,11 +51,15 @@ function rentStatusOf(invoices) {
 
 export default function Tenants({ managerMode = false } = {}) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [leases, setLeases] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [repairs, setRepairs] = useState([]);
+  const [properties, setProperties] = useState([]);
+  const [invitations, setInvitations] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
 
@@ -59,29 +70,191 @@ export default function Tenants({ managerMode = false } = {}) {
   const [endTarget, setEndTarget] = useState(null);
   const [ending, setEnding] = useState(false);
   const [moreTenant, setMoreTenant] = useState(null);
+  const [reviewDrawerTarget, setReviewDrawerTarget] = useState(null);
+
+  // Invite Tenant modal state
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteUnitKey, setInviteUnitKey] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [invitePhone, setInvitePhone] = useState("");
+  const [inviteStartDate, setInviteStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [inviteTermMonths, setInviteTermMonths] = useState("12");
+  const [inviteNote, setInviteNote] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [inviteSubmitting, setInviteSubmitting] = useState(false);
+  const [inviteSuccessEmail, setInviteSuccessEmail] = useState("");
+  const [inviteBusyId, setInviteBusyId] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const [leasesRes, invRes, repRes] = await Promise.all([
+      const [leasesRes, invRes, repRes, propRes, invitesRes] = await Promise.all([
         leaseService.getMyLeases().catch(() => []),
         rentService.getMyInvoices().catch(() => []),
         maintenanceService.getMyRequests().catch(() => []),
+        landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
+        apiClient("/tenants/invitations").catch(() => ({ invitations: [] })),
       ]);
       setLeases(Array.isArray(leasesRes) ? leasesRes : leasesRes?.leases || []);
       setInvoices(Array.isArray(invRes) ? invRes : invRes?.invoices || []);
       setRepairs(Array.isArray(repRes) ? repRes : repRes?.requests || []);
+      setProperties(Array.isArray(propRes) ? propRes : propRes?.properties || []);
+      setInvitations(Array.isArray(invitesRes?.invitations) ? invitesRes.invitations : []);
     } catch (e) {
       setErr(errorMessage(e, "Failed to load tenants."));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [landlordId]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const occupiedUnitIds = useMemo(() => {
+    const set = new Set();
+    for (const l of leases) {
+      const st = String(l.status || "").toLowerCase();
+      if (["active", "signed", "fully_signed", "executed", "ready_for_move_in", "ready"].includes(st)) {
+        if (l.unit_id) set.add(String(l.unit_id));
+      }
+    }
+    return set;
+  }, [leases]);
+
+  const vacantUnits = useMemo(() => {
+    const list = [];
+    for (const p of properties) {
+      const units = Array.isArray(p.units) ? p.units : [];
+      if (units.length > 0) {
+        for (const u of units) {
+          if (occupiedUnitIds.has(String(u.id))) continue;
+          const occ = String(u.occupancy || "").toLowerCase();
+          if (occ === "occupied") continue;
+          list.push({
+            key: `${p.id}::${u.id}`,
+            propertyId: p.id,
+            unitId: u.id,
+            label: `${p.title || "Property"} — ${u.unit_name || u.name || "Unit"}`,
+          });
+        }
+      } else {
+        list.push({
+          key: `${p.id}::`,
+          propertyId: p.id,
+          unitId: null,
+          label: `${p.title || "Property"} (Whole property)`,
+        });
+      }
+    }
+    return list;
+  }, [properties, occupiedUnitIds]);
+
+  const openInviteModal = useCallback(() => {
+    setInviteError("");
+    setInviteSuccessEmail("");
+    setInviteName("");
+    setInviteEmail("");
+    setInvitePhone("");
+    setInviteStartDate(new Date().toISOString().slice(0, 10));
+    setInviteTermMonths("12");
+    setInviteNote("");
+    setInviteUnitKey((prev) => prev || vacantUnits[0]?.key || "");
+    setInviteOpen(true);
+  }, [vacantUnits]);
+
+  usePagePrimaryAction({
+    label: "Invite Tenant",
+    onClick: openInviteModal,
+  });
+
+  useEffect(() => {
+    if (searchParams.get("action") === "invite") {
+      openInviteModal();
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, openInviteModal]);
+
+  const handleSendInvite = async (e) => {
+    e.preventDefault();
+    setInviteError("");
+    const chosen = vacantUnits.find((u) => u.key === inviteUnitKey) || vacantUnits[0];
+    if (!chosen) {
+      setInviteError("Select a vacant property/unit first.");
+      return;
+    }
+    if (!inviteName.trim() || inviteName.trim().length < 2) {
+      setInviteError("Enter the tenant's full name.");
+      return;
+    }
+    if (!inviteEmail.trim() || !inviteEmail.includes("@")) {
+      setInviteError("Enter a valid email address.");
+      return;
+    }
+    if (!invitePhone.trim() || invitePhone.trim().length < 6) {
+      setInviteError("Enter a valid phone number.");
+      return;
+    }
+    const months = Number(inviteTermMonths || 12);
+    if (!Number.isFinite(months) || months < 1 || months > 120) {
+      setInviteError("Lease term must be between 1 and 120 months.");
+      return;
+    }
+    setInviteSubmitting(true);
+    try {
+      await apiClient("/tenants/invite", {
+        method: "POST",
+        body: {
+          propertyId: chosen.propertyId,
+          unitId: chosen.unitId || null,
+          name: inviteName.trim(),
+          email: inviteEmail.trim(),
+          phone: invitePhone.trim(),
+          leaseStartDate: inviteStartDate,
+          leaseTermMonths: months,
+          note: inviteNote.trim() || undefined,
+        },
+      });
+      const sentTo = inviteEmail.trim();
+      setInviteSuccessEmail(sentTo);
+      triggerToast(`Invitation sent to ${sentTo}`, "success");
+      await loadData();
+    } catch (errInvite) {
+      setInviteError(errorMessage(errInvite, "Unable to send tenant invitation."));
+    } finally {
+      setInviteSubmitting(false);
+    }
+  };
+
+  const handleResendInvite = async (inv) => {
+    setInviteBusyId(inv.id);
+    try {
+      await apiClient(`/tenants/invitations/${encodeURIComponent(inv.id)}/resend`, { method: "POST" });
+      triggerToast(`Invitation resent to ${inv.email}`, "success");
+      await loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to resend invitation."), "error");
+    } finally {
+      setInviteBusyId("");
+    }
+  };
+
+  const handleCancelInvite = async (inv) => {
+    setInviteBusyId(inv.id);
+    try {
+      await apiClient(`/tenants/invitations/${encodeURIComponent(inv.id)}/cancel`, { method: "POST" });
+      triggerToast("Invitation cancelled.", "info");
+      await loadData();
+    } catch (e) {
+      triggerToast(errorMessage(e, "Unable to cancel invitation."), "error");
+    } finally {
+      setInviteBusyId("");
+    }
+  };
 
   const rows = useMemo(() => {
     return leases
@@ -160,9 +333,16 @@ export default function Tenants({ managerMode = false } = {}) {
     setEnding(true);
     try {
       await leaseService.endLease(endTarget.id);
-      triggerToast("Tenancy ended.", "success");
+      triggerToast("Tenancy ended. Please write your review to complete move-out.", "success");
+      const ended = endTarget;
       setEndTarget(null);
       loadData();
+      setReviewDrawerTarget({
+        tenancyId: ended.lease?.tenancy_id || null,
+        leaseId: ended.id,
+        counterpartName: ended.name,
+        propertyTitle: ended.propertyUnit,
+      });
     } catch (e) {
       triggerToast(errorMessage(e, "Failed to end tenancy."), "error");
     } finally {
@@ -217,8 +397,8 @@ export default function Tenants({ managerMode = false } = {}) {
             <EmptyState
               icon={Users}
               title="No active tenants yet"
-              text="Approved applications with signed leases will appear here."
-              action={<Button onClick={() => navigate("/dashboard/landlord/applications")}>View Applications</Button>}
+              text="Approved applications with signed leases or accepted invitations will appear here."
+              action={<Button onClick={openInviteModal}>Invite Tenant</Button>}
             />
           ) : (
             <Table
@@ -282,6 +462,86 @@ export default function Tenants({ managerMode = false } = {}) {
                 </div>
               )}
             />
+          )}
+
+          {invitations.length > 0 && (
+            <Card padding="p-5" className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--lodale-ink)]">Tenant Invitations</h2>
+                  <p className="text-xs text-[var(--lodale-ink-muted)]">
+                    Single-use invitation links valid for 7 days.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[var(--lodale-ink-muted)] tabular-nums">
+                  {invitations.filter((i) => i.status === "invited").length} pending
+                </span>
+              </div>
+              <div className="divide-y divide-[var(--lodale-border)]">
+                {invitations.map((inv) => {
+                  const statusLabel =
+                    inv.status === "invited"
+                      ? "Invited"
+                      : inv.status === "accepted"
+                        ? "Accepted"
+                        : inv.status === "declined"
+                          ? "Declined"
+                          : inv.status === "cancelled"
+                            ? "Cancelled"
+                            : "Expired";
+                  const chipStatus =
+                    inv.status === "accepted"
+                      ? "paid"
+                      : inv.status === "invited"
+                        ? "due"
+                        : "overdue";
+                  const isBusy = inviteBusyId === inv.id;
+                  return (
+                    <div
+                      key={inv.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-[var(--lodale-ink)]">
+                            {inv.invited_name || inv.email}
+                          </span>
+                          <StatusChip status={chipStatus} label={statusLabel} />
+                        </div>
+                        <p className="text-xs text-[var(--lodale-ink-muted)] truncate">
+                          {inv.email}
+                          {inv.phone ? ` · ${inv.phone}` : ""}
+                          {inv.property_title ? ` · ${inv.property_title}` : ""}
+                          {inv.unit_name ? ` (${inv.unit_name})` : ""}
+                        </p>
+                      </div>
+                      {(inv.status === "invited" || inv.status === "expired") && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => handleResendInvite(inv)}
+                          >
+                            <RotateCw className="h-3.5 w-3.5" />
+                            <span>Resend</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            onClick={() => handleCancelInvite(inv)}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Cancel invitation</span>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
           )}
         </>
       )}
@@ -446,18 +706,37 @@ export default function Tenants({ managerMode = false } = {}) {
               />
             )}
             {drawerTab === "reviews" && (
-              drawerReviews.length === 0 ? (
-                <EmptyState title="No reviews yet" text="Tenant reviews will appear here." />
-              ) : (
-                <div className="space-y-2">
-                  {drawerReviews.map((rv, i) => (
-                    <Card key={rv.id || i} padding="p-3">
-                      <p className="text-xs font-bold">Rating: {rv.rating}/5</p>
-                      <p className="text-xs text-[var(--lodale-ink-muted)]">{rv.comment}</p>
-                    </Card>
-                  ))}
-                </div>
-              )
+              <div className="space-y-3">
+                {["ended", "terminated", "expired", "completed"].includes(String(drawerTenant.lease?.status || "").toLowerCase()) && !managerMode && (
+                  <div className="flex justify-end">
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        setReviewDrawerTarget({
+                          tenancyId: drawerTenant.lease?.tenancy_id || null,
+                          leaseId: drawerTenant.id,
+                          counterpartName: drawerTenant.name,
+                          propertyTitle: drawerTenant.propertyUnit,
+                        })
+                      }
+                    >
+                      Write review
+                    </Button>
+                  </div>
+                )}
+                {drawerReviews.length === 0 ? (
+                  <EmptyState title="No reviews yet" text="Tenant reviews will appear here." />
+                ) : (
+                  <div className="space-y-2">
+                    {drawerReviews.map((rv, i) => (
+                      <Card key={rv.id || i} padding="p-3">
+                        <p className="text-xs font-bold">Rating: {rv.rating}/5</p>
+                        <p className="text-xs text-[var(--lodale-ink-muted)]">{rv.comment}</p>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -541,6 +820,134 @@ export default function Tenants({ managerMode = false } = {}) {
         confirmLabel="End Tenancy"
         loading={ending}
       />
+
+      <WriteReviewDrawer
+        isOpen={Boolean(reviewDrawerTarget)}
+        onClose={() => setReviewDrawerTarget(null)}
+        role="landlord"
+        tenancyId={reviewDrawerTarget?.tenancyId}
+        leaseId={reviewDrawerTarget?.leaseId}
+        counterpartName={reviewDrawerTarget?.counterpartName}
+        propertyTitle={reviewDrawerTarget?.propertyTitle}
+        onSubmitted={() => loadData()}
+      />
+
+      {/* Invite Tenant Modal */}
+      <Modal
+        isOpen={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title="Invite Tenant"
+        description="Send a single-use invitation link valid for 7 days. Never creates a password."
+        size="md"
+      >
+        {inviteSuccessEmail ? (
+          <div className="space-y-4 py-2 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--lodale-success-soft)] text-[var(--lodale-success)]">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-base font-bold text-[var(--lodale-ink)]">
+                Invitation sent to {inviteSuccessEmail}
+              </p>
+              <p className="text-xs text-[var(--lodale-ink-muted)]">
+                They can sign up via the link with their NIN and review their lease in Documents.
+              </p>
+            </div>
+            <div className="flex justify-center gap-2 pt-2">
+              <Button variant="secondary" onClick={openInviteModal}>Invite another</Button>
+              <Button onClick={() => setInviteOpen(false)}>Done</Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSendInvite} className="space-y-3.5">
+            {inviteError && (
+              <div className="rounded-[12px] border border-[var(--lodale-danger)]/40 bg-[var(--lodale-danger-soft)] px-3 py-2 text-xs text-[var(--lodale-danger)]">
+                {inviteError}
+              </div>
+            )}
+
+            <Select
+              id="invite-unit"
+              label="Vacant Property & Unit"
+              value={inviteUnitKey}
+              onChange={(e) => setInviteUnitKey(e.target.value)}
+              options={
+                vacantUnits.length > 0
+                  ? vacantUnits.map((u) => ({ value: u.key, label: u.label }))
+                  : [{ value: "", label: "No vacant units available" }]
+              }
+            />
+
+            <Input
+              id="invite-name"
+              label="Tenant Full Name"
+              value={inviteName}
+              onChange={(e) => setInviteName(e.target.value)}
+              placeholder="e.g. Chinedu Okafor"
+              required
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                id="invite-email"
+                label="Email Address"
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="tenant@example.com"
+                required
+              />
+              <Input
+                id="invite-phone"
+                label="Phone Number"
+                value={invitePhone}
+                onChange={(e) => setInvitePhone(e.target.value)}
+                placeholder="08030000000"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                id="invite-start-date"
+                label="Lease Start Date"
+                type="date"
+                value={inviteStartDate}
+                onChange={(e) => setInviteStartDate(e.target.value)}
+                required
+              />
+              <Input
+                id="invite-term-months"
+                label="Lease Term (Months)"
+                type="number"
+                min={1}
+                max={120}
+                value={inviteTermMonths}
+                onChange={(e) => setInviteTermMonths(e.target.value)}
+                required
+              />
+            </div>
+
+            <Input
+              id="invite-note"
+              label="Optional Note"
+              value={inviteNote}
+              onChange={(e) => setInviteNote(e.target.value)}
+              placeholder="Welcome message or move-in instructions..."
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setInviteOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={inviteSubmitting} disabled={vacantUnits.length === 0}>
+                <Mail className="h-4 w-4" />
+                <span>Send Invitation</span>
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

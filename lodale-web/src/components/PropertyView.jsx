@@ -15,6 +15,7 @@ import PropertyDetailMap from './PropertyDetailMap';
 import QuickEditPropertyModal from './QuickEditPropertyModal';
 import { useTenantQualification } from '../hooks/useTenantQualification';
 import { interactionTracker } from '../utils/interactionTracker';
+import { formatPropertyType } from './ui/utils';
 
 export function PropertyDetailView() {
   const { id } = useParams();
@@ -47,12 +48,12 @@ export function PropertyDetailView() {
     return () => { isMounted = false; };
   }, [targetLandlordId]);
 
-  const { 
-    meetsIncome, 
-    meetsGuarantor, 
-    meetsEmployment, 
-    requirements, 
-    tenantStats 
+  const {
+    meetsIncome,
+    meetsGuarantor,
+    meetsEmployment,
+    requirements,
+    tenantStats
   } = useTenantQualification(property);
 
   useEffect(() => {
@@ -179,9 +180,21 @@ export function PropertyDetailView() {
 
   // Parse House Rules
   const cleanString = (str) => typeof str === 'string' ? str.replace(/^[{"]+|[}"]+$/g, '').trim() : str;
-  const houseRulesList = Array.isArray(property?.house_rules)
-    ? property.house_rules.map(cleanString)
-    : (typeof property?.rules === 'string' && property.rules ? property.rules.split(',').map(cleanString) : []);
+  const parsedHouseRules = (() => {
+    if (Array.isArray(property?.house_rules)) return property.house_rules;
+    if (typeof property?.house_rules === 'string' && property.house_rules.trim()) {
+      try {
+        const parsed = JSON.parse(property.house_rules);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return property.house_rules.split(',');
+      }
+    }
+    return [];
+  })();
+  const houseRulesList = parsedHouseRules.length > 0
+    ? parsedHouseRules.map(cleanString).filter(Boolean)
+    : (typeof property?.rules === 'string' && property.rules ? property.rules.split(',').map(cleanString).filter(Boolean) : []);
 
   const handleApply = (unitName = null) => {
     const auth = sessionStorage.getItem("isAuthenticated") === "true";
@@ -309,8 +322,8 @@ export function PropertyDetailView() {
                 onClick={() => handleApply()}
                 disabled={currentUserRole === "tenant" && !meetsIncome}
                 className={`font-bold px-6 py-3 rounded-xl text-sm transition-all shadow-md ${currentUserRole === "tenant" && !meetsIncome
-                    ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 cursor-not-allowed'
-                    : 'bg-moss-600 hover:bg-moss-700 text-white dark:bg-[#E5C583] dark:hover:bg-[#d4b371] dark:text-[#09090b]'
+                  ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 cursor-not-allowed'
+                  : 'bg-moss-600 hover:bg-moss-700 text-white dark:bg-[#E5C583] dark:hover:bg-[#d4b371] dark:text-[#09090b]'
                   }`}
               >
                 {currentUserRole === "tenant" && !meetsIncome ? "Blocked: Income Below Requirement" : "Apply Now"}
@@ -391,7 +404,7 @@ export function PropertyDetailView() {
             </div>
             <div>
               <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">Property Type</span>
-              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white capitalize">{property.property_type || 'Apartment'}</span>
+              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">{formatPropertyType(property.property_type, 'Apartment')}</span>
             </div>
           </div>
 
@@ -837,7 +850,7 @@ function UnitDetailModal({ unit, property, currentUserRole, onClose, onApply, on
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white dark:bg-[#07130D] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-ink-200 dark:border-white/10 max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        
+
         {/* Modal Header / Main Photo with Lightbox Expand */}
         <div
           onClick={() => {
@@ -863,7 +876,7 @@ function UnitDetailModal({ unit, property, currentUserRole, onClose, onApply, on
           >
             <X className="h-5 w-5" />
           </button>
-          
+
           <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
             <span className="bg-black/70 text-white backdrop-blur-md text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-lg border border-white/20">
               <Maximize2 className="h-3.5 w-3.5 text-[#E5C583]" /> Expand Photos ({unitImages.length || 1})

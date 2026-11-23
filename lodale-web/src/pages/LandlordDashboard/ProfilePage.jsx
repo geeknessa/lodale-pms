@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Building2,
   Camera,
@@ -34,8 +35,10 @@ import { leaseService } from "../../services/leaseService";
 import { apiClient } from "../../lib/apiClient";
 import { safeGetItem } from "../../utils/safeStorage";
 import { triggerToast } from "../../context/ToastContext";
+import WriteReviewDrawer from "../../components/WriteReviewDrawer";
 
 export default function ProfilePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const landlordId = safeGetItem("session", "db_user_id") || safeGetItem("local", "db_user_id");
 
   const [loading, setLoading] = useState(true);
@@ -44,6 +47,8 @@ export default function ProfilePage() {
   const [propertiesCount, setPropertiesCount] = useState(0);
   const [completedLeasesCount, setCompletedLeasesCount] = useState(0);
   const [reviews, setReviews] = useState([]);
+  const [eligibleReviews, setEligibleReviews] = useState([]);
+  const [reviewDrawerTarget, setReviewDrawerTarget] = useState(null);
   const [avgScore, setAvgScore] = useState(0);
 
   const [tenantPreview, setTenantPreview] = useState(false);
@@ -63,27 +68,31 @@ export default function ProfilePage() {
     setLoading(true);
     setErr("");
     try {
-      const [prof, propsRes, ratRes, leasesRes] = await Promise.all([
+      const [prof, propsRes, ratRes, eligibleRes, leasesRes] = await Promise.all([
         profileService.getMyProfile().catch(() => ({})),
         landlordId ? propertyService.getLandlordProperties(landlordId).catch(() => []) : [],
-        landlordId ? ratingService.getLandlordReviews(landlordId).catch(() => null) : null,
+        landlordId ? ratingService.getCanonicalReviews(landlordId).catch(() => []) : [],
+        ratingService.getEligibleReviews().catch(() => []),
         leaseService.getMyLeases().catch(() => []),
       ]);
       setProfile(prof || {});
       const propList = Array.isArray(propsRes) ? propsRes : propsRes?.properties || [];
       setPropertiesCount(propList.length);
+      setEligibleReviews(Array.isArray(eligibleRes) ? eligibleRes : []);
 
       const leaseList = Array.isArray(leasesRes) ? leasesRes : leasesRes?.leases || [];
       setCompletedLeasesCount(
         leaseList.filter((l) => ["ended", "completed", "expired"].includes(String(l.status || "").toLowerCase())).length
       );
 
-      const revList = Array.isArray(ratRes?.reviews) ? ratRes.reviews : Array.isArray(ratRes?.ratings) ? ratRes.ratings : [];
+      const revList = Array.isArray(ratRes) ? ratRes : Array.isArray(ratRes?.reviews) ? ratRes.reviews : [];
       const sorted = [...revList].sort(
         (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
       );
       setReviews(sorted);
-      const numericAvg = Number(ratRes?.averageRating ?? ratRes?.rating);
+      const numericAvg = sorted.length
+        ? sorted.reduce((s, r) => s + Number(r.rating || 0), 0) / sorted.length
+        : 0;
       setAvgScore(Number.isFinite(numericAvg) ? numericAvg : 0);
 
       const name = [prof?.first_name || prof?.firstName, prof?.last_name || prof?.lastName].filter(Boolean).join(" ").trim() || prof?.display_name || "Landlord";
@@ -99,6 +108,20 @@ export default function ProfilePage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const reviewTenancyId = searchParams.get("review");
+    if (!reviewTenancyId || eligibleReviews.length === 0) return;
+    const match = eligibleReviews.find(
+      (item) => String(item.tenancy_id) === String(reviewTenancyId) || String(item.lease_id) === String(reviewTenancyId)
+    );
+    if (match) {
+      setReviewDrawerTarget(match);
+      const next = new URLSearchParams(searchParams);
+      next.delete("review");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, eligibleReviews]);
 
   const displayName =
     profile?.display_name ||
@@ -293,6 +316,50 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
+          {!tenantPreview && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <CardTitle>Reviews to write</CardTitle>
+                  {eligibleReviews.filter((r) => r.needs_review).length > 0 && (
+                    <Badge variant="warning">
+                      {eligibleReviews.filter((r) => r.needs_review).length} pending
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                {eligibleReviews.length === 0 ? (
+                  <p className="text-sm text-[var(--lodale-ink-muted)]">
+                    No ended tenancies to review yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--lodale-border)]">
+                    {eligibleReviews.map((item) => (
+                      <div key={item.tenancy_id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[var(--lodale-ink)]">
+                            {item.property_title || "Property"} {item.unit_name ? `· ${item.unit_name}` : ""}
+                          </p>
+                          <p className="text-xs text-[var(--lodale-ink-muted)]">
+                            Tenant: {item.counterpart_name || "Tenant"}
+                          </p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant={item.needs_review ? "primary" : "secondary"}
+                          onClick={() => setReviewDrawerTarget(item)}
+                        >
+                          {item.needs_review ? "Write review" : item.my_review?.status === "published" ? "View review" : "Waiting for other review"}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Reviews List */}
           <Card>
             <CardHeader>
@@ -408,6 +475,19 @@ export default function ProfilePage() {
           <Input id="flag-reason" label="Reason" value={flagReason} onChange={(e) => setFlagReason(e.target.value)} placeholder="Why should admin review this?" />
         </div>
       </ConfirmDialog>
+
+      <WriteReviewDrawer
+        isOpen={Boolean(reviewDrawerTarget)}
+        onClose={() => setReviewDrawerTarget(null)}
+        role="landlord"
+        tenancyId={reviewDrawerTarget?.tenancy_id}
+        leaseId={reviewDrawerTarget?.lease_id}
+        counterpartName={reviewDrawerTarget?.counterpart_name}
+        propertyTitle={reviewDrawerTarget?.property_title}
+        existingReview={reviewDrawerTarget?.my_review}
+        counterpartSubmitted={Boolean(reviewDrawerTarget?.counterpart_submitted)}
+        onSubmitted={() => loadData()}
+      />
     </div>
   );
 }

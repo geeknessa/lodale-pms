@@ -8,8 +8,8 @@ const ActingForContext = createContext({
   landlords: [],
   selectedLandlordId: "",
   selectedLandlord: null,
-  setSelectedLandlordId: () => {},
-  refreshLandlords: () => {},
+  setSelectedLandlordId: () => { },
+  refreshLandlords: () => { },
 });
 
 export function ActingForProvider({ children }) {

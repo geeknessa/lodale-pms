@@ -82,6 +82,10 @@ export function buildLeaseContent({
   landlordName,
   landlordEmail,
   landlordPhone,
+  managerName = null,
+  managerEmail = null,
+  managerPhone = null,
+  contactsUnlocked = false,
   tenantName,
   tenantEmail,
   tenantPhone,
@@ -203,8 +207,18 @@ export function buildLeaseContent({
     },
     {
       id: "schedule_4",
-      title: "Schedule 4 — Move-in Inventory & Handover",
-      body: `Inventory, meter readings, and key handover shall be confirmed jointly in the Lodale Move-in Checklist upon commencement.`,
+      title: "Schedule 4 — Contacts, Move-in Inventory & Handover",
+      body: [
+        contactsUnlocked
+          ? `Landlord Contact: ${landlordName || "Landlord"} · Phone: ${landlordPhone || "Not provided"} · Email: ${landlordEmail || "Not provided"}`
+          : `Landlord: ${landlordName || "Landlord"} (Phone & email unlocked once both parties sign)`,
+        contactsUnlocked && managerName
+          ? `Assigned Manager: ${managerName} · Phone: ${managerPhone || "Not provided"} · Email: ${managerEmail || "Not provided"}`
+          : null,
+        `Inventory, meter readings, and key handover shall be confirmed jointly in the Lodale Move-in Checklist upon commencement.`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     },
   ];
 
@@ -257,11 +271,11 @@ export function renderLeasePdfBuffer({
   const sigLines =
     signatures.length > 0
       ? signatures.map(
-          (s) =>
-            `${String(s.signer_role || s.signerRole).toUpperCase()}: ${s.typed_name || s.typedName} | Signed: ${new Date(
-              s.signed_at || s.signedAt
-            ).toISOString()} | Method: ${s.method || "typed_otp"} | IP: ${s.ip || "recorded"}`
-        )
+        (s) =>
+          `${String(s.signer_role || s.signerRole).toUpperCase()}: ${s.typed_name || s.typedName} | Signed: ${new Date(
+            s.signed_at || s.signedAt
+          ).toISOString()} | Method: ${s.method || "typed_otp"} | IP: ${s.ip || "recorded"}`
+      )
       : ["Not yet fully executed."];
 
   sections.push({

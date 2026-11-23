@@ -191,7 +191,11 @@ export const propertyController = {
       bedrooms, bathrooms, property_type, amenities,
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
       rules, images, photos, cover_image, blocks, units,
-      is_occupied, tenant_name, tenant_contact, lease_start_date, available_from
+      is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
+      minimum_income_required, minimumIncome, requiredIncomeRange,
+      requires_guarantor, requiresGuarantor,
+      employment_requirement, employmentRequirement,
+      house_rules, houseRules
     } = req.body;
 
     const finalAddress = address_line1 || address || '';
@@ -217,6 +221,10 @@ export const propertyController = {
       ownership_doc, ownership_doc_url, ownership_doc_type, latitude, longitude,
       rules, images: finalImages, cover_image: cover_image || finalImages[0] || null, blocks, units,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
+      minimum_income_required: minimum_income_required || minimumIncome || requiredIncomeRange || null,
+      requires_guarantor: requires_guarantor !== undefined ? Boolean(requires_guarantor) : Boolean(requiresGuarantor),
+      employment_requirement: employment_requirement || employmentRequirement || null,
+      house_rules: house_rules ?? houseRules ?? null,
     });
 
     if (Array.isArray(amenities) && amenities.length > 0) {

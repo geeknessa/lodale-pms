@@ -22,5 +22,13 @@ export { default as FilterBar } from "./FilterBar";
 export { default as DateRangeFilter } from "./DateRangeFilter";
 export { default as Timeline } from "./Timeline";
 export { AreaChart, BarChart, DonutChart } from "./Charts";
-export { formatNaira, formatDate, errorMessage } from "./utils";
+export {
+  formatNaira,
+  formatDate,
+  errorMessage,
+  formatEnumLabel,
+  formatPropertyType,
+  toTitleCase,
+  toNormalAddressCase,
+} from "./utils";
 

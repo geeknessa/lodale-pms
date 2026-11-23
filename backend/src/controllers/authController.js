@@ -10,6 +10,7 @@ import { dispatchNotification } from "../services/notificationDispatcher.js";
 import { invalidateUserStatusCache } from "../middlewares/authMiddleware.js";
 import { getActiveFeeSettings } from "../services/paymentSettlementService.js";
 import { audit } from "../utils/audit.js";
+import { acceptTenantInvitation } from "../services/tenantInviteService.js";
 import { buildOtpAuthUri, decryptSecret, encryptSecret, generateTotpSecret, verifyTotpCode } from "../utils/totp.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
@@ -235,6 +236,8 @@ export const authController = {
             },
             tx
           );
+        } else if (invitedRecord.role === "tenant") {
+          await acceptTenantInvitation(tx, { invite: invitedRecord, tenantUser: u });
         }
       }
 

@@ -316,7 +316,7 @@ Every sensitive admin action writes one entry to the Audit Log.
 - **Balance card:** amount = exact sum of unpaid invoices; colour and text by state (green "All caught up", amber "Due in 5 days", red "Overdue by 3 days"); **Pay now**; **Breakdown** opens a drawer (rent, service charge, other). *Why:* one number, one button.
 - **Next rent due card:** the next scheduled invoice after any overdue one: amount, date, "in 23 days". If none: "No upcoming rent". *Why:* planning ahead without repeating the Balance card.
 - **My Lease card:** days left, progress bar, View lease, Renew (appears 90 days before the end). *Why:* lease end is the other date a tenant must watch.
-- **My Tenancy panel:** property photo, name, address, Active chip, unit, type, lease dates, the landlord's name with a Message button, a "Request move-out" link. A switcher appears when the tenant has more than one tenancy.
+- **My Tenancy panel:** property photo, name, address, Ready for move-in / Active chip, unit, type, lease dates, **Landlord Card** (name, Verified badge, score stars, **Message** button, **View profile** link, plus landlord phone/email and assigned manager name/contact unlocked once the lease is fully signed), a "Request move-out" link, and **"Rate your landlord"** card after the tenancy ends. A switcher appears when the tenant has more than one tenancy.
 - **Recent payments:** last 3 receipts, each with a download icon.
 - **Quick actions (2 by 2):** Report an issue, Message landlord, View lease, Latest receipt.
 - **Before the start date:** "Your tenancy starts in n days" with a next-step card (sign the lease, or pay the move-in invoice).
@@ -516,7 +516,7 @@ Each tab saves separately with a "Saved" confirmation. Lodale never stores card 
 **Contains**
 - Photo, name, Verified badge, member since.
 - **Tenant reliability score:** stars and a short summary, with bars for on-time payments, property condition, past-landlord reviews and "would rent again". With no history: "New · ID Verified. Your score appears after your first completed tenancy."
-- Rental history and reviews received (reply once, or flag to admin).
+- **Reviews to write & Reviews received:** "Reviews to write" lists ended tenancies awaiting a review (with count and link opening the shared Write Review drawer: Maintenance responsiveness, Deposit fairness, Listing accuracy, Overall, max 500 chars, "Would you rent from this landlord again?"), plus "Reviews received" (reply once, or flag to admin). Sidebar Profile shows an indicator while a review is waiting.
 - Saved employment and guarantor details for reuse in applications.
 - "Preview as a landlord sees it" toggle (a landlord sees the score only after the tenant applies to them).
 
@@ -820,7 +820,7 @@ Each tab saves separately.
 **Contains**
 - Photo, name, Verified badge, member since, number of properties.
 - **Landlord and property score:** stars and a summary with bars for maintenance responsiveness, deposit fairness and listing accuracy. With no completed tenancy: "New · ID Verified. Your score appears after your first completed tenancy."
-- Reviews, newest first, each with a **Reply** (once) and **Flag to admin**.
+- **Reviews to write & Reviews received:** "Reviews to write" lists ended tenancies awaiting a review (with count and link opening the shared Write Review drawer: Payment reliability, Property condition at move-out, Communication, Overall, max 500 chars, "Would you rent to this tenant again?"). Reviews received, newest first, each with a **Reply** (once) and **Flag to admin**. Sidebar Profile shows an indicator while a review is waiting.
 - "Preview as a tenant sees it" toggle. Edit photo, display name, bio.
 
 **Indicator:** none.

@@ -82,7 +82,7 @@ router.post(
   })
 );
 
-// Apply for a property (requires verified tenant; max 1 active per unit)
+// Apply for a property (requires verified tenant; blocks if tenant has an active lease or property/unit is occupied)
 router.post(
   "/",
   requireAuth,
@@ -90,7 +90,85 @@ router.post(
   requireVerified,
   validate({ body: applyPropertySchema }),
   asyncHandler(async (req, res, next) => {
-    const unitId = req.body.unitId || null;
+    const propertyId = req.body.propertyId;
+    let unitId = req.body.unitId || null;
+    const unitName = req.body.unitName ? String(req.body.unitName).trim() : "";
+
+    // 1. Block tenant who currently has an active, unended lease
+    const { rows: activeTenantLeases } = await pool.query(
+      `SELECT id FROM leases
+       WHERE tenant_id = $1
+         AND deleted_at IS NULL
+         AND LOWER(status::text) IN ('active', 'fully_signed', 'executed', 'ready_for_move_in', 'signed', 'leased')
+         AND (end_date IS NULL OR end_date >= CURRENT_DATE)
+       LIMIT 1`,
+      [req.user.id]
+    );
+    if (activeTenantLeases.length > 0) {
+      return res.status(409).json({
+        error: "You have an active lease that has not ended yet. You cannot apply for another property until your current lease ends.",
+      });
+    }
+
+    // 2. Check property & unit occupancy (multi-unit properties stay available per vacant unit)
+    const { rows: propRows } = await pool.query(
+      `SELECT id, status, is_occupied FROM properties WHERE id = $1 AND deleted_at IS NULL`,
+      [propertyId]
+    );
+    if (propRows.length === 0) {
+      return res.status(404).json({ error: "Property not found." });
+    }
+    const prop = propRows[0];
+    const { rows: unitRows } = await pool.query(
+      `SELECT id, unit_name, status FROM property_units WHERE property_id = $1`,
+      [propertyId]
+    );
+
+    const isOccupiedStatus = (s) => ["occupied", "leased", "let"].includes(String(s || "").toLowerCase());
+
+    if (unitRows.length > 0 && (unitId || unitName)) {
+      const targetUnit = unitRows.find(
+        (u) => (unitId && String(u.id) === String(unitId)) || (unitName && String(u.unit_name || "").trim().toLowerCase() === unitName.toLowerCase())
+      );
+      if (targetUnit) {
+        unitId = targetUnit.id;
+        req.body.unitId = targetUnit.id;
+        if (isOccupiedStatus(targetUnit.status)) {
+          return res.status(409).json({ error: "Property not available, already occupied." });
+        }
+        const { rows: unitLeases } = await pool.query(
+          `SELECT 1 FROM leases
+           WHERE unit_id = $1 AND deleted_at IS NULL
+             AND LOWER(status::text) IN ('active', 'fully_signed', 'executed', 'ready_for_move_in', 'signed', 'leased')
+             AND (end_date IS NULL OR end_date >= CURRENT_DATE)
+           LIMIT 1`,
+          [targetUnit.id]
+        );
+        if (unitLeases.length > 0) {
+          return res.status(409).json({ error: "Property not available, already occupied." });
+        }
+      }
+    } else {
+      const allUnitsOccupied = unitRows.length > 0 && unitRows.every((u) => isOccupiedStatus(u.status));
+      if (prop.is_occupied === true || isOccupiedStatus(prop.status) || allUnitsOccupied) {
+        return res.status(409).json({ error: "Property not available, already occupied." });
+      }
+      if (unitRows.length <= 1) {
+        const { rows: propLeases } = await pool.query(
+          `SELECT 1 FROM leases
+           WHERE property_id = $1 AND deleted_at IS NULL
+             AND LOWER(status::text) IN ('active', 'fully_signed', 'executed', 'ready_for_move_in', 'signed', 'leased')
+             AND (end_date IS NULL OR end_date >= CURRENT_DATE)
+           LIMIT 1`,
+          [propertyId]
+        );
+        if (propLeases.length > 0) {
+          return res.status(409).json({ error: "Property not available, already occupied." });
+        }
+      }
+    }
+
+    // 3. Prevent duplicate active application by the same tenant for the same unit/property
     if (unitId) {
       const { rows } = await pool.query(
         `SELECT 1 FROM property_applications
@@ -101,7 +179,18 @@ router.post(
       if (rows.length > 0) {
         return res.status(409).json({ error: "You already have an active application for this unit." });
       }
+    } else {
+      const { rows } = await pool.query(
+        `SELECT 1 FROM property_applications
+         WHERE tenant_id = $1 AND property_id = $2 AND unit_id IS NULL AND status IN ('pending', 'new', 'under_review', 'shortlisted', 'approved')
+         LIMIT 1`,
+        [req.user.id, propertyId]
+      );
+      if (rows.length > 0) {
+        return res.status(409).json({ error: "You already have an active application for this property." });
+      }
     }
+
     return applyForProperty(req, res, next);
   })
 );

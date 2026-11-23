@@ -8,6 +8,7 @@ import { optionalAuth } from "../middlewares/authMiddleware.js";
 import { validate } from "../middlewares/validateMiddleware.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { dispatchNotification } from "../services/notificationDispatcher.js";
+import { acceptTenantInvitation } from "../services/tenantInviteService.js";
 import { sanitizeUser } from "../controllers/authController.js";
 import { buildOtpAuthUri, encryptSecret, generateTotpSecret } from "../utils/totp.js";
 import { audit } from "../utils/audit.js";
@@ -298,20 +299,24 @@ router.post(
         [inv.id, req.user.id]
       );
 
-      await dispatchNotification(
-        {
-          userId: inv.inviter_id,
-          landlordId: inv.inviter_id,
-          type: "invite_accepted",
-          eventType: "invite_accepted",
-          kind: "update",
-          category: inv.role === "manager" ? "managers" : "applications",
-          title: "Invitation accepted",
-          body: `${req.user.name || req.user.email} accepted your ${inv.role} invitation.`,
-          link: inv.role === "manager" ? "/dashboard/landlord/managers" : "/dashboard/landlord/tenants",
-        },
-        tx
-      );
+      if (inv.role === "tenant") {
+        await acceptTenantInvitation(tx, { invite: inv, tenantUser: req.user });
+      } else {
+        await dispatchNotification(
+          {
+            userId: inv.inviter_id,
+            landlordId: inv.inviter_id,
+            type: "invite_accepted",
+            eventType: "invite_accepted",
+            kind: "update",
+            category: inv.role === "manager" ? "managers" : "applications",
+            title: "Invitation accepted",
+            body: `${req.user.name || req.user.email} accepted your ${inv.role} invitation.`,
+            link: inv.role === "manager" ? "/dashboard/landlord/managers" : "/dashboard/landlord/tenants",
+          },
+          tx
+        );
+      }
 
       return { status: "accepted", role: inv.role };
     });

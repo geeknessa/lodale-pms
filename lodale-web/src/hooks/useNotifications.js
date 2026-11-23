@@ -25,6 +25,7 @@ const EMPTY_COUNTS = {
   users: 0,
   listings: 0,
   reviews: 0,
+  profile: 0,
   support: 0,
   payments: 0,
   security: 0,
@@ -41,7 +42,10 @@ function computeCountsFromList(list) {
     if (!isAction && !isUnseen) continue;
     counts.total += 1;
     const cat = String(n.category || "").toLowerCase();
-    if (cat === "finance" || cat === "payments" || cat === "receipts") {
+    const t = String(n.type || n.event_type || "system").toLowerCase();
+    if (t === "review_window_open" || cat === "profile") {
+      counts.profile += 1;
+    } else if (cat === "finance" || cat === "payments" || cat === "receipts") {
       counts.receipts += 1;
       counts.payments += 1;
     } else if (cat === "documents" || cat === "leases") {
@@ -49,7 +53,6 @@ function computeCountsFromList(list) {
     } else if (cat && cat in counts && cat !== "total") {
       counts[cat] += 1;
     } else {
-      const t = String(n.type || n.event_type || "system").toLowerCase();
       if (t.includes("app") || t.includes("offer")) counts.applications += 1;
       else if (t.includes("lease") || t.includes("doc")) counts.leases += 1;
       else if (t.includes("maint")) counts.maintenance += 1;

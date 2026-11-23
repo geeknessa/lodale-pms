@@ -180,7 +180,9 @@ export async function handlePropertySubmit({
     if (beds.length > 0) summaryBeds = Math.max(...beds);
   }
 
-  const finalDescription = descVal || `${sanitizedType.replace(/_/g, ' ')} located at ${address}, ${cityVal}. Total units: ${unitsList.length || 1}.`;
+  const readableType = sanitizedType.replace(/_/g, ' ');
+  const sentenceType = readableType.charAt(0).toUpperCase() + readableType.slice(1);
+  const finalDescription = descVal || `${sentenceType} located at ${address}, ${cityVal}. Total units: ${unitsList.length || 1}.`;
 
   const propertyPayload = {
     title: displayName || address,

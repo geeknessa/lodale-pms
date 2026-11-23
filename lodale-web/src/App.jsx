@@ -47,6 +47,7 @@ const LandlordDocuments = lazy(() => import("./pages/LandlordDashboard/Documents
 const LandlordManagers = lazy(() => import("./pages/LandlordDashboard/ManagersPage"));
 const LandlordManagerDetail = lazy(() => import("./pages/LandlordDashboard/ManagerDetailPage"));
 const LandlordProfile = lazy(() => import("./pages/LandlordDashboard/ProfilePage"));
+const LandlordPublicProfile = lazy(() => import("./pages/LandlordPublicProfile"));
 const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const InvitePage = lazy(() => import("./pages/InvitePage"));
 const AdminInvitePage = lazy(() => import("./pages/AdminInvitePage"));
@@ -373,6 +374,7 @@ export default function App() {
                       <Route path="search" element={<TenantSearch />} />
                       <Route path="applications" element={<TenantApplications />} />
                       <Route path="applications/:id" element={<TenantOfferPage />} />
+                      <Route path="landlord/:id" element={<LandlordPublicProfile />} />
                       <Route path="documents" element={<TenantDocuments />} />
                       <Route path="maintenance" element={<TenantMaintenance />} />
                       <Route path="chat" element={<TenantChat />} />

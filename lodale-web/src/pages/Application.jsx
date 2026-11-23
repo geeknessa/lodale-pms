@@ -65,7 +65,7 @@ export default function Application() {
     // Load pre-filled profile details for guarantor, marital status, and employer if present
     const userEmail = (sessionStorage.getItem("lastLoggedInEmail") || "").toLowerCase();
     const rawProf = sessionStorage.getItem("tenantCurrentProfile") || sessionStorage.getItem("currentUserProfile") || (userEmail ? localStorage.getItem("tenantProfile_" + userEmail) : null);
-    
+
     if (rawProf) {
       try {
         const prof = JSON.parse(rawProf);
@@ -94,7 +94,7 @@ export default function Application() {
           setHasApplied(true);
           setAppStatus(existingApp.status || "Pending");
         }
-        
+
         // Auto-select unit if there's only 1 vacant unit or if specified in query
         if (data && Array.isArray(data.units) && data.units.length > 0) {
           if (initialUnit) {
@@ -224,7 +224,11 @@ export default function Application() {
     setSubmitting(true);
     try {
       // Build structured application payload
+      const matchedUnit = (listing?.units || []).find(
+        (u) => String(u.unit_name || "").trim().toLowerCase() === String(formData.unitName || "").trim().toLowerCase()
+      );
       const payload = {
+        unitId: matchedUnit?.id || undefined,
         unitName: formData.unitName,
         maritalStatus: formData.maritalStatus,
         occupants: occupants.map(occ => ({
@@ -255,7 +259,8 @@ export default function Application() {
       navigate("/dashboard/tenant?tab=4");
     } catch (err) {
       const message = err.message || "Failed to submit application.";
-      if (message.toLowerCase().includes("already")) {
+      const lowerMsg = message.toLowerCase();
+      if (lowerMsg.includes("already applied") || lowerMsg.includes("active application")) {
         triggerToast("You have already applied for this property.", "info", "Already Applied");
         setHasApplied(true);
       } else {
@@ -319,7 +324,7 @@ export default function Application() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6 pt-6">
-              
+
               {/* Informational Profile Sharing Banner */}
               <div className="p-4 rounded-2xl bg-moss-500/10 border border-moss-500/20 text-moss-900 dark:text-moss-200 text-xs flex items-start gap-3">
                 <ShieldCheck className="h-5 w-5 text-moss-600 dark:text-[#E5C583] shrink-0 mt-0.5" />
@@ -565,10 +570,10 @@ export default function Application() {
                   </h3>
                   <label className="flex items-center gap-2 cursor-pointer select-none group">
                     <div className="relative">
-                      <input 
-                        type="checkbox" 
-                        className="sr-only" 
-                        checked={isFirstTimeRenting} 
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={isFirstTimeRenting}
                         onChange={(e) => {
                           setIsFirstTimeRenting(e.target.checked);
                           if (e.target.checked) {
@@ -582,7 +587,7 @@ export default function Application() {
                               return newErrs;
                             });
                           }
-                        }} 
+                        }}
                       />
                       <div className={`w-8 h-4.5 rounded-full transition-colors ${isFirstTimeRenting ? 'bg-moss-500' : 'bg-ink-200 dark:bg-ink-700'}`}></div>
                       <div className={`absolute left-0.5 top-[2px] w-3.5 h-3.5 rounded-full bg-white transition-transform ${isFirstTimeRenting ? 'translate-x-[14px]' : 'translate-x-0'}`}></div>

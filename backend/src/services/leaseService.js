@@ -8,6 +8,7 @@ import {
   renderLeasePdfBuffer,
 } from "../documents/leaseTemplate.js";
 import { getActiveFeeSettings } from "./billingService.js";
+import { getTenancyContacts } from "./tenancyContactsService.js";
 import { calculateFee } from "../utils/fees.js";
 import { koboToNaira, splitRentByPlan } from "../utils/money.js";
 
@@ -469,6 +470,12 @@ export async function renderAndLockExecutedLease(tx, lease) {
     [lease.id]
   );
 
+  const contacts = await getTenancyContacts(tx, {
+    leases: [{ ...lease, status: "fully_signed" }],
+    landlordId: lease.landlord_id,
+    propertyId: lease.property_id,
+  });
+
   let content = currentVer?.content;
   if (!content || !content.clauses) {
     const ctx = await fetchLeasePartiesAndProperty(tx, {
@@ -482,6 +489,12 @@ export async function renderAndLockExecutedLease(tx, lease) {
       verificationCode: lease.verification_code || generateVerificationCode(),
       versionNo: Number(lease.version || 1),
       ...ctx,
+      landlordPhone: contacts.landlord?.phone || null,
+      landlordEmail: contacts.landlord?.email || ctx.landlordEmail,
+      managerName: contacts.manager?.name || null,
+      managerPhone: contacts.manager?.phone || null,
+      managerEmail: contacts.manager?.email || null,
+      contactsUnlocked: true,
       startDate: lease.start_date ? new Date(lease.start_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
       endDate: lease.end_date ? new Date(lease.end_date).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
       paymentPlan: lease.payment_plan || "annual",
@@ -489,6 +502,24 @@ export async function renderAndLockExecutedLease(tx, lease) {
       serviceChargeKobo: Number(lease.service_charge_kobo || 0),
       cautionDepositKobo: Number(lease.caution_deposit_kobo || 0),
     });
+  } else if (Array.isArray(content.schedules)) {
+    const contactLines = [
+      `Landlord Contact: ${contacts.landlord?.name || "Landlord"} · Phone: ${contacts.landlord?.phone || "Not provided"} · Email: ${contacts.landlord?.email || "Not provided"}`,
+      contacts.manager
+        ? `Assigned Manager: ${contacts.manager.name} · Phone: ${contacts.manager.phone || "Not provided"} · Email: ${contacts.manager.email || "Not provided"}`
+        : null,
+      `Inventory, meter readings, and key handover shall be confirmed jointly in the Lodale Move-in Checklist upon commencement.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    content = {
+      ...content,
+      schedules: content.schedules.map((s) =>
+        s.id === "schedule_4"
+          ? { ...s, title: "Schedule 4 — Contacts, Move-in Inventory & Handover", body: contactLines }
+          : s
+      ),
+    };
   }
 
   const pdf = renderLeasePdfBuffer({ leaseContent: content, isExecuted: true, signatures: sigs });

@@ -367,12 +367,25 @@ export async function runTenancyStart() {
   return withAdvisoryLock("tenancy_start", async (client) => {
     const now = getNow();
     const todayStr = now.toISOString().slice(0, 10);
-    // Activate ready tenancies whose start_date <= today
+    // Activate ready tenancies whose start_date <= today AND move-in payment is confirmed
     const { rows: readyList } = await client.query(
       `SELECT t.*, p.title AS property_title
        FROM tenancies t
        LEFT JOIN properties p ON p.id = COALESCE(t.property_id, t.listing_id)
-       WHERE LOWER(t.status) = 'ready' AND t.start_date IS NOT NULL AND t.start_date <= $1::date`,
+       WHERE LOWER(t.status) = 'ready'
+         AND t.start_date IS NOT NULL
+         AND t.start_date <= $1::date
+         AND EXISTS (
+           SELECT 1 FROM rent_invoices ri
+           WHERE (ri.lease_id IN (SELECT id FROM leases WHERE tenancy_id = t.id) OR ri.tenancy_id = t.id)
+             AND LOWER(COALESCE(ri.status, '')) = 'paid'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM rent_invoices ri
+           WHERE (ri.lease_id IN (SELECT id FROM leases WHERE tenancy_id = t.id) OR ri.tenancy_id = t.id)
+             AND LOWER(COALESCE(ri.invoice_type, '')) = 'move_in'
+             AND LOWER(COALESCE(ri.status, '')) <> 'paid'
+         )`,
       [todayStr]
     );
     let activated = 0;
@@ -775,12 +788,22 @@ export async function runDoubleBlindReviewReveal() {
       `UPDATE ratings
        SET status = 'published', published_at = NOW(), revealed_at = NOW()
        WHERE status = 'pending_both' AND created_at <= ($1::timestamptz - INTERVAL '14 days')
-       RETURNING id, ratee_id, rating_type`,
+       RETURNING id, rater_id, ratee_id, rating_type`,
       [now]
     );
     for (const r of rows) {
       const role = r.rating_type === "tenant_rates_landlord" ? "landlord" : "tenant";
       await recomputeUserScore(client, r.ratee_id, role);
+      await notify(
+        "review_published",
+        {
+          recipients: [r.rater_id, r.ratee_id].filter(Boolean),
+          entityType: "review",
+          entityId: r.id,
+          vars: {},
+        },
+        client
+      );
     }
     return rows.length;
   });

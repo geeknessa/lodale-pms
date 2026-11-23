@@ -7,6 +7,41 @@ const ratingsCache = new Map();
  * Rating & Review Service for Landlords and Tenants backed by PostgreSQL
  */
 export const ratingService = {
+  async getEligibleReviews() {
+    const data = await apiClient('/reviews/eligible');
+    return Array.isArray(data?.eligible) ? data.eligible : (data?.items || []);
+  },
+
+  async submitCanonicalReview({ tenancyId, leaseId, ratings, rating, text, wouldRentAgain }) {
+    return await apiClient('/reviews', {
+      method: 'POST',
+      body: { tenancyId, leaseId, ratings, rating, text, wouldRentAgain },
+    });
+  },
+
+  async getCanonicalReviews(userId) {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const data = await apiClient(`/reviews${q}`);
+    return Array.isArray(data?.reviews) ? data.reviews : (data?.items || []);
+  },
+
+  async replyToReview(reviewId, reply) {
+    return await apiClient(`/reviews/${encodeURIComponent(reviewId)}/reply`, {
+      method: 'POST',
+      body: { reply },
+    });
+  },
+
+  async flagReview(reviewId, reason) {
+    return await apiClient(`/reviews/${encodeURIComponent(reviewId)}/flag`, {
+      method: 'POST',
+      body: { reason },
+    });
+  },
+
+  async getUserScore(userId) {
+    return await apiClient(`/scores/${encodeURIComponent(userId)}`);
+  },
   /**
    * Submit a review for a Landlord by a Tenant.
    */

@@ -38,6 +38,7 @@ import { leaseService } from "../../services/leaseService";
 import { safeGetItem } from "../../utils/safeStorage";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
+import { usePagePrimaryAction } from "../../hooks/usePageActions";
 
 function invoiceStatusMeta(inv) {
   const s = String(inv.status || "").toLowerCase();
@@ -239,11 +240,19 @@ export default function ReceiptsPage({ managerMode = false } = {}) {
   const filteredInvoices = useMemo(() => applyFilters(enrichedInvoices), [applyFilters, enrichedInvoices]);
   const filteredReceipts = useMemo(() => applyFilters(receipts), [applyFilters, receipts]);
 
+  usePagePrimaryAction({
+    label: "Generate Invoice",
+    onClick: () => setGenOpen(true),
+  });
+
   useEffect(() => {
     if (searchParams.get("action") === "new") {
       setGenOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
     }
-  }, [searchParams]);
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (loading) return;

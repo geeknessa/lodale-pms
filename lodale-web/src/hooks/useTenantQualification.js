@@ -12,9 +12,9 @@ export function useTenantQualification(property, overrideProfile = null) {
       setLoading(true);
       try {
         const userEmail = (sessionStorage.getItem("lastLoggedInEmail") || "").toLowerCase();
-        const rawTenantProf = sessionStorage.getItem("tenantCurrentProfile") || 
-                              sessionStorage.getItem("currentUserProfile") || 
-                              (userEmail ? localStorage.getItem("tenantProfile_" + userEmail) : null);
+        const rawTenantProf = sessionStorage.getItem("tenantCurrentProfile") ||
+          sessionStorage.getItem("currentUserProfile") ||
+          (userEmail ? localStorage.getItem("tenantProfile_" + userEmail) : null);
         let mergedProf = {};
         if (rawTenantProf) {
           try { mergedProf = JSON.parse(rawTenantProf); } catch { mergedProf = {}; }
@@ -38,8 +38,8 @@ export function useTenantQualification(property, overrideProfile = null) {
   }, [property]);
 
   if (!property) {
-    return { 
-      loading: true, 
+    return {
+      loading: true,
       tenantProfile: {},
       meetsIncome: true,
       meetsGuarantor: true,
@@ -61,7 +61,11 @@ export function useTenantQualification(property, overrideProfile = null) {
   const profileToUse = overrideProfile || tenantProfile;
 
   // 1. Income Qualification
-  const requiredIncome = property.minimum_income_required || property.minimumIncome || "No Minimum Income";
+  const rawMinIncome = property.minimum_income_required || property.minimumIncome;
+  const requiredIncome =
+    !rawMinIncome || String(rawMinIncome).trim() === "0"
+      ? "No Minimum Income"
+      : String(rawMinIncome).trim();
   const tenantIncome = profileToUse.income || profileToUse.incomeRange || profileToUse.monthlyIncome || profileToUse.annualIncome || profileToUse.monthly_income || "";
   const meetsIncome = doesIncomeMeetRequirement(tenantIncome, requiredIncome);
 

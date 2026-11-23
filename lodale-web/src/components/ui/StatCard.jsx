@@ -20,7 +20,7 @@ export default function StatCard({
   className = "",
 }) {
   return (
-    <Card className={`flex flex-col justify-between gap-3 ${className}`}>
+    <Card className={`h-full flex flex-col justify-between gap-3 ${className}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-[var(--lodale-ink-muted)]">{label}</span>
         {Icon && (

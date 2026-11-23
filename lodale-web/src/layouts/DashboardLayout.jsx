@@ -35,6 +35,8 @@ import { formatRelativeTime } from "../lib/notifications/renderer";
 import { playNotificationSound, registerSoundGestureListener } from "../lib/notifications/sound";
 import { clearTourSeen } from "../config/tours";
 import { triggerToast } from "../context/ToastContext";
+import { PageActionsProvider } from "../context/PageActionsContext";
+import { usePageActions } from "../hooks/usePageActions";
 
 function isUrgentNotification(n) {
   if (!n) return false;
@@ -75,6 +77,8 @@ function getNavItemCategories(itemId, role) {
       return ["listings"];
     case "reviews":
       return ["reviews"];
+    case "profile":
+      return ["profile"];
     case "payments":
       return ["payments"];
     default:
@@ -135,11 +139,12 @@ function isSameDay(iso) {
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
 }
 
-export default function DashboardLayout({ role = "landlord" }) {
+function DashboardLayoutInner({ role = "landlord" }) {
   const navigate = useNavigate();
   const location = useLocation();
   const signOut = useSignOut();
   const { profile } = useProfileSync();
+  const { primaryAction: registeredPrimaryAction } = usePageActions();
   const [bellPulsing, setBellPulsing] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const bellPulseTimerRef = useRef(null);
@@ -209,7 +214,12 @@ export default function DashboardLayout({ role = "landlord" }) {
       navigate(notif.link);
       return;
     }
-    const type = String(notif.category || notif.type || "").toLowerCase();
+    const type = String(notif.category || notif.type || notif.event_type || "").toLowerCase();
+    if (type.includes("review")) {
+      const q = notif.entity_id ? `?review=${encodeURIComponent(notif.entity_id)}` : "";
+      navigate(`${profilePath}${q}`);
+      return;
+    }
     const isReceiptType = type.includes("receipt") || type.includes("payment_succeeded");
     const isInvoiceType = type.includes("invoice") || type.includes("rent");
     const openQ = notif.entity_id
@@ -266,17 +276,13 @@ export default function DashboardLayout({ role = "landlord" }) {
   }, [location.pathname, refreshNotifications]);
 
   const contextualPrimaryAction = (() => {
+    if (role === "admin") return null;
+    if (registeredPrimaryAction) return registeredPrimaryAction;
     if (role === "landlord" || role === "manager") {
       if (location.pathname.includes("/home") || location.pathname.includes("/properties")) {
         return role === "landlord"
           ? { label: "Add New Property", to: "/dashboard/landlord/add-property" }
           : { label: "View Properties", to: "/dashboard/manager/properties" };
-      }
-      if (location.pathname.includes("/finance/receipts")) {
-        return { label: "Generate Invoice", to: `/dashboard/${role}/finance/receipts?action=new` };
-      }
-      if (location.pathname.includes("/tenants")) {
-        return { label: "Invite Tenant", to: `/dashboard/${role}/tenants?action=invite` };
       }
       return null;
     }
@@ -401,7 +407,7 @@ export default function DashboardLayout({ role = "landlord" }) {
                                 <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{child.label}</span>
                               </span>
-                               {childAtt.count > 0 && (
+                              {childAtt.count > 0 && (
                                 <span
                                   aria-label={`${child.label}: ${childAtt.count} unread`}
                                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ${childAtt.urgent
@@ -587,11 +593,19 @@ export default function DashboardLayout({ role = "landlord" }) {
                 data-tour="primary-action"
                 variant="primary"
                 size="sm"
-                onClick={() => navigate(contextualPrimaryAction.to)}
-                className="hidden md:inline-flex"
+                aria-label={contextualPrimaryAction.label}
+                disabled={Boolean(contextualPrimaryAction.disabled)}
+                onClick={() => {
+                  if (typeof contextualPrimaryAction.onClick === "function") {
+                    contextualPrimaryAction.onClick();
+                  } else if (contextualPrimaryAction.to) {
+                    navigate(contextualPrimaryAction.to);
+                  }
+                }}
+                className="inline-flex"
               >
                 {role === "tenant" ? <Search className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                <span>{contextualPrimaryAction.label}</span>
+                <span className="hidden sm:inline">{contextualPrimaryAction.label}</span>
               </Button>
             )}
 
@@ -930,6 +944,14 @@ export default function DashboardLayout({ role = "landlord" }) {
 
       <DashboardTour isOpen={tourOpen} onClose={() => setTourOpen(false)} role={role} />
     </div>
+  );
+}
+
+export default function DashboardLayout({ role = "landlord" }) {
+  return (
+    <PageActionsProvider>
+      <DashboardLayoutInner role={role} />
+    </PageActionsProvider>
   );
 }
 

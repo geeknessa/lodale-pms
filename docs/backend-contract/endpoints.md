@@ -146,15 +146,15 @@
 |---|---|---|---|
 | `POST` | `/api/tenants/invite` | L,M | Invite a tenant to a unit via single-use link (never password) |
 | `GET` | `/api/tenancies` | T,L,M | List tenancies in scope |
-| `GET` | `/api/tenancies/{id}` | T,L,M | Get tenancy details |
+| `GET` | `/api/tenancies/{id}` | T,L,M | Get tenancy details, including `landlord` (verified, score) and `manager`; `phone`/`email` unlocked only once lease is fully signed (`contactsUnlocked: true`) |
 | `POST` | `/api/tenancies/{id}/move-out-request` | T | Tenant requests move-out |
-| `POST` | `/api/tenancies/{id}/end` | L,M | End tenancy (blocked if unpaid invoices exist unless waived with reason) |
+| `POST` | `/api/tenancies/{id}/end` | L,M | End tenancy (blocked if unpaid invoices exist unless waived with reason); sends `review_window_open` action notifications |
 | `GET` | `/api/tenancies/{id}/checklist` | T,L,M | Get move-in checklist |
 | `PUT` | `/api/tenancies/{id}/checklist` | T,L,M | Update move-in checklist items/photos/meters |
 | `POST` | `/api/tenancies/{id}/checklist/confirm` | T,L,M | Confirm move-in checklist |
 | `GET` | `/api/tenancies/{id}/inspections` | T,L,M | List move-in / move-out inspection reports |
 | `POST` | `/api/tenancies/{id}/inspections` | T,L,M | Create inspection report |
-| `POST` | `/api/tenancies/{id}/deposit-settlement` | L,M | Record deposit deductions and return amount |
+| `POST` | `/api/tenancies/{id}/deposit-settlement` | L,M | Record deposit deductions and return amount (blocked `409 REVIEWS_REQUIRED` until both parties submit reviews) |
 | `GET` | `/api/leases` | T,L,M | List leases in scope |
 | `POST` | `/api/leases` | L,M | Create lease from template (clauses 1-15 & 4 schedules) |
 | `GET` | `/api/leases/{id}` | T,L,M | Get lease with current version and signature trail |
@@ -258,8 +258,9 @@
 
 | Method | Path | Roles | Summary |
 |---|---|---|---|
+| `GET` | `/api/reviews/eligible` | T,L,M | List ended tenancies eligible for review with `my_review`, `counterpart_submitted`, and `needs_review` |
 | `GET` | `/api/reviews` | Auth | List visible reviews per visibility rules |
-| `POST` | `/api/reviews` | T,L | Submit double-blind review for an ended tenancy (one per side) |
+| `POST` | `/api/reviews` | T,L | Submit double-blind review for an ended tenancy (one per side, text max 500 chars; 409 if not ended or duplicate) |
 | `POST` | `/api/reviews/{id}/reply` | Auth | Subject replies once to a published review |
 | `POST` | `/api/reviews/{id}/flag` | Auth | Subject flags a review for admin moderation |
 | `GET` | `/api/scores/{userId}` | Auth | Role-gated computed score (stars, summary, components) |

@@ -30,6 +30,7 @@ import { buildPdfDocument } from "../documents/pdfBuilder.js";
 import { createSignedFileToken } from "../services/storageService.js";
 import { checkLandlordPayoutAccount } from "../controllers/rentController.js";
 import { dispatchNotification, notify, resolveNotificationsForEntity } from "../services/notificationDispatcher.js";
+import { getTenancyContacts } from "../services/tenancyContactsService.js";
 import { recordAuditLog } from "../services/auditService.js";
 import { getNow } from "../utils/clock.js";
 
@@ -1711,8 +1712,11 @@ router.post(
       propertyId: z.string().uuid(),
       unitId: z.string().uuid().optional().nullable(),
       email: z.string().email(),
-      name: z.string().min(1).max(200).optional(),
-      phone: z.string().max(40).optional(),
+      name: z.string().min(2).max(200),
+      phone: z.string().min(6).max(40),
+      leaseStartDate: z.string().min(8).max(20).optional(),
+      leaseTermMonths: z.coerce.number().int().min(1).max(120).optional().default(12),
+      note: z.string().max(1000).optional().nullable(),
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -1725,25 +1729,55 @@ router.post(
       return res.status(403).json({ error: { code: "FORBIDDEN", message: "Property outside manager scope." } });
     }
 
+    let unitName = null;
+    if (req.body.unitId) {
+      const { rows: uRows } = await pool.query(
+        `SELECT id, unit_name FROM property_units WHERE id = $1 AND property_id = $2`,
+        [req.body.unitId, pRows[0].id]
+      );
+      if (uRows.length === 0) {
+        return res.status(404).json({ error: { code: "NOT_FOUND", message: "Unit not found on this property." } });
+      }
+      unitName = uRows[0].unit_name;
+
+      const { rows: activeTen } = await pool.query(
+        `SELECT id FROM tenancies
+         WHERE unit_id = $1 AND LOWER(COALESCE(status,'')) IN ('active','ready','pending_move_in')
+         LIMIT 1`,
+        [req.body.unitId]
+      );
+      if (activeTen.length > 0) {
+        return res.status(409).json({ error: { code: "UNIT_NOT_VACANT", message: "This unit already has an active tenancy." } });
+      }
+    }
+
     const rawToken = crypto.randomBytes(24).toString("hex");
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
     const expiresAt = new Date(getNow().getTime() + 7 * 86400000);
+    const meta = {
+      landlordId: req.scope.landlordId,
+      propertyTitle: pRows[0].title,
+      unitName,
+      leaseStartDate: req.body.leaseStartDate || new Date().toISOString().slice(0, 10),
+      leaseTermMonths: Number(req.body.leaseTermMonths || 12),
+      note: req.body.note ? req.body.note.trim() : null,
+    };
 
     const { rows } = await pool.query(
       `INSERT INTO invite_tokens (
          token_hash, role, email, phone, invited_name, inviter_id, property_id, unit_id, metadata, expires_at
        )
        VALUES ($1, 'tenant', $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
-       RETURNING id, role, email, property_id, unit_id, expires_at, created_at`,
+       RETURNING id, role, email, phone, invited_name, property_id, unit_id, metadata, expires_at, created_at`,
       [
         tokenHash,
         req.body.email.toLowerCase(),
-        req.body.phone || null,
-        req.body.name || null,
+        req.body.phone.trim(),
+        req.body.name.trim(),
         req.user.id,
         pRows[0].id,
         req.body.unitId || null,
-        JSON.stringify({ landlordId: req.scope.landlordId, propertyTitle: pRows[0].title }),
+        JSON.stringify(meta),
         expiresAt,
       ]
     );
@@ -1760,9 +1794,121 @@ router.post(
     });
 
     res.status(201).json({
-      invite: rows[0],
+      invite: { ...rows[0], property_title: pRows[0].title, unit_name: unitName, status: "invited" },
       ...(process.env.NODE_ENV !== "production" ? { devToken: rawToken } : {}),
     });
+  })
+);
+
+router.get(
+  "/tenants/invitations",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT it.id, it.email, it.phone, it.invited_name, it.property_id, it.unit_id,
+              it.metadata, it.expires_at, it.accepted_at, it.declined_at, it.created_at,
+              p.title AS property_title, pu.unit_name
+       FROM invite_tokens it
+       LEFT JOIN properties p ON p.id = it.property_id
+       LEFT JOIN property_units pu ON pu.id = it.unit_id
+       WHERE it.role = 'tenant'
+         AND (it.metadata->>'landlordId' = $1 OR p.landlord_id::text = $1 OR it.inviter_id::text = $1)
+       ORDER BY it.created_at DESC`,
+      [String(req.scope.landlordId)]
+    );
+    const now = getNow();
+    const invitations = rows
+      .filter((r) => !r.property_id || hasScopeAccessToProperty(req, r.property_id))
+      .map((r) => {
+        let status = "invited";
+        if (r.accepted_at) status = "accepted";
+        else if (r.metadata?.cancelledAt) status = "cancelled";
+        else if (r.declined_at) status = "declined";
+        else if (new Date(r.expires_at) < now) status = "expired";
+        return { ...r, status };
+      });
+    res.json({ invitations });
+  })
+);
+
+router.post(
+  "/tenants/invitations/:id/resend",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT it.*, p.title AS property_title
+       FROM invite_tokens it
+       LEFT JOIN properties p ON p.id = it.property_id
+       WHERE it.id = $1 AND it.role = 'tenant'
+         AND (it.metadata->>'landlordId' = $2 OR p.landlord_id::text = $2 OR it.inviter_id::text = $2)`,
+      [req.params.id, String(req.scope.landlordId)]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Invitation not found." } });
+    const inv = rows[0];
+    if (inv.accepted_at) return res.status(409).json({ error: { code: "ALREADY_ACCEPTED", message: "Invitation was already accepted." } });
+
+    const rawToken = crypto.randomBytes(24).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date(getNow().getTime() + 7 * 86400000);
+    const { rows: updated } = await pool.query(
+      `UPDATE invite_tokens
+       SET token_hash = $1, expires_at = $2, declined_at = NULL,
+           metadata = COALESCE(metadata, '{}'::jsonb) - 'cancelledAt'
+       WHERE id = $3
+       RETURNING *`,
+      [tokenHash, expiresAt, inv.id]
+    );
+
+    await dispatchNotification({
+      email: inv.email,
+      phone: inv.phone || null,
+      channels: ["email"],
+      eventKey: "tenant_invited",
+      type: "tenant_invited",
+      title: `Reminder: You're invited to ${inv.property_title || "Lodale"}`,
+      body: `Accept your tenancy invitation via /invite/${rawToken}. This single-use link expires in 7 days.`,
+      metadata: { token: rawToken, inviteId: inv.id },
+    });
+
+    res.json({
+      invite: { ...updated[0], status: "invited" },
+      ...(process.env.NODE_ENV !== "production" ? { devToken: rawToken } : {}),
+    });
+  })
+);
+
+router.post(
+  "/tenants/invitations/:id/cancel",
+  requireAuth,
+  requireRole("landlord", "manager"),
+  resolveScope,
+  validate({ params: idParamSchema }),
+  asyncHandler(async (req, res) => {
+    const { rows } = await pool.query(
+      `SELECT it.*, p.landlord_id
+       FROM invite_tokens it
+       LEFT JOIN properties p ON p.id = it.property_id
+       WHERE it.id = $1 AND it.role = 'tenant'
+         AND (it.metadata->>'landlordId' = $2 OR p.landlord_id::text = $2 OR it.inviter_id::text = $2)`,
+      [req.params.id, String(req.scope.landlordId)]
+    );
+    if (rows.length === 0) return res.status(404).json({ error: { code: "NOT_FOUND", message: "Invitation not found." } });
+    if (rows[0].accepted_at) return res.status(409).json({ error: { code: "ALREADY_ACCEPTED", message: "Invitation was already accepted." } });
+
+    const { rows: updated } = await pool.query(
+      `UPDATE invite_tokens
+       SET declined_at = COALESCE(declined_at, NOW()),
+           metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{cancelledAt}', to_jsonb(NOW()::text))
+       WHERE id = $1
+       RETURNING *`,
+      [rows[0].id]
+    );
+    res.json({ invite: { ...updated[0], status: "cancelled" } });
   })
 );
 
@@ -1831,7 +1977,16 @@ router.get(
     const { rows: leases } = await pool.query(`SELECT * FROM leases WHERE tenancy_id = $1 AND deleted_at IS NULL`, [t.id]);
     const { rows: checklist } = await pool.query(`SELECT * FROM move_in_checklists WHERE tenancy_id = $1`, [t.id]);
     const { rows: settlement } = await pool.query(`SELECT * FROM deposit_settlements WHERE tenancy_id = $1`, [t.id]);
-    res.json({ tenancy: t, leases, checklist: checklist[0] || null, depositSettlement: settlement[0] || null });
+    const contacts = await getTenancyContacts(pool, { tenancy: t, leases });
+    res.json({
+      tenancy: t,
+      leases,
+      checklist: checklist[0] || null,
+      depositSettlement: settlement[0] || null,
+      landlord: contacts.landlord,
+      manager: contacts.manager,
+      contactsUnlocked: contacts.contactsUnlocked,
+    });
   })
 );
 
@@ -2112,6 +2267,16 @@ router.post(
         const err = new Error("Tenancy not found.");
         err.statusCode = 404;
         err.code = "NOT_FOUND";
+        throw err;
+      }
+      const { rows: revCntRows } = await tx.query(
+        `SELECT COUNT(DISTINCT rater_id)::int AS cnt FROM ratings WHERE tenancy_id = $1`,
+        [t.id]
+      );
+      if (Number(revCntRows[0]?.cnt || 0) < 2) {
+        const err = new Error("Both tenant and landlord reviews must be submitted before completing the deposit step.");
+        err.statusCode = 409;
+        err.code = "REVIEWS_REQUIRED";
         throw err;
       }
       const depositKobo = Number(t.caution_deposit_kobo || 0);
@@ -2582,7 +2747,7 @@ router.post(
                VALUES ($1, $2, $3, 'sign_leases', 'lease', $4, 'Requested permission to countersign lease', 'pending', NOW())`,
               [l.landlord_id, req.user.id, linkRows[0].id, l.id]
             )
-            .catch(() => {});
+            .catch(() => { });
         }
         const err = new Error("Permission sign_leases is required to countersign a lease. An approval request has been logged.");
         err.statusCode = 403;

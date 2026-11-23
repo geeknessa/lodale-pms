@@ -20,6 +20,8 @@ const ROLE_ROUTE_BY_CATEGORY = {
     chat: "/dashboard/tenant/chat",
     finance: "/dashboard/tenant/receipts",
     payments: "/dashboard/tenant/receipts",
+    profile: "/dashboard/tenant/profile",
+    reviews: "/dashboard/tenant/profile",
   },
   landlord: {
     listings: "/dashboard/landlord/properties",
@@ -30,6 +32,8 @@ const ROLE_ROUTE_BY_CATEGORY = {
     payments: "/dashboard/landlord/finance/receipts",
     managers: "/dashboard/landlord/managers",
     chat: "/dashboard/landlord/chat",
+    profile: "/dashboard/landlord/profile",
+    reviews: "/dashboard/landlord/profile",
   },
   manager: {
     listings: "/dashboard/manager/properties",

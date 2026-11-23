@@ -388,8 +388,19 @@ test("Stage 3 API: Viewings, full application state machine, guarantor, lease re
   const inspRes = await api("POST", `/api/tenancies/${tenancyId}/inspections`, { type: "move_in", data: { meter: 120 } }, landlord.token);
   assert.equal(inspRes.status, 201);
 
-  // Simulate move-in payment confirmed -> tenancy ready -> runTenancyStart activates tenancy & closes tenant2 application!
+  // Spec 7.9: tenancy must NOT activate before start_date or without confirmed move-in payment
+  await pool.query(`UPDATE tenancies SET status = 'ready', start_date = (CURRENT_DATE + INTERVAL '3 days')::date WHERE id = $1`, [tenancyId]);
+  const earlyJob = await runTenancyStart();
+  assert.equal(earlyJob.ok, true);
+  assert.equal(earlyJob.processed, 0);
+
   await pool.query(`UPDATE tenancies SET status = 'ready', start_date = CURRENT_DATE WHERE id = $1`, [tenancyId]);
+  const unpaidJob = await runTenancyStart();
+  assert.equal(unpaidJob.ok, true);
+  assert.equal(unpaidJob.processed, 0);
+
+  // Confirm move-in invoice payment -> runTenancyStart activates tenancy & closes tenant2 application!
+  await pool.query(`UPDATE rent_invoices SET status = 'paid', paid_amount_kobo = amount_kobo, paid_at = NOW() WHERE lease_id = $1`, [leaseId]);
   const startJob = await runTenancyStart();
   assert.equal(startJob.ok, true);
   assert.equal(startJob.processed, 1);
@@ -398,6 +409,13 @@ test("Stage 3 API: Viewings, full application state machine, guarantor, lease re
   assert.equal(tAfter[0].status, "active");
   const { rows: app2After } = await pool.query(`SELECT status FROM property_applications WHERE id = $1`, [app2.data.application.id]);
   assert.equal(app2After[0].status, "closed_unit_let");
+
+  // Add an unpaid renewal invoice so ending tenancy is still blocked unless waived
+  await pool.query(
+    `INSERT INTO rent_invoices (id, lease_id, tenancy_id, property_id, tenant_id, landlord_id, invoice_number, invoice_type, amount_kobo, amount, due_date, status)
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, 'INV-TEST-END-GUARD', 'rent', 100000, 1000, CURRENT_DATE, 'pending')`,
+    [leaseId, tenancyId, propRes.data.property?.id || propRes.data.id, tenant.user.id, landlord.user.id]
+  );
 
   // Ending tenancy blocked while unpaid move-in invoice exists, succeeds with waiveUnpaid + waiveReason
   const blockEnd = await api("POST", `/api/tenancies/${tenancyId}/end`, { reason: "Early end" }, landlord.token);
@@ -411,7 +429,43 @@ test("Stage 3 API: Viewings, full application state machine, guarantor, lease re
   assert.equal(okEnd.status, 200);
   assert.equal(okEnd.data.tenancy.status, "ended");
 
-  // Deposit settlement
+  // Deposit settlement blocked until both tenant and landlord reviews are submitted
+  const depBlocked = await api(
+    "POST",
+    `/api/tenancies/${tenancyId}/deposit-settlement`,
+    { deductions: [{ description: "Broken lock", amountKobo: 2500000 }], note: "Fair wear excepted" },
+    landlord.token
+  );
+  assert.equal(depBlocked.status, 409);
+
+  const tRevRes = await api(
+    "POST",
+    "/api/reviews",
+    {
+      tenancyId,
+      ratings: { maintenance_responsiveness: 5, deposit_fairness: 5, listing_accuracy: 5, overall: 5 },
+      text: "Great landlord, fast responses.",
+      wouldRentAgain: true,
+    },
+    tenant.token
+  );
+  assert.equal(tRevRes.status, 201);
+
+  const lRevRes = await api(
+    "POST",
+    "/api/reviews",
+    {
+      tenancyId,
+      ratings: { payment_reliability: 5, property_condition: 4, communication: 5, overall: 5 },
+      text: "Clean handover.",
+      wouldRentAgain: true,
+    },
+    landlord.token
+  );
+  assert.equal(lRevRes.status, 201);
+  assert.equal(lRevRes.data.revealed, true);
+
+  // Deposit settlement succeeds once both reviews are submitted
   const depRes = await api(
     "POST",
     `/api/tenancies/${tenancyId}/deposit-settlement`,

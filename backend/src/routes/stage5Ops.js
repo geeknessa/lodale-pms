@@ -1146,6 +1146,58 @@ router.post(
 // =========================================================================
 
 router.get(
+  "/reviews/eligible",
+  requireAuth,
+  requireRole("tenant", "landlord", "manager"),
+  resolveScope,
+  asyncHandler(async (req, res) => {
+    const isTenant = req.user.role === "tenant";
+    const userId = isTenant ? req.user.id : (req.scope?.landlordId || req.user.id);
+    const { rows } = await pool.query(
+      `SELECT t.id AS tenancy_id,
+              t.status AS tenancy_status,
+              t.start_date,
+              t.end_date,
+              t.ended_at,
+              t.property_id,
+              p.title AS property_title,
+              pu.unit_name,
+              l.id AS lease_id,
+              ${isTenant ? "t.landlord_id" : "t.tenant_id"} AS counterpart_id,
+              ${isTenant ? "COALESCE(ld.first_name || ' ' || ld.last_name, ld.email)" : "COALESCE(tn.first_name || ' ' || tn.last_name, tn.email)"} AS counterpart_name,
+              ${isTenant ? "'landlord'" : "'tenant'"} AS counterpart_role,
+              (SELECT row_to_json(mr) FROM (
+                SELECT id, rating, ratings_breakdown, comment, would_rent_again, status, created_at, published_at
+                FROM ratings
+                WHERE (tenancy_id = t.id OR (lease_id IS NOT NULL AND lease_id = l.id))
+                  AND rater_id = $1
+                LIMIT 1
+              ) mr) AS my_review,
+              EXISTS (
+                SELECT 1 FROM ratings
+                WHERE (tenancy_id = t.id OR (lease_id IS NOT NULL AND lease_id = l.id))
+                  AND rater_id <> $1
+              ) AS counterpart_submitted
+       FROM tenancies t
+       LEFT JOIN properties p ON p.id = COALESCE(t.property_id, t.listing_id)
+       LEFT JOIN property_units pu ON pu.id = t.unit_id
+       LEFT JOIN leases l ON l.tenancy_id = t.id AND l.deleted_at IS NULL
+       LEFT JOIN users ld ON ld.id = t.landlord_id
+       LEFT JOIN users tn ON tn.id = t.tenant_id
+       WHERE ${isTenant ? "t.tenant_id = $1" : "t.landlord_id = $1"}
+         AND LOWER(COALESCE(t.status, '')) IN ('ended', 'terminated', 'expired', 'completed')
+       ORDER BY COALESCE(t.ended_at, t.updated_at, t.created_at) DESC`,
+      [userId]
+    );
+    const items = rows.map((r) => ({
+      ...r,
+      needs_review: !r.my_review,
+    }));
+    res.json({ eligible: items, items, pendingCount: items.filter((i) => i.needs_review).length });
+  })
+);
+
+router.get(
   "/reviews",
   requireAuth,
   resolveScope,
@@ -1182,7 +1234,7 @@ router.post(
       leaseId: z.string().uuid().optional(),
       ratings: z.record(z.number().min(1).max(5)).optional(),
       rating: z.number().min(1).max(5).optional(),
-      text: z.string().max(2000).optional(),
+      text: z.string().max(500).optional(),
       wouldRentAgain: z.boolean().optional(),
     }),
   }),
@@ -1228,6 +1280,20 @@ router.post(
 
       const subjectId = isTenant ? landlordId : tenantId;
       const ratingType = isTenant ? "tenant_rates_landlord" : "landlord_rates_tenant";
+      const matchCol = tenancy ? "tenancy_id" : "lease_id";
+      const matchId = tenancy ? tenancy.id : lease.id;
+
+      const { rows: existingOwn } = await tx.query(
+        `SELECT id FROM ratings WHERE ${matchCol} = $1 AND rater_id = $2 LIMIT 1`,
+        [matchId, req.user.id]
+      );
+      if (existingOwn.length > 0) {
+        const err = new Error("You have already submitted a review for this tenancy.");
+        err.statusCode = 409;
+        err.code = "DUPLICATE_REVIEW";
+        throw err;
+      }
+
       const breakdown = req.body.ratings || {};
       const vals = Object.values(breakdown).map(Number).filter((n) => Number.isFinite(n));
       const overall = req.body.rating ?? (vals.length ? Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)) : 5);
@@ -1253,9 +1319,24 @@ router.post(
         ]
       );
 
+      // Resolve pending review_window_open notification for this user
+      await tx.query(
+        `UPDATE notifications
+         SET resolved_at = COALESCE(resolved_at, NOW()),
+             is_read = TRUE,
+             read_at = COALESCE(read_at, NOW())
+         WHERE user_id = $1
+           AND deleted_at IS NULL
+           AND resolved_at IS NULL
+           AND (
+             type = 'review_window_open'
+             OR event_type = 'review_window_open'
+             OR (entity_type = 'tenancy' AND entity_id::text = $2::text)
+           )`,
+        [req.user.id, matchId]
+      );
+
       // Check if counterpart already submitted for this tenancy/lease -> double-blind reveal BOTH!
-      const matchCol = tenancy ? "tenancy_id" : "lease_id";
-      const matchId = tenancy ? tenancy.id : lease.id;
       const { rows: counter } = await tx.query(
         `SELECT id FROM ratings WHERE ${matchCol} = $1 AND rater_id <> $2 LIMIT 1`,
         [matchId, req.user.id]

@@ -32,6 +32,7 @@ import {
   errorMessage,
   FilterBar,
   formatNaira,
+  formatPropertyType,
   Input,
   Modal,
   PageHeader,
@@ -789,7 +790,7 @@ export default function TenantSearch() {
                 <p className="font-bold text-sm text-[var(--lodale-ink)]">{p.title}</p>
                 <p className="text-[var(--lodale-primary)] font-bold tabular-nums">{formatNaira(p.rent_amount || 0)}/yr</p>
                 <p className="text-[var(--lodale-ink-muted)]">{[p.city, p.state].filter(Boolean).join(", ")}</p>
-                <p>{p.property_type || "Residential"}</p>
+                <p>{formatPropertyType(p.property_type, "Residential")}</p>
               </div>
             ))}
         </div>
