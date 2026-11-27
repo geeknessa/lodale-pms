@@ -9,14 +9,25 @@ export const AdminModel = {
              u.last_name AS landlord_last_name,
              u.email AS landlord_email,
              u.phone_number AS landlord_phone,
+             u.id_verification_status AS landlord_id_status,
              q.queue_status,
              q.rejection_reason AS admin_notes,
-             q.submitted_at
+             q.submitted_at,
+             (SELECT ls.reasons FROM listing_screenings ls WHERE ls.property_id = p.id ORDER BY ls.created_at DESC LIMIT 1) AS screening_reasons,
+             COALESCE((SELECT json_agg(a.amenity) FROM property_amenities a WHERE a.property_id = p.id), '[]'::json) as fetched_amenities,
+             COALESCE((SELECT json_agg(b.* ORDER BY b.created_at ASC) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
+             COALESCE((SELECT json_agg(pu.* ORDER BY pu.unit_name ASC) FROM property_units pu WHERE pu.property_id = p.id), '[]'::json) as fetched_units
       FROM properties p
       LEFT JOIN users u ON p.landlord_id = u.id
-      LEFT JOIN listing_approval_queue q ON p.id = q.property_id
-      WHERE p.status::text IN ('pending_review', 'draft')
-      ORDER BY p.created_at DESC
+      LEFT JOIN (
+        SELECT DISTINCT ON (property_id) property_id, queue_status, rejection_reason, submitted_at
+        FROM listing_approval_queue
+        ORDER BY property_id, submitted_at DESC
+      ) q ON p.id = q.property_id
+      WHERE (p.is_deleted IS FALSE OR p.is_deleted IS NULL)
+        AND p.deleted_at IS NULL
+        AND LOWER(COALESCE(p.status::text, '')) IN ('pending_review', 'in_review', 'pending', 'draft', 'changes_requested')
+      ORDER BY p.created_at ASC
     `);
     return res.rows;
   },
@@ -28,12 +39,14 @@ export const AdminModel = {
              u.last_name AS landlord_last_name,
              u.email AS landlord_email,
              u.phone_number AS landlord_phone,
+             u.id_verification_status AS landlord_id_status,
              q.queue_status,
              q.rejection_reason AS admin_notes,
              q.submitted_at,
+             (SELECT ls.reasons FROM listing_screenings ls WHERE ls.property_id = p.id ORDER BY ls.created_at DESC LIMIT 1) AS screening_reasons,
              COALESCE((SELECT json_agg(a.amenity) FROM property_amenities a WHERE a.property_id = p.id), '[]'::json) as fetched_amenities,
-             COALESCE((SELECT json_agg(b.*) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
-             COALESCE((SELECT json_agg(pu.*) FROM property_units pu WHERE pu.property_id = p.id), '[]'::json) as fetched_units
+             COALESCE((SELECT json_agg(b.* ORDER BY b.created_at ASC) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
+             COALESCE((SELECT json_agg(pu.* ORDER BY pu.unit_name ASC) FROM property_units pu WHERE pu.property_id = p.id), '[]'::json) as fetched_units
       FROM properties p
       LEFT JOIN users u ON p.landlord_id = u.id
       LEFT JOIN (
@@ -41,6 +54,8 @@ export const AdminModel = {
         FROM listing_approval_queue
         ORDER BY property_id, submitted_at DESC
       ) q ON p.id = q.property_id
+      WHERE (p.is_deleted IS FALSE OR p.is_deleted IS NULL)
+        AND p.deleted_at IS NULL
       ORDER BY p.created_at DESC
     `);
     return res.rows;

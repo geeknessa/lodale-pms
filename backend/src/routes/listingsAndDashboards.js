@@ -551,7 +551,18 @@ const searchListingsHandler = asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
     `SELECT p.id, p.landlord_id AS "landlordId", p.title, p.property_type AS "propertyType",
             COALESCE(p.address_line1, p.address) AS address, p.city, p.lga, p.area, p.state,
-            p.bedrooms, p.bathrooms,
+            COALESCE(
+              (SELECT MAX(pu.bedrooms) FROM property_units pu WHERE pu.property_id = p.id AND pu.bedrooms > 0),
+              p.bedrooms,
+              1
+            ) AS bedrooms,
+            COALESCE(
+              (SELECT MAX(pu.bathrooms) FROM property_units pu WHERE pu.property_id = p.id AND pu.bathrooms > 0),
+              p.bathrooms,
+              1
+            ) AS bathrooms,
+            (SELECT COUNT(*)::int FROM property_units pu WHERE pu.property_id = p.id) AS "unitsCount",
+            (SELECT COUNT(*)::int FROM property_units pu WHERE pu.property_id = p.id AND LOWER(COALESCE(pu.status, pu.occupancy, 'vacant')) = 'vacant') AS "vacantUnitsCount",
             COALESCE(
               NULLIF(p.rent_amount_kobo, 0),
               (SELECT MIN(pu.annual_rent_kobo) FROM property_units pu WHERE pu.property_id = p.id AND pu.annual_rent_kobo > 0),

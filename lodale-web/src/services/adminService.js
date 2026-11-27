@@ -5,6 +5,18 @@ import { apiClient } from '../lib/apiClient';
  */
 export const adminService = {
   /**
+   * Fetch all property listings for admin oversight
+   */
+  async getAllProperties() {
+    try {
+      return await apiClient('/admin/properties');
+    } catch (error) {
+      console.warn('[AdminService] Failed to fetch all properties:', error.message);
+      return [];
+    }
+  },
+
+  /**
    * Fetch all property listings awaiting admin review
    */
   async getPendingProperties() {

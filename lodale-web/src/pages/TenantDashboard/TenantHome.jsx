@@ -195,7 +195,8 @@ export default function TenantHome() {
     if (!activeTenancy?.start_date || !activeTenancy?.end_date) {
       return { daysLeft: 0, percent: 0, expiringSoon: false, startsInDays: 0 };
     }
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const startStr = String(activeTenancy.start_date).slice(0, 10);
     const startsInDays = startStr > todayStr ? Math.max(1, daysBetween(todayStr, startStr)) : 0;
     const total = Math.max(1, daysBetween(activeTenancy.start_date, activeTenancy.end_date));
@@ -222,10 +223,11 @@ export default function TenantHome() {
     if (!dueStr) return 0;
     return Math.max(0, daysBetween(new Date().toISOString().slice(0, 10), String(dueStr).slice(0, 10)));
   }, [unpaidInvoices]);
-  const tenancyStatusLower = String(activeTenancy?.tenancy_status || activeTenancy?.status || "").toLowerCase();
+  const tenancyStatusLower = String(tenancyDetail?.tenancy?.status || activeTenancy?.tenancy_status || activeTenancy?.status || "").toLowerCase();
+  const hasUnpaidMoveIn = unpaidInvoices.some((inv) => String(inv.invoice_type || inv.type || "").toLowerCase() === "move_in");
   const isReadyForMoveIn =
     leaseMeta.startsInDays > 0 ||
-    ["ready", "ready_for_move_in", "fully_signed", "signed"].includes(tenancyStatusLower);
+    (tenancyStatusLower !== "active" && hasUnpaidMoveIn);
 
   return (
     <div className="space-y-6">

@@ -175,7 +175,7 @@ export default function usePropertyFormState({ isStandalone: _isStandalone = fal
   const [rentCycle, setRentCycle] = useState("annual");
 
   // Proof of Ownership
-  const [docType, setDocType] = useState("");
+  const [docType, setDocType] = useState("Certificate of Occupancy (C of O)");
   const [docName, setDocName] = useState("");
   const [docDataUrl, setDocDataUrl] = useState("");
   const [docUploaded, setDocUploaded] = useState(false);
@@ -520,9 +520,24 @@ export default function usePropertyFormState({ isStandalone: _isStandalone = fal
           }
           if (Array.isArray(item.house_rules)) {
             setSelectedHouseRules(item.house_rules);
+          } else if (typeof item.house_rules === "string" && item.house_rules.trim()) {
+            try {
+              const parsedHR = JSON.parse(item.house_rules);
+              if (Array.isArray(parsedHR)) setSelectedHouseRules(parsedHR);
+            } catch {
+              setSelectedHouseRules(item.house_rules.split(",").map(r => r.trim()).filter(Boolean));
+            }
           } else if (typeof item.rules === "string" && item.rules) {
             setSelectedHouseRules(item.rules.split(",").map(r => r.trim()).filter(Boolean));
           }
+
+          if (item.is_occupied !== undefined && item.is_occupied !== null) {
+            setOccupied(Boolean(item.is_occupied));
+          }
+          if (item.tenant_name) setTenantName(item.tenant_name);
+          if (item.tenant_contact) setTenantContact(item.tenant_contact);
+          if (item.lease_start_date) setLeaseStartDate(String(item.lease_start_date).slice(0, 10));
+          if (item.available_from) setAvailableFrom(String(item.available_from).slice(0, 10));
 
           if (item.amenities && Array.isArray(item.amenities)) {
             setSelectedAmenities(item.amenities);

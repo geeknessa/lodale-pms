@@ -12,6 +12,7 @@ import {
   FilterBar,
   formatDate,
   formatNaira,
+  formatPropertyType,
   Input,
   MediaPreviewModal,
   Modal,
@@ -22,7 +23,6 @@ import {
   Table,
   Tabs,
 } from "../../components/ui";
-import { propertyService } from "../../services/propertyService";
 import { adminService } from "../../services/adminService";
 import AdminRequests from "./AdminRequests";
 import { apiClient } from "../../lib/apiClient";
@@ -82,7 +82,7 @@ export default function AdminListings() {
     setErr("");
     try {
       const [pubRes, pendRes, reqRes, settingsRes] = await Promise.all([
-        propertyService.getProperties().catch(() => []),
+        adminService.getAllProperties().catch(() => []),
         adminService.getPendingProperties().catch(() => []),
         adminService.getPendingRequests().catch(() => []),
         apiClient("/admin/settings").catch(() => []),
@@ -126,7 +126,11 @@ export default function AdminListings() {
             parsedImages = [];
           }
         }
-        const coverImg = l.cover_image || l.coverImage || parsedImages[0] || "";
+        const galleryList =
+          Array.isArray(l.gallery_images) && l.gallery_images.length > 0
+            ? l.gallery_images
+            : parsedImages;
+        const coverImg = l.cover_image || l.coverImage || galleryList[0] || "";
         const docUrl = l.ownership_doc_url || l.ownershipDocUrl || l.ownership_proof_url || "";
         const docLabel =
           (l.ownership_doc_type || l.ownershipDocType || "").trim() ||
@@ -136,7 +140,7 @@ export default function AdminListings() {
         const landlordEmail = l.landlord_email || l.landlord?.email || "";
         return {
           ...l,
-          images: parsedImages,
+          images: galleryList,
           cover_image: coverImg,
           landlord_name: landlordName,
           landlord_email: landlordEmail,
@@ -274,7 +278,16 @@ export default function AdminListings() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold truncate">{l.title}</p>
-                        <p className="text-xs text-[var(--lodale-ink-muted)] truncate">{l.landlord_name || "Landlord"} · {l.city || "Nigeria"}</p>
+                        <p className="text-xs text-[var(--lodale-ink-muted)] truncate">
+                          {[
+                            formatPropertyType(l.property_type || l.type, ""),
+                            Number(l.units_count) > 1 ? `${l.units_count} units` : `${l.bedrooms || 1}B/${l.bathrooms || 1}B`,
+                            l.landlord_name || "Landlord",
+                            l.city || "Nigeria",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
                       </div>
                     </div>
                   ),
@@ -285,15 +298,16 @@ export default function AdminListings() {
                   key: "approval_mode",
                   label: "Auto / Manual",
                   render: (l) => {
-                    const isManual =
-                      l.approval_type === "manual" ||
-                      l.signals.length > 0 ||
-                      l.chip.label === "Pending" ||
-                      l.chip.label === "Rejected";
+                    const isPendingOrRejected = l.chip.label === "Pending" || l.chip.label === "Rejected";
+                    const isManualApproved = l.chip.label === "Live" && l.approval_type === "manual";
                     return (
                       <div className="flex flex-wrap gap-1">
-                        <Badge variant={isManual ? "warning" : "verified"}>
-                          {isManual ? "Manual" : "Auto-approved"}
+                        <Badge variant={isPendingOrRejected ? "warning" : isManualApproved ? "info" : "verified"}>
+                          {isPendingOrRejected
+                            ? "Manual review"
+                            : isManualApproved
+                              ? "Manually approved"
+                              : "Auto-approved"}
                         </Badge>
                         {l.reportsCount > 0 && <Badge variant="danger">{l.reportsCount} reports</Badge>}
                       </div>
@@ -442,7 +456,47 @@ export default function AdminListings() {
                 <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Landlord</p>
                   <p className="font-semibold text-[var(--lodale-ink)]">{selectedListing.landlord_name || "—"}</p>
-                  <p className="text-xs text-[var(--lodale-ink-muted)]">{selectedListing.landlord_email || ""} · {selectedListing.address_line1 || selectedListing.city || ""}</p>
+                  <p className="text-xs text-[var(--lodale-ink-muted)]">
+                    {[selectedListing.landlord_email, selectedListing.address_line1, selectedListing.city, selectedListing.state].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+
+                <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-2 text-xs">
+                  <p className="font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Property Specifications</p>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--lodale-ink-muted)]">Type</span>
+                    <span className="font-medium text-[var(--lodale-ink)]">{formatPropertyType(selectedListing.property_type || selectedListing.type, "Residential")}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--lodale-ink-muted)]">Units & Layout</span>
+                    <span className="font-medium text-[var(--lodale-ink)]">
+                      {Number(selectedListing.units_count) > 1
+                        ? `${selectedListing.units_count} units (${selectedListing.vacant_units_count ?? selectedListing.units_count} vacant) · `
+                        : ""}
+                      {selectedListing.bedrooms || 1} Beds · {selectedListing.bathrooms || 1} Baths
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--lodale-ink-muted)]">Rent</span>
+                    <span className="font-bold text-[var(--lodale-primary)] tabular-nums">
+                      {formatNaira(selectedListing.rent_amount || 0)}/yr{Number(selectedListing.units_count) > 1 ? " per unit" : ""}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--lodale-ink-muted)]">Minimum income</span>
+                    <span className="font-medium text-[var(--lodale-ink)]">{selectedListing.minimum_income_required || "No Minimum Income"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[var(--lodale-ink-muted)]">Guarantor / Employment</span>
+                    <span className="font-medium text-[var(--lodale-ink)]">
+                      {selectedListing.requires_guarantor ? "Guarantor required" : "No guarantor"} · {selectedListing.employment_requirement || "Any Employment"}
+                    </span>
+                  </div>
+                  {selectedListing.description && (
+                    <p className="pt-2 border-t border-[var(--lodale-border)] text-[var(--lodale-ink)] leading-relaxed">
+                      {selectedListing.description}
+                    </p>
+                  )}
                 </div>
 
                 <div className="rounded-[14px] border border-[var(--lodale-border)] p-3.5 space-y-2">
@@ -458,14 +512,18 @@ export default function AdminListings() {
                     <span className="text-[var(--lodale-ink-muted)]">Approval Path</span>
                     <Badge
                       variant={
-                        selectedListing.approval_type === "manual" || selectedListing.signals?.length > 0
+                        selectedListing.chip?.label === "Pending" || selectedListing.chip?.label === "Rejected"
                           ? "warning"
-                          : "verified"
+                          : selectedListing.approval_type === "manual"
+                            ? "info"
+                            : "verified"
                       }
                     >
-                      {selectedListing.approval_type === "manual" || selectedListing.signals?.length > 0
+                      {selectedListing.chip?.label === "Pending" || selectedListing.chip?.label === "Rejected"
                         ? "Manual Review Required"
-                        : "Auto-approved"}
+                        : selectedListing.approval_type === "manual"
+                          ? "Manually Approved"
+                          : "Auto-approved"}
                     </Badge>
                   </div>
                 </div>
@@ -581,8 +639,13 @@ export default function AdminListings() {
                   <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-3.5">
                     {Array.isArray(selectedListing.units) && selectedListing.units.length > 0 ? (
                       selectedListing.units.map((u, idx) => (
-                        <div key={u.id || idx} className="flex items-center justify-between py-2.5 text-xs">
-                          <span className="font-medium text-[var(--lodale-ink)]">{u.unit_name || u.name || `Unit ${idx + 1}`}</span>
+                        <div key={u.id || idx} className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                          <div>
+                            <span className="font-medium text-[var(--lodale-ink)]">{u.unit_name || u.name || `Unit ${idx + 1}`}</span>
+                            <span className="ml-2 text-[11px] text-[var(--lodale-ink-muted)]">
+                              ({u.bedrooms || 1}B / {u.bathrooms || 1}B · {u.status || u.occupancy || "vacant"})
+                            </span>
+                          </div>
                           <span className="tabular-nums font-semibold">{formatNaira(u.annual_rent || u.rent_amount || selectedListing.rent_amount || 0)}</span>
                         </div>
                       ))
@@ -594,6 +657,17 @@ export default function AdminListings() {
                     )}
                   </div>
                 </div>
+
+                {Array.isArray(selectedListing.house_rules) && selectedListing.house_rules.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)] mb-2">House Rules</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedListing.house_rules.map((r) => (
+                        <Badge key={r} variant="neutral">{r}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {Array.isArray(selectedListing.amenities) && selectedListing.amenities.length > 0 && (
                   <div>

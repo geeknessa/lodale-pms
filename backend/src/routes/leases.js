@@ -164,6 +164,34 @@ router.patch(
           },
           tx
         );
+
+        const { rows: mgrSignedRows } = await tx.query(
+          `SELECT manager_user_id FROM manager_access
+           WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL
+             AND (property_ids IS NULL OR cardinality(property_ids) = 0 OR $2::uuid = ANY(property_ids))`,
+          [updatedLease.landlord_id, updatedLease.property_id]
+        ).catch(() => ({ rows: [] }));
+        for (const m of mgrSignedRows) {
+          await dispatchNotification(
+            {
+              userId: m.manager_user_id,
+              landlordId: updatedLease.landlord_id,
+              actorId: req.user.id,
+              type: "lease_fully_signed",
+              eventType: "lease_fully_signed",
+              kind: "update",
+              category: "documents",
+              title: "Lease signed by all parties",
+              body: "The tenancy agreement is now fully signed and rent invoices have been issued.",
+              link: "/dashboard/manager/documents",
+              referenceType: "lease",
+              referenceId: l.id,
+              entityType: "lease",
+              entityId: l.id,
+            },
+            tx
+          );
+        }
       } else {
         const counterUserId = isTenant ? updatedLease.landlord_id : updatedLease.tenant_id;
         await dispatchNotification(
@@ -184,6 +212,35 @@ router.patch(
           },
           tx
         );
+        if (isTenant) {
+          const { rows: mgrCounterRows } = await tx.query(
+            `SELECT manager_user_id, permissions FROM manager_access
+             WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL
+               AND (property_ids IS NULL OR cardinality(property_ids) = 0 OR $2::uuid = ANY(property_ids))`,
+            [updatedLease.landlord_id, updatedLease.property_id]
+          ).catch(() => ({ rows: [] }));
+          for (const m of mgrCounterRows) {
+            if (!m.permissions?.sign_leases) continue;
+            await dispatchNotification(
+              {
+                userId: m.manager_user_id,
+                landlordId: updatedLease.landlord_id,
+                type: "lease_counter_sign_needed",
+                eventType: "lease_counter_sign_needed",
+                kind: "action",
+                category: "documents",
+                title: "Tenant signed the lease — countersignature needed",
+                body: "Review and countersign the tenancy agreement.",
+                link: "/dashboard/manager/documents",
+                referenceType: "lease",
+                referenceId: l.id,
+                entityType: "lease",
+                entityId: l.id,
+              },
+              tx
+            );
+          }
+        }
       }
 
       return { message: "Lease signed successfully", lease: updatedLease, invoices: generatedInvoices };

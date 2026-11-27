@@ -366,13 +366,23 @@ export async function runGuarantorExpiry() {
 export async function runTenancyStart() {
   return withAdvisoryLock("tenancy_start", async (client) => {
     const now = getNow();
-    const todayStr = now.toISOString().slice(0, 10);
-    // Activate ready tenancies whose start_date <= today AND move-in payment is confirmed
+    const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(now);
+    // Activate ready (or signed+paid pending) tenancies whose start_date <= today AND move-in payment is confirmed
     const { rows: readyList } = await client.query(
       `SELECT t.*, p.title AS property_title
        FROM tenancies t
        LEFT JOIN properties p ON p.id = COALESCE(t.property_id, t.listing_id)
-       WHERE LOWER(t.status) = 'ready'
+       WHERE (
+         LOWER(t.status) = 'ready'
+         OR (
+           LOWER(t.status) = 'pending'
+           AND EXISTS (
+             SELECT 1 FROM leases l
+             WHERE l.tenancy_id = t.id
+               AND LOWER(COALESCE(l.status, '')) IN ('ready_for_move_in', 'fully_signed', 'signed', 'executed')
+           )
+         )
+       )
          AND t.start_date IS NOT NULL
          AND t.start_date <= $1::date
          AND EXISTS (
@@ -418,6 +428,7 @@ export async function runTenancyStart() {
               category: "applications",
               title: "Unit no longer available",
               body: `The unit you applied for at ${t.property_title || "this property"} has been let.`,
+              link: "/dashboard/tenant/applications",
               entityType: "application",
               entityId: c.id,
             },
@@ -425,16 +436,36 @@ export async function runTenancyStart() {
           );
         }
       }
-      for (const uid of [t.tenant_id, t.landlord_id].filter(Boolean)) {
+
+      const propId = t.property_id || t.listing_id;
+      const { rows: mgrRows } = propId
+        ? await client.query(
+          `SELECT manager_user_id FROM manager_access
+             WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL
+               AND (property_ids IS NULL OR cardinality(property_ids) = 0 OR $2::uuid = ANY(property_ids))`,
+          [t.landlord_id, propId]
+        )
+        : { rows: [] };
+      const managerIds = mgrRows.map((m) => m.manager_user_id);
+
+      for (const uid of [t.tenant_id, t.landlord_id, ...managerIds].filter(Boolean)) {
+        const isTenantRecip = uid === t.tenant_id;
+        const isManagerRecip = managerIds.includes(uid);
         await dispatchNotification(
           {
             userId: uid,
+            landlordId: isTenantRecip ? null : t.landlord_id,
             type: "tenancy_started",
             eventKey: "tenancy_started",
             kind: "update",
             category: "documents",
-            title: uid === t.tenant_id ? "Welcome home! Tenancy started" : "Tenancy is now active",
+            title: isTenantRecip ? "Welcome home! Tenancy started" : "Tenancy is now active",
             body: `Tenancy for ${t.property_title || "the property"} is now active.`,
+            link: isTenantRecip
+              ? "/dashboard/tenant/documents"
+              : isManagerRecip
+                ? "/dashboard/manager/tenants"
+                : "/dashboard/landlord/tenants",
             entityType: "tenancy",
             entityId: t.id,
           },
@@ -443,6 +474,37 @@ export async function runTenancyStart() {
       }
       activated++;
     }
+
+    // Also activate any signed/ready_for_move_in leases without an unactivated tenancy row whose start_date <= today & paid
+    const { rows: standaloneLeases } = await client.query(
+      `UPDATE leases l
+       SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW()
+       WHERE LOWER(COALESCE(l.status, '')) IN ('ready_for_move_in', 'fully_signed', 'signed', 'executed')
+         AND l.start_date IS NOT NULL
+         AND l.start_date <= $1::date
+         AND EXISTS (
+           SELECT 1 FROM rent_invoices ri
+           WHERE ri.lease_id = l.id AND LOWER(COALESCE(ri.status, '')) = 'paid'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM rent_invoices ri
+           WHERE ri.lease_id = l.id AND LOWER(COALESCE(ri.invoice_type, '')) = 'move_in'
+             AND LOWER(COALESCE(ri.status, '')) <> 'paid'
+         )
+       RETURNING l.id, l.tenancy_id`,
+      [todayStr]
+    );
+    for (const sl of standaloneLeases) {
+      if (sl.tenancy_id) {
+        await client.query(
+          `UPDATE tenancies SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW()
+           WHERE id = $1 AND LOWER(COALESCE(status, '')) IN ('pending', 'ready')`,
+          [sl.tenancy_id]
+        );
+      }
+      activated++;
+    }
+
     return activated;
   });
 }

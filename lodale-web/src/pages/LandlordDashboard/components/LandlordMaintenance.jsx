@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Wrench } from "lucide-react";
 import {
   Badge,
@@ -23,6 +24,7 @@ import {
 import { LockedAction } from "../../../components/Permitted";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { maintenanceService } from "../../../services/maintenanceService";
+import { notificationService } from "../../../services/notificationService";
 import { apiClient } from "../../../lib/apiClient";
 import { triggerToast } from "../../../context/ToastContext";
 
@@ -48,6 +50,7 @@ function normalizeCol(status = "") {
 const PRIORITY_ORDER = { emergency: 0, urgent: 1, high: 2, medium: 3, low: 4 };
 
 export default function LandlordMaintenance({ managerMode = false } = {}) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { costLimitNgn } = usePermissions();
   const [tab, setTab] = useState("requests");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -101,7 +104,7 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
           col: normalizeCol(r.status),
           priorityNorm: String(r.priority || "medium").toLowerCase(),
           category: CATEGORIES.includes(String(r.category).toLowerCase()) ? String(r.category).toLowerCase() : "other",
-          unitLabel: r.property_title || r.unit_name || "Property Unit",
+          unitLabel: [r.property_title, r.unit_name].filter(Boolean).join(" · ") || "Property Unit",
         }))
         .sort((a, b) => (PRIORITY_ORDER[a.priorityNorm] ?? 3) - (PRIORITY_ORDER[b.priorityNorm] ?? 3)),
     [requests]
@@ -125,12 +128,27 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
     });
   }, [normalizedRequests, statusFilter, priorityFilter, search]);
 
-  const openDrawer = (r) => {
+  const openDrawer = useCallback((r) => {
     setActiveReq(r);
     setCostInput(String(r.actual_cost ?? r.estimated_cost ?? ""));
-    setAssigneeInput(r.assignee || "");
+    setAssigneeInput(r.assigned_contractor || r.vendor_name || r.assignee || "");
     setNoteInput(r.notes || "");
-  };
+    if (r?.id) {
+      notificationService.markEntityRead("maintenance", r.id);
+    }
+  }, []);
+
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId || normalizedRequests.length === 0) return;
+    const matched = normalizedRequests.find((r) => String(r.id) === String(openId));
+    if (matched) {
+      openDrawer(matched);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("open");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [normalizedRequests, openDrawer, searchParams, setSearchParams]);
 
   const updateRequest = async (reqItem, nextStatus) => {
     setSaving(true);
@@ -138,6 +156,7 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
       await maintenanceService.updateRequestStatus(reqItem.id, {
         status: nextStatus,
         actual_cost: costInput ? Number(costInput) : undefined,
+        assignedContractor: assigneeInput || undefined,
         notes: noteInput || undefined,
       });
       setRequests((prev) =>
@@ -226,8 +245,8 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
                   type="button"
                   onClick={() => setStatusFilter(chip.id)}
                   className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer ${active
-                      ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
-                      : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
+                    ? "border-[var(--lodale-primary)] bg-[var(--lodale-primary)] text-white"
+                    : "border-[var(--lodale-border)] bg-[var(--lodale-surface)] text-[var(--lodale-ink-muted)] hover:text-[var(--lodale-ink)]"
                     }`}
                 >
                   <span>{chip.label}</span>
@@ -320,6 +339,24 @@ export default function LandlordMaintenance({ managerMode = false } = {}) {
         {activeReq && (
           <div className="space-y-5 text-sm">
             <p className="text-[var(--lodale-ink-muted)]">{activeReq.description}</p>
+            {Array.isArray(activeReq.attachments) && activeReq.attachments.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Tenant Attachments</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {activeReq.attachments.map((att, idx) => {
+                    const url = typeof att === "string" ? (att.startsWith("data:") || att.startsWith("http") || att.startsWith("/") ? att : "") : att?.url;
+                    const label = typeof att === "string" ? att : att?.name || `Attachment ${idx + 1}`;
+                    return url && (att?.mime?.startsWith("image/") || url.startsWith("data:image/")) ? (
+                      <img key={idx} src={url} alt={label} className="h-28 w-full rounded-[10px] border border-[var(--lodale-border)] object-cover" />
+                    ) : (
+                      <div key={idx} className="rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs truncate">
+                        {label}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {activeReq.actual_cost && (
               <p className="font-semibold tabular-nums">Recorded Cost: {formatNaira(activeReq.actual_cost)}</p>
             )}

@@ -19,6 +19,7 @@ import {
   errorMessage,
   formatDate,
   formatNaira,
+  formatPropertyType,
   Input,
   MediaPreviewModal,
   Modal,
@@ -93,7 +94,9 @@ export default function AdminRequests({ embedded = false }) {
             created_at: p.created_at || p.submittedAt,
             kind: "listing_review",
             whyFlagged: [
-              p.landlord_verified === false ? "Landlord not ID-verified" : "Flagged by rules",
+              ...(Array.isArray(p.screening_reasons) && p.screening_reasons.length > 0
+                ? p.screening_reasons
+                : [p.landlord_verified === false ? "Landlord not ID-verified" : "Flagged by rules"]),
               ...(Number(p.rent_amount) > 15000000 ? ["High rent threshold"] : []),
             ],
           };
@@ -368,8 +371,36 @@ export default function AdminRequests({ embedded = false }) {
                 <span className="text-[var(--lodale-ink-muted)]">Rent</span>
                 <span className="font-bold tabular-nums">{formatNaira(selected.rent_amount || 0)}</span>
               </div>
+              <div className="flex justify-between py-2.5">
+                <span className="text-[var(--lodale-ink-muted)]">Type & Layout</span>
+                <span>
+                  {formatPropertyType(selected.property_type || selected.type, "Residential")} ·{" "}
+                  {Number(selected.units_count) > 1 ? `${selected.units_count} units · ` : ""}
+                  {selected.bedrooms || 1}B / {selected.bathrooms || 1}B
+                </span>
+              </div>
+              {selected.location && (
+                <div className="flex justify-between py-2.5 gap-3">
+                  <span className="text-[var(--lodale-ink-muted)] shrink-0">Address</span>
+                  <span className="text-right">{selected.location}</span>
+                </div>
+              )}
             </div>
             {selected.description && <p className="text-xs text-[var(--lodale-ink)]">{selected.description}</p>}
+            {Array.isArray(selected.amenities) && selected.amenities.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {selected.amenities.map((a) => (
+                  <Badge key={a} variant="info">{a}</Badge>
+                ))}
+              </div>
+            )}
+            {Array.isArray(selected.house_rules) && selected.house_rules.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {selected.house_rules.map((r) => (
+                  <Badge key={r} variant="neutral">{r}</Badge>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Drawer>

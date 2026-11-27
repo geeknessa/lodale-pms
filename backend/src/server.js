@@ -246,6 +246,15 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(` Lodale Express Backend running on http://localhost:${PORT}`);
     console.log(` Health check: http://localhost:${PORT}/api/health`);
     console.log(`=================================================`);
+
+    // Run scheduled lifecycle jobs (tenancy start, reminders, expiry, review reveal) on startup & every 60s
+    setTimeout(() => {
+      runAllJobs().catch((err) => console.warn('[Worker] Initial job tick error:', err.message));
+    }, 1000);
+    const workerInterval = setInterval(() => {
+      runAllJobs().catch((err) => console.warn('[Worker] Periodic job tick error:', err.message));
+    }, 60_000);
+    if (typeof workerInterval.unref === 'function') workerInterval.unref();
   });
 
   server.on('error', (err) => {

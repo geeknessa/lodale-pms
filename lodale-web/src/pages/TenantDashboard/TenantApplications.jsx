@@ -105,6 +105,7 @@ export default function TenantApplications() {
   const [form, setForm] = useState({
     id: "",
     propertyId: "",
+    unitName: "",
     fullName: "",
     email: "",
     phone: "",
@@ -182,8 +183,9 @@ export default function TenantApplications() {
 
   useEffect(() => {
     const applyPropId = searchParams.get("apply");
+    const applyUnit = searchParams.get("unit") || "";
     if (applyPropId) {
-      setForm((f) => ({ ...f, propertyId: applyPropId }));
+      setForm((f) => ({ ...f, propertyId: applyPropId, unitName: applyUnit || f.unitName || "" }));
       setApplyOpen(true);
     }
   }, [searchParams]);
@@ -216,14 +218,30 @@ export default function TenantApplications() {
     };
   }, [applications, drafts]);
 
+  const selectedApplyProperty = useMemo(
+    () => properties.find((p) => String(p.id) === String(form.propertyId)) || null,
+    [properties, form.propertyId]
+  );
+
   const handleSubmitApplication = async () => {
     if (!form.propertyId) {
       triggerToast("Select a property to apply for.", "error");
       return;
     }
+    const propUnits = Array.isArray(selectedApplyProperty?.units) ? selectedApplyProperty.units : [];
+    if (propUnits.length > 1 && !form.unitName) {
+      setStep(0);
+      triggerToast("Select the specific unit you are applying for.", "error");
+      return;
+    }
+    const matchedUnit = propUnits.find(
+      (u) => String(u.unit_name || "").trim().toLowerCase() === String(form.unitName || "").trim().toLowerCase()
+    ) || (propUnits.length === 1 ? propUnits[0] : null);
     setSubmitting(true);
     try {
       await applicationService.apply(form.propertyId, {
+        unitId: matchedUnit?.id || undefined,
+        unitName: matchedUnit?.unit_name || form.unitName || undefined,
         notes: form.message,
         moveInDate: form.moveInDate,
         occupation: form.occupation,
@@ -528,12 +546,39 @@ export default function TenantApplications() {
                 id="app-prop"
                 label="Property"
                 value={form.propertyId}
-                onChange={(e) => setForm((f) => ({ ...f, propertyId: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, propertyId: e.target.value, unitName: "" }))}
                 options={[
                   { value: "", label: "Choose a property..." },
                   ...properties.map((p) => ({ value: String(p.id), label: p.title || "Property" })),
                 ]}
               />
+              {selectedApplyProperty && Array.isArray(selectedApplyProperty.units) && selectedApplyProperty.units.length > 1 && (
+                <Select
+                  id="app-unit"
+                  label="Unit"
+                  value={form.unitName}
+                  onChange={(e) => setForm((f) => ({ ...f, unitName: e.target.value }))}
+                  options={[
+                    { value: "", label: "Choose a vacant unit..." },
+                    ...selectedApplyProperty.units
+                      .filter((u) => String(u.status || u.occupancy || "vacant").toLowerCase() === "vacant")
+                      .map((u) => ({
+                        value: u.unit_name,
+                        label: `${u.unit_name} (${u.bedrooms || 1} Bed, ${u.bathrooms || 1} Bath · ${formatNaira(u.rent_amount || selectedApplyProperty.rent_amount || 0)}/yr)`,
+                      })),
+                  ]}
+                />
+              )}
+              {selectedApplyProperty && (
+                <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-3 text-xs space-y-1">
+                  <p className="font-semibold text-[var(--lodale-ink)]">
+                    {selectedApplyProperty.title} · {formatNaira(selectedApplyProperty.rent_amount || 0)}/yr
+                  </p>
+                  <p className="text-[var(--lodale-ink-muted)]">
+                    {[selectedApplyProperty.address_line1, selectedApplyProperty.city, selectedApplyProperty.state].filter(Boolean).join(", ")}
+                  </p>
+                </div>
+              )}
               <Input id="app-name" label="Full Name" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input id="app-email" label="Email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />

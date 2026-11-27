@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { dispatchNotification } from "./notificationDispatcher.js";
 import { calculateRefundFeeReversalKobo } from "../utils/fees.js";
+import { getNow } from "../utils/clock.js";
 export { getActiveFeeSettings } from "./billingService.js";
 
 /**
@@ -198,21 +199,53 @@ export async function applyPaymentSettlement(
        ON CONFLICT (payment_id, invoice_id) DO NOTHING`,
       [txn.id, inv.id, applyKobo]
     );
-    // If this was a move_in invoice and now paid, advance application -> ready_for_move_in & tenancy -> ready (§7.3.6 & §7.9)
+    // If this was a move_in invoice and now paid, advance application & tenancy/lease (§7.3.6 & §7.9)
     if (nextStatus === "paid" && String(inv.invoice_type || "").toLowerCase() === "move_in") {
+      const lagosToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(getNow());
+      let startOnOrBeforeToday = false;
+      if (inv.lease_id) {
+        const { rows: lDateRows } = await tx.query(`SELECT start_date, tenancy_id, unit_id FROM leases WHERE id = $1`, [inv.lease_id]);
+        const lRow = lDateRows[0];
+        if (lRow?.start_date) {
+          const sDate = lRow.start_date instanceof Date
+            ? new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(lRow.start_date)
+            : String(lRow.start_date).slice(0, 10);
+          startOnOrBeforeToday = sDate <= lagosToday;
+        }
+        if (startOnOrBeforeToday) {
+          await tx.query(
+            `UPDATE leases SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW() WHERE id = $1`,
+            [inv.lease_id]
+          );
+          if (lRow?.tenancy_id) {
+            await tx.query(
+              `UPDATE tenancies SET status = 'active', activated_at = COALESCE(activated_at, NOW()), updated_at = NOW()
+               WHERE id = $1 AND LOWER(status) IN ('pending', 'awaiting_payment', 'ready')`,
+              [lRow.tenancy_id]
+            );
+          }
+          if (lRow?.unit_id) {
+            await tx.query(`UPDATE property_units SET status = 'occupied', occupancy = 'occupied' WHERE id = $1`, [lRow.unit_id]);
+          }
+        } else {
+          await tx.query(
+            `UPDATE leases SET status = 'ready_for_move_in', updated_at = NOW()
+             WHERE id = $1 AND LOWER(COALESCE(status, '')) IN ('fully_signed', 'signed', 'executed', 'sent')`,
+            [inv.lease_id]
+          );
+          await tx.query(
+            `UPDATE tenancies SET status = 'ready', updated_at = NOW()
+             WHERE id IN (SELECT tenancy_id FROM leases WHERE id = $1 AND tenancy_id IS NOT NULL)
+               AND LOWER(status) IN ('pending', 'awaiting_payment')`,
+            [inv.lease_id]
+          );
+        }
+      }
       if (inv.application_id) {
         await tx.query(
-          `UPDATE property_applications SET status = 'ready_for_move_in', updated_at = NOW()
-           WHERE id = $1 AND LOWER(status) = 'awaiting_move_in_payment'`,
-          [inv.application_id]
-        );
-      }
-      if (inv.lease_id) {
-        await tx.query(
-          `UPDATE tenancies SET status = 'ready', updated_at = NOW()
-           WHERE id IN (SELECT tenancy_id FROM leases WHERE id = $1 AND tenancy_id IS NOT NULL)
-             AND LOWER(status) IN ('pending', 'awaiting_payment')`,
-          [inv.lease_id]
+          `UPDATE property_applications SET status = $2, updated_at = NOW()
+           WHERE id = $1 AND LOWER(status) IN ('awaiting_move_in_payment', 'lease_in_progress', 'ready_for_move_in')`,
+          [inv.application_id, startOnOrBeforeToday ? "active" : "ready_for_move_in"]
         );
       }
     }
@@ -237,7 +270,7 @@ export async function applyPaymentSettlement(
         );
         await tx.query("RELEASE SAVEPOINT sp_resolve_inv_notif");
       } catch {
-        await tx.query("ROLLBACK TO SAVEPOINT sp_resolve_inv_notif").catch(() => {});
+        await tx.query("ROLLBACK TO SAVEPOINT sp_resolve_inv_notif").catch(() => { });
       }
     }
     remainingKobo -= applyKobo;
@@ -310,6 +343,31 @@ export async function applyPaymentSettlement(
     },
     tx
   );
+
+  // Notify active assigned managers with view_financials permission
+  const { rows: mgrRows } = await tx.query(
+    `SELECT manager_user_id, permissions, property_ids
+     FROM manager_access
+     WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL`,
+    [txn.landlord_id]
+  ).catch(() => ({ rows: [] }));
+  for (const m of mgrRows) {
+    if (m.permissions && m.permissions.view_financials === false) continue;
+    await dispatchNotification(
+      {
+        userId: m.manager_user_id,
+        landlordId: txn.landlord_id,
+        type: "payment_received",
+        eventType: "payment_received",
+        title: `Payment received (${receiptNumber})`,
+        body: `Rent payment confirmed: ${formatNairaFromKobo(grossKobo)}.`,
+        link: `/dashboard/manager/finance/receipts?open=receipt:${receipt.id}`,
+        referenceType: "receipt",
+        referenceId: receipt.id,
+      },
+      tx
+    );
+  }
 
   return {
     found: true,

@@ -5,7 +5,10 @@ import { pool } from '../db/db.js';
 // @access  Private
 export const getNotifications = async (req, res) => {
   const userId = req.user.id;
+  const role = String(req.user.role || req.user.primary_role || '').toLowerCase();
+  const actingFor = role === 'manager' && req.headers['x-acting-for'] ? String(req.headers['x-acting-for']).trim() : null;
   try {
+    const params = actingFor ? [userId, actingFor] : [userId];
     const notifs = await pool.query(
       `SELECT id, title, body, COALESCE(body, title) AS message,
               type, event_type, kind, category, link,
@@ -13,9 +16,10 @@ export const getNotifications = async (req, res) => {
               reference_type, reference_id, entity_type, entity_id, created_at
        FROM notifications
        WHERE user_id = $1 AND deleted_at IS NULL
+         ${actingFor ? 'AND (landlord_id IS NULL OR landlord_id::text = $2)' : ''}
        ORDER BY created_at DESC
        LIMIT 100`,
-      [userId]
+      params
     );
     const counts = {
       total: 0,
@@ -36,7 +40,7 @@ export const getNotifications = async (req, res) => {
       system: 0,
     };
     for (const n of notifs.rows) {
-      if (n.resolved_at) continue;
+      if (n.resolved_at || n.is_read) continue;
       const isAction = n.kind === 'action';
       const isUnread = !n.is_read && !n.seen_at;
       if (!isAction && !isUnread) continue;
@@ -76,20 +80,23 @@ export const getNotifications = async (req, res) => {
 export const markAsRead = async (req, res) => {
   const userId = req.user.id;
   const { id } = req.params; // if id === 'all', mark all as read
+  const role = String(req.user.role || req.user.primary_role || '').toLowerCase();
+  const actingFor = role === 'manager' && req.headers['x-acting-for'] ? String(req.headers['x-acting-for']).trim() : null;
 
   try {
     if (id === 'all') {
+      const params = actingFor ? [userId, actingFor] : [userId];
       await pool.query(
         `UPDATE notifications
          SET is_read = TRUE,
              read_at = COALESCE(read_at, NOW()),
              seen_at = COALESCE(seen_at, NOW()),
-             resolved_at = CASE
-               WHEN COALESCE(kind, 'update') <> 'action' THEN COALESCE(resolved_at, NOW())
-               ELSE resolved_at
-             END
-         WHERE user_id = $1 AND deleted_at IS NULL`,
-        [userId]
+             resolved_at = COALESCE(resolved_at, NOW())
+         WHERE user_id = $1
+           AND deleted_at IS NULL
+           AND (is_read = FALSE OR resolved_at IS NULL)
+           ${actingFor ? 'AND (landlord_id IS NULL OR landlord_id::text = $2)' : ''}`,
+        params
       );
     } else {
       await pool.query(
@@ -97,10 +104,7 @@ export const markAsRead = async (req, res) => {
          SET is_read = TRUE,
              read_at = COALESCE(read_at, NOW()),
              seen_at = COALESCE(seen_at, NOW()),
-             resolved_at = CASE
-               WHEN COALESCE(kind, 'update') <> 'action' THEN COALESCE(resolved_at, NOW())
-               ELSE resolved_at
-             END
+             resolved_at = COALESCE(resolved_at, NOW())
          WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
         [id, userId]
       );

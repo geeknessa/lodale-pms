@@ -6,12 +6,15 @@ export const PropertyModel = {
 
     let query = `
       SELECT p.*, 
-        (SELECT COUNT(*) FROM property_units u WHERE u.property_id = p.id) as units_count,
+        (SELECT COUNT(*)::int FROM property_units u WHERE u.property_id = p.id) as units_count,
         COALESCE((SELECT json_agg(a.amenity) FROM property_amenities a WHERE a.property_id = p.id), '[]'::json) as fetched_amenities,
+        COALESCE((SELECT json_agg(b.* ORDER BY b.created_at ASC) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
+        COALESCE((SELECT json_agg(u.* ORDER BY u.unit_name ASC) FROM property_units u WHERE u.property_id = p.id), '[]'::json) as fetched_units,
         (SELECT storage_url FROM property_images pi WHERE pi.property_id = p.id AND pi.is_cover = TRUE LIMIT 1) as fetched_cover_image,
-        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
+        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'id_verification_status', u.id_verification_status, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
       FROM properties p 
-      WHERE (p.is_deleted IS FALSE OR p.is_deleted IS NULL) 
+      WHERE (p.is_deleted IS FALSE OR p.is_deleted IS NULL)
+        AND p.deleted_at IS NULL
         AND p.status::text IN ('active_vacant', 'approved', 'live', 'active', 'occupied', 'active_occupied')`;
     const params = [];
 
@@ -42,12 +45,12 @@ export const PropertyModel = {
     const res = await pool.query(
       `SELECT p.*, 
         COALESCE((SELECT json_agg(a.amenity) FROM property_amenities a WHERE a.property_id = p.id), '[]'::json) as fetched_amenities,
-        COALESCE((SELECT json_agg(b.*) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
-        COALESCE((SELECT json_agg(u.*) FROM property_units u WHERE u.property_id = p.id), '[]'::json) as fetched_units,
+        COALESCE((SELECT json_agg(b.* ORDER BY b.created_at ASC) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
+        COALESCE((SELECT json_agg(u.* ORDER BY u.unit_name ASC) FROM property_units u WHERE u.property_id = p.id), '[]'::json) as fetched_units,
         (SELECT rejection_reason FROM listing_approval_queue WHERE property_id = p.id ORDER BY submitted_at DESC LIMIT 1) as fetched_admin_notes,
-        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
+        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'id_verification_status', u.id_verification_status, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
        FROM properties p 
-       WHERE p.landlord_id::text = $1 AND (p.is_deleted IS FALSE OR p.is_deleted IS NULL) 
+       WHERE p.landlord_id::text = $1 AND (p.is_deleted IS FALSE OR p.is_deleted IS NULL) AND p.deleted_at IS NULL
        ORDER BY p.created_at DESC`,
       [landlordId]
     );
@@ -58,10 +61,10 @@ export const PropertyModel = {
     const res = await pool.query(
       `SELECT p.*, 
         COALESCE((SELECT json_agg(a.amenity) FROM property_amenities a WHERE a.property_id = p.id), '[]'::json) as fetched_amenities,
-        COALESCE((SELECT json_agg(b.*) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
-        COALESCE((SELECT json_agg(u.*) FROM property_units u WHERE u.property_id = p.id), '[]'::json) as fetched_units,
+        COALESCE((SELECT json_agg(b.* ORDER BY b.created_at ASC) FROM property_blocks b WHERE b.property_id = p.id), '[]'::json) as fetched_blocks,
+        COALESCE((SELECT json_agg(u.* ORDER BY u.unit_name ASC) FROM property_units u WHERE u.property_id = p.id), '[]'::json) as fetched_units,
         (SELECT storage_url FROM property_images pi WHERE pi.property_id = p.id AND pi.is_cover = TRUE LIMIT 1) as fetched_cover_image,
-        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
+        (SELECT json_build_object('id', u.id, 'first_name', u.first_name, 'last_name', u.last_name, 'avatar_url', u.avatar_url, 'id_verification_status', u.id_verification_status, 'address', lp.address, 'location', lp.location, 'phone', u.phone_number, 'email', u.email) FROM users u LEFT JOIN landlord_profiles lp ON lp.user_id = u.id WHERE u.id = p.landlord_id) as landlord_data
        FROM properties p 
        WHERE p.id::text = $1 OR p.slug = $1`,
       [idOrSlug]
@@ -108,46 +111,75 @@ export const PropertyModel = {
       return match ? parseInt(match[0], 10) : defaultVal;
     };
 
-    const finalBedrooms = parseInteger(bedrooms, 1);
-    const finalBathrooms = parseInteger(bathrooms, 1);
+    const validUnits = Array.isArray(units) ? units.filter((u) => u && u.unit_name && String(u.unit_name).trim()) : [];
+    const unitBeds = validUnits.map((u) => parseInteger(u.bedrooms, 0)).filter((n) => n > 0);
+    const unitBaths = validUnits.map((u) => parseInteger(u.bathrooms, 0)).filter((n) => n > 0);
+    const unitRents = validUnits.map((u) => Number(u.rent_amount) || 0).filter((n) => n > 0);
+
+    const finalBedrooms = unitBeds.length > 0 ? Math.max(...unitBeds) : parseInteger(bedrooms, 1);
+    const finalBathrooms = unitBaths.length > 0 ? Math.max(...unitBaths) : parseInteger(bathrooms, 1);
     const finalPropertyType = (sanitizedPropertyType || data.property_type || 'single_house').toString().trim().toLowerCase().replace(/\s+/g, '_');
 
-    const rentNum = Number(rent_amount) || 0;
+    const rentNum = Number(rent_amount) > 0 ? Number(rent_amount) : (unitRents.length > 0 ? Math.min(...unitRents) : 0);
     const rentKobo = data.rent_amount_kobo !== undefined ? Number(data.rent_amount_kobo) : Math.round(rentNum * 100);
+    const rawPropPeriod = String(data.rent_period || validUnits[0]?.rent_period || validUnits[0]?.payment_plan || 'annual').trim().toLowerCase();
+    const finalRentPeriod =
+      rawPropPeriod === 'annually' || rawPropPeriod === 'yearly' ? 'annual'
+        : rawPropPeriod === 'bi-annual' || rawPropPeriod === 'bi-annually' || rawPropPeriod === 'biannual' ? 'bi_annual'
+          : rawPropPeriod || 'annual';
 
     const finalMinIncome =
       minimum_income_required && String(minimum_income_required).trim() !== '' && String(minimum_income_required).trim() !== '0'
         ? String(minimum_income_required).trim()
-        : null;
+        : 'No Minimum Income';
     const finalEmpReq =
       employment_requirement && String(employment_requirement).trim() !== ''
         ? String(employment_requirement).trim()
-        : null;
-    const finalHouseRules = Array.isArray(house_rules)
+        : 'Any Employment';
+    const parsedRulesFallback = typeof rules === 'string' && rules.trim() !== ''
+      ? rules.split(',').map((r) => r.trim()).filter(Boolean)
+      : [];
+    const finalHouseRules = Array.isArray(house_rules) && house_rules.length > 0
       ? JSON.stringify(house_rules)
-      : (typeof house_rules === 'string' && house_rules.trim() !== '' ? house_rules : null);
+      : (typeof house_rules === 'string' && house_rules.trim() !== '' && house_rules.trim() !== '[]'
+        ? house_rules
+        : (parsedRulesFallback.length > 0 ? JSON.stringify(parsedRulesFallback) : '[]'));
+
+    const cleanDocType = ownership_doc_type && String(ownership_doc_type).trim() !== '' ? String(ownership_doc_type).trim() : (ownership_doc ? 'Ownership Proof' : null);
+    const cleanOwnershipDoc = ownership_doc
+      ? (String(ownership_doc).trim().startsWith('(')
+        ? `${cleanDocType || 'Ownership Proof'} ${String(ownership_doc).trim()}`
+        : String(ownership_doc).trim())
+      : null;
+
+    const computedIsOccupied = validUnits.length > 0
+      ? validUnits.every((u) => String(u.status || '').toLowerCase() === 'occupied')
+      : Boolean(is_occupied);
+
+    const rawDesc = (description || '').trim();
+    const cleanDescription = rawDesc ? rawDesc.charAt(0).toUpperCase() + rawDesc.slice(1) : '';
 
     const insertRes = await pool.query(`
       INSERT INTO properties (
-        landlord_id, title, slug, description, property_type, address_line1, city, state, 
-        bedrooms, bathrooms, rent_amount, rent_amount_kobo, status, ownership_doc, ownership_doc_url, 
+        landlord_id, title, slug, description, property_type, address, address_line1, city, state, 
+        bedrooms, bathrooms, rent_amount, rent_amount_kobo, rent_period, status, ownership_doc, ownership_doc_url, 
         ownership_doc_type, latitude, longitude, rules, images, cover_image,
         is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
         minimum_income_required, requires_guarantor, employment_requirement, house_rules,
         verification_score, approval_type, risk_level, verification_results, approved_at,
         auto_approve_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $36, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $34, $35, $29, $30, $31, $32, $33)
+      VALUES ($1, $2, $3, $4, $5, $37, $6, $7, $8, $9, $10, $11, $36, $38, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $34, $35, $28, $29, $30, $31, $32, $33)
       RETURNING *
     `, [
-      effectiveLandlordId, title, slug, description || '',
+      effectiveLandlordId, title, slug, cleanDescription,
       finalPropertyType, address_line1, city || 'Abuja', state || 'Abuja',
       finalBedrooms, finalBathrooms, rentNum, status || 'pending_review',
-      ownership_doc || null, ownership_doc_url || null, ownership_doc_type || null,
+      cleanOwnershipDoc, ownership_doc_url || null, cleanDocType,
       latitude ? Number(latitude) : null, longitude ? Number(longitude) : null,
       rules || null,
       images ? (typeof images === 'string' ? images : JSON.stringify(images)) : '[]', cover_image || null,
-      is_occupied || false, tenant_name || null, tenant_contact || null, safeLeaseStart, safeAvailableFrom,
+      computedIsOccupied, tenant_name || null, tenant_contact || null, safeLeaseStart, safeAvailableFrom,
       finalMinIncome, Boolean(requires_guarantor),
       verification_score, approval_type, risk_level,
       typeof verification_results === 'object' && verification_results !== null ? JSON.stringify(verification_results) : verification_results,
@@ -155,7 +187,9 @@ export const PropertyModel = {
       auto_approve_at,
       finalEmpReq,
       finalHouseRules,
-      rentKobo
+      rentKobo,
+      address_line1 || '',
+      finalRentPeriod
     ]);
     const property = insertRes.rows[0];
 
@@ -285,12 +319,13 @@ export const PropertyModel = {
   async updateProperty(id, data) {
     const {
       title, description, rent_amount, price, beds, bedrooms, baths, bathrooms,
-      address_line1, city, state, property_type, cover_image, rules, images, amenities,
+      address_line1, address, city, state, property_type, cover_image, rules, images, amenities,
+      blocks, units,
       is_occupied, tenant_name, tenant_contact, lease_start_date, available_from,
       minimum_income_required, minimumIncome,
       employment_requirement, employmentRequirement,
       requires_guarantor, requiresGuarantor,
-      house_rules
+      house_rules, houseRules
     } = data;
 
     const parseNumeric = (val) => {
@@ -302,26 +337,43 @@ export const PropertyModel = {
       return isNaN(parsed) ? null : parsed;
     };
 
+    const validUnits = Array.isArray(units) ? units.filter((u) => u && u.unit_name && String(u.unit_name).trim()) : [];
+    const unitBeds = validUnits.map((u) => Math.floor(parseNumeric(u.bedrooms) || 0)).filter((n) => n > 0);
+    const unitBaths = validUnits.map((u) => Math.floor(parseNumeric(u.bathrooms) || 0)).filter((n) => n > 0);
+    const unitRents = validUnits.map((u) => parseNumeric(u.rent_amount) || 0).filter((n) => n > 0);
+
     // Convert undefined to null for COALESCE to work properly
-    // Convert formatted price / rent strings safely without throwing NaN
     const rawRent = rent_amount !== undefined ? rent_amount : price;
-    const safeRent = parseNumeric(rawRent);
-    const safeBeds = parseNumeric(beds !== undefined ? beds : bedrooms);
-    const safeBaths = parseNumeric(baths !== undefined ? baths : bathrooms);
+    const explicitRent = parseNumeric(rawRent);
+    const safeRent = explicitRent !== null && explicitRent > 0
+      ? explicitRent
+      : (unitRents.length > 0 ? Math.min(...unitRents) : explicitRent);
+    const safeRentKobo = safeRent !== null ? Math.round(safeRent * 100) : null;
+    const safeBeds = unitBeds.length > 0 ? Math.max(...unitBeds) : parseNumeric(beds !== undefined ? beds : bedrooms);
+    const safeBaths = unitBaths.length > 0 ? Math.max(...unitBaths) : parseNumeric(baths !== undefined ? baths : bathrooms);
 
     const safeLeaseStart = (lease_start_date && typeof lease_start_date === 'string' && lease_start_date.trim() !== "") ? lease_start_date : null;
     const safeAvailableFrom = (available_from && typeof available_from === 'string' && available_from.trim() !== "") ? available_from : null;
 
-    const finalMinIncome = minimum_income_required || minimumIncome || null;
+    const rawMinInc = minimum_income_required ?? minimumIncome;
+    const finalMinIncome = rawMinInc !== undefined && rawMinInc !== null
+      ? (String(rawMinInc).trim() === '' || String(rawMinInc).trim() === '0' ? 'No Minimum Income' : String(rawMinInc).trim())
+      : null;
     const finalEmpReq = employment_requirement || employmentRequirement || null;
-    const finalReqGuarantor = requires_guarantor !== undefined ? requires_guarantor : (requiresGuarantor !== undefined ? requiresGuarantor : null);
+    const finalReqGuarantor = requires_guarantor !== undefined ? Boolean(requires_guarantor) : (requiresGuarantor !== undefined ? Boolean(requiresGuarantor) : null);
 
+    const rawHR = house_rules ?? houseRules;
     let finalHouseRules = null;
-    if (Array.isArray(house_rules)) {
-      finalHouseRules = JSON.stringify(house_rules);
-    } else if (typeof house_rules === 'string') {
-      finalHouseRules = house_rules;
+    if (Array.isArray(rawHR)) {
+      finalHouseRules = JSON.stringify(rawHR);
+    } else if (typeof rawHR === 'string') {
+      finalHouseRules = rawHR;
     }
+
+    const sanitizedType = property_type
+      ? String(property_type).trim().toLowerCase().replace(/\s+/g, '_')
+      : null;
+    const cleanAddr = (address_line1 || address || '').trim() || null;
 
     const shouldClearCover = Boolean(data.clear_cover_image || data.clear_cover);
     const shouldClearImages = Boolean(data.clear_images);
@@ -345,9 +397,11 @@ export const PropertyModel = {
         title = COALESCE($1, title),
         description = COALESCE($2, description),
         rent_amount = COALESCE($3, rent_amount),
+        rent_amount_kobo = COALESCE($26::bigint, rent_amount_kobo),
         bedrooms = COALESCE($4, bedrooms),
         bathrooms = COALESCE($5, bathrooms),
         address_line1 = COALESCE($6, address_line1),
+        address = COALESCE($6, address),
         city = COALESCE($7, city),
         state = COALESCE($8, state),
         property_type = COALESCE($9, property_type),
@@ -363,10 +417,10 @@ export const PropertyModel = {
           ELSE images 
         END,
         is_occupied = COALESCE($13, is_occupied),
-        tenant_name = $14,
-        tenant_contact = $15,
-        lease_start_date = $16,
-        available_from = $17,
+        tenant_name = COALESCE($14, tenant_name),
+        tenant_contact = COALESCE($15, tenant_contact),
+        lease_start_date = COALESCE($16, lease_start_date),
+        available_from = COALESCE($17, available_from),
         rent_period = COALESCE($18, rent_period),
         minimum_income_required = COALESCE($19, minimum_income_required),
         employment_requirement = COALESCE($20, employment_requirement),
@@ -381,10 +435,10 @@ export const PropertyModel = {
       safeRent,
       safeBeds,
       safeBaths,
-      address_line1 || null,
+      cleanAddr,
       city || null,
       state || null,
-      property_type || null,
+      sanitizedType,
       safeCoverImage,
       rules || null,
       safeImages,
@@ -400,8 +454,95 @@ export const PropertyModel = {
       finalHouseRules,
       id,
       shouldClearCover,
-      shouldClearImages
+      shouldClearImages,
+      safeRentKobo
     ]);
+
+    // Sync blocks and units when explicitly supplied in update payload
+    if (Array.isArray(blocks)) {
+      const blockIdMap = {};
+      const existingBlocksRes = await pool.query('SELECT * FROM property_blocks WHERE property_id = $1', [id]);
+      for (const eb of existingBlocksRes.rows) {
+        blockIdMap[String(eb.name || '').trim().toLowerCase()] = eb.id;
+      }
+      for (const b of blocks) {
+        if (!b?.name || !String(b.name).trim()) continue;
+        const bKey = String(b.name).trim().toLowerCase();
+        if (!blockIdMap[bKey]) {
+          const insB = await pool.query(
+            'INSERT INTO property_blocks (property_id, name, description) VALUES ($1, $2, $3) RETURNING id',
+            [id, String(b.name).trim(), b.description || '']
+          );
+          blockIdMap[bKey] = insB.rows[0].id;
+        }
+      }
+    }
+
+    if (validUnits.length > 0) {
+      const existingBlocksRes = await pool.query('SELECT * FROM property_blocks WHERE property_id = $1', [id]);
+      const blockMap = {};
+      for (const eb of existingBlocksRes.rows) {
+        blockMap[String(eb.name || '').trim().toLowerCase()] = eb.id;
+      }
+      const existingUnitsRes = await pool.query('SELECT * FROM property_units WHERE property_id = $1', [id]);
+      const existingById = new Map(existingUnitsRes.rows.map((eu) => [String(eu.id), eu]));
+      const existingByName = new Map(existingUnitsRes.rows.map((eu) => [String(eu.unit_name || '').trim().toLowerCase(), eu]));
+      const keptUnitIds = new Set();
+
+      for (const u of validUnits) {
+        const uName = String(u.unit_name).trim();
+        const match = (u.id && existingById.get(String(u.id))) || existingByName.get(uName.toLowerCase());
+        const bId = u.block_name && blockMap[String(u.block_name).trim().toLowerCase()]
+          ? blockMap[String(u.block_name).trim().toLowerCase()]
+          : (match?.block_id || null);
+        const unitImgs = Array.isArray(u.images) ? u.images : (Array.isArray(u.photos) ? u.photos : (match?.images || []));
+        const unitRent = Number(u.rent_amount) || safeRent || Number(res.rows[0]?.rent_amount || 0);
+        const annualRentKobo = u.annual_rent_kobo !== undefined ? Number(u.annual_rent_kobo) : Math.round(unitRent * 100);
+        const rawPlan = String(u.payment_plan || u.rent_period || 'annual').toLowerCase();
+        const paymentPlan = rawPlan === 'bi-annual' ? 'bi_annual' : rawPlan === 'annually' ? 'annual' : rawPlan;
+        const unitBedsVal = Math.floor(parseNumeric(u.bedrooms) || safeBeds || 1);
+        const unitBathsVal = Math.floor(parseNumeric(u.bathrooms) || safeBaths || 1);
+
+        if (match) {
+          keptUnitIds.add(String(match.id));
+          await pool.query(
+            `UPDATE property_units
+             SET block_id = $1, unit_name = $2, bedrooms = $3, bathrooms = $4,
+                 rent_amount = $5, rent_period = $6, annual_rent_kobo = $7, payment_plan = $8,
+                 description = COALESCE($9, description), amenities = COALESCE($10, amenities),
+                 rules = COALESCE($11, rules), images = $12, updated_at = NOW()
+             WHERE id = $13`,
+            [
+              bId, uName, unitBedsVal, unitBathsVal,
+              unitRent, u.rent_period || paymentPlan, annualRentKobo, paymentPlan,
+              u.description ?? null, u.amenities ?? null, u.rules ?? null, unitImgs, match.id
+            ]
+          );
+        } else {
+          const insU = await pool.query(
+            `INSERT INTO property_units (
+               property_id, block_id, unit_name, bedrooms, bathrooms, rent_amount, rent_period,
+               annual_rent_kobo, service_charge_kobo, caution_deposit_kobo, payment_plan,
+               status, occupancy, description, amenities, rules, images
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, $9, $10, $10, $11, $12, $13, $14)
+             RETURNING id`,
+            [
+              id, bId, uName, unitBedsVal, unitBathsVal,
+              unitRent, u.rent_period || paymentPlan, annualRentKobo, paymentPlan,
+              u.status || 'vacant', u.description || '', u.amenities || '', u.rules || '', unitImgs
+            ]
+          );
+          keptUnitIds.add(String(insU.rows[0].id));
+        }
+      }
+
+      for (const eu of existingUnitsRes.rows) {
+        if (!keptUnitIds.has(String(eu.id)) && String(eu.status || eu.occupancy || 'vacant').toLowerCase() !== 'occupied') {
+          await pool.query('DELETE FROM property_units WHERE id = $1', [eu.id]).catch(() => { });
+        }
+      }
+    }
 
     // Update Amenities safely: only overwrite if non-empty array provided OR explicit clear requested
     if (data.clear_amenities === true) {

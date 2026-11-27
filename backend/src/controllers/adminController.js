@@ -1,103 +1,93 @@
 import { AdminModel } from '../models/adminModel.js';
 import { PropertyModel } from '../models/propertyModel.js';
 import { UserModel } from '../models/userModel.js';
+import { normalizePropertyRecord } from './propertyController.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { pool } from '../db/db.js';
 import { invalidateUserStatusCache } from '../middlewares/authMiddleware.js';
 
-export const adminController = {
-  getPendingProperties: asyncHandler(async (req, res) => {
-    const properties = await AdminModel.getAllProperties();
-
-    const formatted = properties.map(p => {
-      const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
-      const blocks = Array.isArray(p.fetched_blocks) && p.fetched_blocks.length > 0 && p.fetched_blocks[0] !== null ? p.fetched_blocks : [];
-      const units = Array.isArray(p.fetched_units) && p.fetched_units.length > 0 && p.fetched_units[0] !== null ? p.fetched_units : [];
-
-      let statusLabel = 'Pending Approval';
-      const s = (p.status || '').toString().toLowerCase();
-      if (s === 'active_vacant' || s === 'approved' || s === 'live' || s === 'active' || s === 'occupied' || s === 'active_occupied') {
-        statusLabel = 'Live';
-      } else if (s === 'inactive' || s === 'rejected') {
-        statusLabel = 'Rejected';
-      } else if (s === 'pending_review' || s === 'pending' || s === 'draft' || !p.status) {
-        statusLabel = p.queue_status === 'under_review' ? 'Info Requested' : 'Pending Approval';
-      }
-
-      const locParts = [p.address_line1, p.city, p.state].filter(Boolean);
-      const computedLocation = locParts.length > 0 ? locParts.join(', ') : (p.city || p.state || 'Abuja');
-      const landlordName = `${p.landlord_first_name || ''} ${p.landlord_last_name || ''}`.trim() || p.landlord_email || 'Landlord';
-      let parsedImages = [];
-      if (Array.isArray(p.images)) {
-        parsedImages = p.images;
-      } else if (typeof p.images === 'string' && p.images.trim()) {
-        try {
-          const parsed = JSON.parse(p.images);
-          parsedImages = Array.isArray(parsed) ? parsed : [];
-        } catch {
-          parsedImages = [];
-        }
-      }
-
-      return {
-        id: p.id,
-        title: p.title,
-        rent_amount: p.rent_amount || p.rent || 0,
-        rent_period: p.rent_period || 'per annum',
-        price: `₦${Number(p.rent_amount || p.rent || 0).toLocaleString()}${String(p.rent_period || '').toLowerCase().includes('month') ? '/mo' : '/yr'}`,
-        type: p.property_type,
-        address_line1: p.address_line1,
-        city: p.city,
-        state: p.state,
-        location: computedLocation,
-        bedrooms: Number(p.bedrooms) || 1,
-        bathrooms: Number(p.bathrooms) || 1,
-        beds: Number(p.bedrooms) || 1,
-        baths: Number(p.bathrooms) || 1,
-        status: statusLabel,
-        rawStatus: p.status,
-        submittedAt: p.created_at,
-        created_at: p.created_at,
-        landlord_id: p.landlord_id,
-        landlord_name: landlordName,
-        landlord_email: p.landlord_email,
-        landlord_phone: p.landlord_phone,
-        landlord: {
+function formatAdminProperty(p) {
+  const norm = normalizePropertyRecord({
+    ...p,
+    landlord_data: p.landlord_id
+      ? {
           id: p.landlord_id,
-          name: landlordName,
+          first_name: p.landlord_first_name,
+          last_name: p.landlord_last_name,
           email: p.landlord_email,
           phone: p.landlord_phone,
-        },
-        description: p.description,
-        amenities,
-        blocks,
-        units,
-        adminNotes: p.admin_notes,
-        ownershipDoc: p.ownership_doc,
-        ownershipDocUrl: p.ownership_doc_url,
-        ownershipDocType: p.ownership_doc_type,
-        ownership_doc: p.ownership_doc,
-        ownership_doc_url: p.ownership_doc_url,
-        ownership_doc_type: p.ownership_doc_type,
-        coverImage: p.cover_image,
-        cover_image: p.cover_image,
-        images: parsedImages,
-        latitude: p.latitude,
-        longitude: p.longitude,
-        approvalType: p.approval_type || (statusLabel === 'Live' ? 'manual' : null),
-        approval_type: p.approval_type || (statusLabel === 'Live' ? 'manual' : null),
-        verificationScore: p.verification_score,
-        verification_score: p.verification_score,
-        riskLevel: p.risk_level,
-        risk_level: p.risk_level,
-        verificationResults: typeof p.verification_results === 'string' ? (() => { try { return JSON.parse(p.verification_results); } catch(e) { return p.verification_results; } })() : p.verification_results,
-        verification_results: p.verification_results,
-        approvedAt: p.approved_at,
-        approved_at: p.approved_at,
-      };
-    });
+          id_verification_status: p.landlord_id_status,
+        }
+      : null,
+  });
 
-    res.json(formatted);
+  let statusLabel = 'Pending Approval';
+  const s = (p.status || '').toString().toLowerCase();
+  if (s === 'active_vacant' || s === 'approved' || s === 'live' || s === 'active' || s === 'occupied' || s === 'active_occupied') {
+    statusLabel = 'Live';
+  } else if (s === 'paused' || s === 'suspended') {
+    statusLabel = 'Paused';
+  } else if (s === 'inactive' || s === 'rejected') {
+    statusLabel = 'Rejected';
+  } else if (s === 'pending_review' || s === 'in_review' || s === 'pending' || s === 'draft' || s === 'changes_requested' || !p.status) {
+    statusLabel = p.queue_status === 'under_review' || s === 'changes_requested' ? 'Info Requested' : 'Pending Approval';
+  }
+
+  let screeningReasons = [];
+  if (Array.isArray(p.screening_reasons)) {
+    screeningReasons = p.screening_reasons;
+  } else if (typeof p.screening_reasons === 'string' && p.screening_reasons.trim()) {
+    try {
+      const parsed = JSON.parse(p.screening_reasons);
+      if (Array.isArray(parsed)) screeningReasons = parsed;
+    } catch {
+      screeningReasons = [p.screening_reasons];
+    }
+  }
+
+  return {
+    ...norm,
+    status: statusLabel,
+    rawStatus: p.status,
+    submittedAt: p.created_at,
+    created_at: p.created_at,
+    landlord_email: p.landlord_email,
+    landlord_phone: p.landlord_phone,
+    landlord_id_status: p.landlord_id_status || 'verified',
+    landlord_verified: p.landlord_id_status ? String(p.landlord_id_status).toLowerCase() === 'verified' : true,
+    adminNotes: p.admin_notes,
+    ownershipDoc: p.ownership_doc,
+    ownershipDocUrl: p.ownership_doc_url,
+    ownershipDocType: p.ownership_doc_type,
+    ownership_doc: p.ownership_doc,
+    ownership_doc_url: p.ownership_doc_url,
+    ownership_doc_type: p.ownership_doc_type,
+    coverImage: norm.cover_image,
+    approvalType: p.approval_type || (statusLabel === 'Live' ? 'manual' : null),
+    approval_type: p.approval_type || (statusLabel === 'Live' ? 'manual' : null),
+    verificationScore: p.verification_score,
+    verification_score: p.verification_score,
+    riskLevel: p.risk_level,
+    risk_level: p.risk_level,
+    screening_reasons: screeningReasons,
+    verificationResults: typeof p.verification_results === 'string'
+      ? (() => { try { return JSON.parse(p.verification_results); } catch { return p.verification_results; } })()
+      : p.verification_results,
+    verification_results: p.verification_results,
+    approvedAt: p.approved_at,
+    approved_at: p.approved_at,
+  };
+}
+
+export const adminController = {
+  getAllProperties: asyncHandler(async (_req, res) => {
+    const properties = await AdminModel.getAllProperties();
+    res.json(properties.map(formatAdminProperty));
+  }),
+
+  getPendingProperties: asyncHandler(async (_req, res) => {
+    const properties = await AdminModel.getPendingProperties();
+    res.json(properties.map(formatAdminProperty));
   }),
 
   reviewProperty: asyncHandler(async (req, res) => {

@@ -104,25 +104,31 @@ function getNavAttention(itemId, categoryCounts, notifications, role) {
   }
 
   const activeNotifs = Array.isArray(notifications)
-    ? notifications.filter((n) => !n.deletedAt && !n.resolved_at && (n.kind === "action" || (!n.is_read && !n.seen_at)))
+    ? notifications.filter((n) => !n.deletedAt && !n.resolved_at && !n.is_read && (n.kind === "action" || !n.seen_at))
     : [];
+
+  const rawCats = new Set(cats);
+  if (cats.includes("leases")) rawCats.add("documents");
+  if (cats.includes("receipts") || cats.includes("payments")) rawCats.add("finance");
+  if (cats.includes("profile")) rawCats.add("reviews");
 
   const urgent =
     count > 0 &&
-    activeNotifs.some(
-      (n) =>
-        cats.includes(String(n.category || "").toLowerCase()) &&
-        isUrgentNotification(n)
-    );
+    activeNotifs.some((n) => {
+      const nc = String(n.category || "").toLowerCase();
+      const nt = String(n.type || n.event_type || "").toLowerCase();
+      const matchesCat = rawCats.has(nc) || (cats.includes("profile") && nt === "review_window_open");
+      return matchesCat && isUrgentNotification(n);
+    });
 
   const hasUnseen =
     count > 0 &&
-    activeNotifs.some(
-      (n) =>
-        !n.seen_at &&
-        !n.is_read &&
-        cats.includes(String(n.category || "").toLowerCase())
-    );
+    activeNotifs.some((n) => {
+      if (n.seen_at || n.is_read) return false;
+      const nc = String(n.category || "").toLowerCase();
+      const nt = String(n.type || n.event_type || "").toLowerCase();
+      return rawCats.has(nc) || (cats.includes("profile") && nt === "review_window_open");
+    });
 
   return { count, urgent, hasUnseen };
 }
@@ -201,7 +207,38 @@ function DashboardLayoutInner({ role = "landlord" }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const notifMenuRef = useRef(null);
+  const avatarMenuRef = useRef(null);
   const { landlords, selectedLandlordId, selectedLandlord, setSelectedLandlordId } = useActingFor();
+
+  useEffect(() => {
+    setNotifOpen(false);
+    setAvatarMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!notifOpen && !avatarMenuOpen) return;
+    const handlePointerDown = (event) => {
+      if (notifOpen && notifMenuRef.current && !notifMenuRef.current.contains(event.target)) {
+        setNotifOpen(false);
+      }
+      if (avatarMenuOpen && avatarMenuRef.current && !avatarMenuRef.current.contains(event.target)) {
+        setAvatarMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setNotifOpen(false);
+        setAvatarMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notifOpen, avatarMenuOpen]);
 
   const navItems = NAVIGATION_BY_ROLE[role] || NAVIGATION_BY_ROLE.landlord;
   const primaryAction = PRIMARY_ACTION_BY_ROLE[role];
@@ -224,7 +261,11 @@ function DashboardLayoutInner({ role = "landlord" }) {
     markAsRead(notif.id);
     setNotifOpen(false);
     if (notif.link) {
-      navigate(notif.link);
+      let dest = notif.link;
+      if (role === "manager" && dest.startsWith("/dashboard/landlord/")) {
+        dest = dest.replace(/^\/dashboard\/landlord\//, "/dashboard/manager/");
+      }
+      navigate(dest);
       return;
     }
     const type = String(notif.category || notif.type || notif.event_type || "").toLowerCase();
@@ -251,11 +292,13 @@ function DashboardLayoutInner({ role = "landlord" }) {
       else if (type.includes("lease") || type.includes("tenant")) navigate(`/dashboard/${role}/documents${openQ}`);
       else if (type.includes("receipt") || type.includes("invoice") || type.includes("payment")) navigate(`/dashboard/${role}/finance/receipts${openQ}`);
       else if (type.includes("property") || type.includes("listing")) navigate(`/dashboard/${role}/properties${openQ}`);
+      else if (type.includes("manager")) navigate(`/dashboard/landlord/managers${openQ}`);
     } else if (role === "tenant") {
       if (type.includes("application")) navigate(`/dashboard/tenant/applications${openQ}`);
+      else if (type.includes("maintenance") || type.includes("repair")) navigate(`/dashboard/tenant/maintenance${openQ}`);
       else if (type.includes("message") || type.includes("chat")) navigate(`/dashboard/tenant/chat${openQ}`);
-      else if (type.includes("lease") || type.includes("tenancy")) navigate(`/dashboard/tenant/documents${openQ}`);
-      else if (type.includes("rent") || type.includes("invoice") || type.includes("receipt")) navigate(`/dashboard/tenant/receipts${openQ}`);
+      else if (type.includes("lease") || type.includes("tenancy") || type.includes("document")) navigate(`/dashboard/tenant/documents${openQ}`);
+      else if (type.includes("rent") || type.includes("invoice") || type.includes("receipt") || type.includes("payment")) navigate(`/dashboard/tenant/receipts${openQ}`);
     } else if (role === "admin") {
       navigate(`/admin/notifications`);
     }
@@ -626,7 +669,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
             )}
 
             {/* Notifications Bell */}
-            <div className="relative" data-tour="notifications">
+            <div ref={notifMenuRef} className="relative" data-tour="notifications">
               <div role="status" aria-live="polite" className="sr-only">
                 {liveAnnouncement}
               </div>
@@ -667,7 +710,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
                   >
                     <div className="flex items-center justify-between pb-2 border-b border-[var(--lodale-border)]">
                       <span className="text-xs font-bold text-[var(--lodale-ink)]">Notifications</span>
-                      {unreadCount > 0 && (
+                      {(unreadCount > 0 || notifications.some((n) => !n.is_read && !n.deletedAt)) && (
                         <button
                           type="button"
                           onClick={markAllAsRead}
@@ -763,7 +806,7 @@ function DashboardLayoutInner({ role = "landlord" }) {
             </div>
 
             {/* Avatar Menu */}
-            <div className="relative">
+            <div ref={avatarMenuRef} className="relative">
               <button
                 type="button"
                 data-tour="avatar-menu"
@@ -988,8 +1031,8 @@ function DashboardLayoutInner({ role = "landlord" }) {
                           {item.att.count > 0 && (
                             <span
                               className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${item.att.urgent
-                                  ? "bg-[var(--lodale-danger)] text-white"
-                                  : "bg-[var(--lodale-primary)] text-white"
+                                ? "bg-[var(--lodale-danger)] text-white"
+                                : "bg-[var(--lodale-primary)] text-white"
                                 }`}
                             >
                               {item.att.count > 99 ? "99+" : item.att.count}
@@ -1034,8 +1077,8 @@ function DashboardLayoutInner({ role = "landlord" }) {
                         <span
                           aria-label={`${tab.label}: ${tabAtt.count} unread`}
                           className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${tabAtt.urgent
-                              ? "bg-[var(--lodale-danger)] text-white"
-                              : "bg-[var(--lodale-primary)] text-white"
+                            ? "bg-[var(--lodale-danger)] text-white"
+                            : "bg-[var(--lodale-primary)] text-white"
                             }`}
                         >
                           {tabAtt.count > 99 ? "99+" : tabAtt.count}
@@ -1059,8 +1102,8 @@ function DashboardLayoutInner({ role = "landlord" }) {
                 aria-label={moreCount > 0 ? `More (${moreCount} unread)` : "More"}
                 onClick={() => setMoreOpen(true)}
                 className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[10px] font-medium cursor-pointer ${moreOpen
-                    ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
-                    : "text-[var(--lodale-ink-muted)]"
+                  ? "bg-[var(--lodale-primary-soft)] text-[var(--lodale-primary)] font-semibold"
+                  : "text-[var(--lodale-ink-muted)]"
                   }`}
               >
                 <span className="relative inline-flex">
@@ -1068,8 +1111,8 @@ function DashboardLayoutInner({ role = "landlord" }) {
                   {moreCount > 0 && (
                     <span
                       className={`absolute -top-1.5 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums ${moreUrgent
-                          ? "bg-[var(--lodale-danger)] text-white"
-                          : "bg-[var(--lodale-primary)] text-white"
+                        ? "bg-[var(--lodale-danger)] text-white"
+                        : "bg-[var(--lodale-primary)] text-white"
                         }`}
                     >
                       {moreCount > 99 ? "99+" : moreCount}

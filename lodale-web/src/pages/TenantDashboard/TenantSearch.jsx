@@ -85,6 +85,7 @@ const AMENITY_KEYS = [
 ];
 
 function getImages(prop) {
+  if (Array.isArray(prop?.gallery_images) && prop.gallery_images.length > 0) return prop.gallery_images;
   if (Array.isArray(prop?.images) && prop.images.length > 0) return prop.images;
   if (typeof prop?.images === "string") {
     try {
@@ -262,7 +263,10 @@ export default function TenantSearch() {
         if (q && !`${p.title} ${p.city} ${p.state} ${p.address_line1}`.toLowerCase().includes(q)) return false;
         if (stateFilter !== "all" && p.state !== stateFilter) return false;
         if (lga && !String(p.lga || p.city || "").toLowerCase().includes(lga)) return false;
-        if (typeFilter !== "all" && String(p.property_type || "").toLowerCase() !== typeFilter) return false;
+        if (typeFilter !== "all") {
+          const pt = String(p.property_type || "").toLowerCase();
+          if (pt !== typeFilter && !pt.includes(typeFilter)) return false;
+        }
         if (amenities.length > 0) {
           const text = JSON.stringify(p.amenities || []).toLowerCase();
           if (!amenities.every((a) => text.includes(a.replace("_", " ")) || text.includes(a))) return false;
@@ -370,7 +374,7 @@ export default function TenantSearch() {
             </p>
             <div className="flex items-baseline justify-between gap-2 pt-1">
               <p className="text-base font-bold text-[var(--lodale-primary)] tabular-nums">
-                {rent > 0 ? `${formatNaira(rent)}/yr` : "Price on request"}
+                {rent > 0 ? `${formatNaira(rent)}/yr${Number(prop.units_count) > 1 ? " per unit" : ""}` : "Price on request"}
               </p>
               {prop.rent_collection === "instalments" && (
                 <Badge variant="info">Instalments available</Badge>
@@ -379,6 +383,12 @@ export default function TenantSearch() {
             {(Number(prop.bedrooms) > 0 || Number(prop.bathrooms) > 0) && (
               <p className="text-xs text-[var(--lodale-ink-muted)]">
                 {[
+                  formatPropertyType(prop.property_type, ""),
+                  Number(prop.units_count) > 1
+                    ? `${prop.units_count} Units (${prop.vacant_units_count ?? prop.units_count} vacant)`
+                    : prop.is_occupied
+                      ? "Occupied"
+                      : "",
                   Number(prop.bedrooms) > 0 ? `${prop.bedrooms} ${Number(prop.bedrooms) === 1 ? "Bed" : "Beds"}` : "",
                   Number(prop.bathrooms) > 0 ? `${prop.bathrooms} ${Number(prop.bathrooms) === 1 ? "Bath" : "Baths"}` : "",
                 ]
@@ -507,10 +517,12 @@ export default function TenantSearch() {
                 onChange={(e) => setTypeFilter(e.target.value)}
                 options={[
                   { value: "all", label: "All Types" },
-                  { value: "apartment", label: "Apartment" },
-                  { value: "duplex", label: "Duplex" },
-                  { value: "bungalow", label: "Bungalow" },
-                  { value: "self-contain", label: "Self-contain" },
+                  { value: "single_house", label: "Single house" },
+                  { value: "apartment_building", label: "Apartment building" },
+                  { value: "estate", label: "Gated estate" },
+                  { value: "hostel", label: "Student hostel" },
+                  { value: "boys_quarters", label: "Boys quarters (BQ)" },
+                  { value: "commercial_building", label: "Commercial building" },
                 ]}
               />
             </div>
@@ -707,11 +719,16 @@ export default function TenantSearch() {
                 </Button>
               </div>
               <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" size="sm" onClick={() => navigate(`/listings/${selectedProp.id}`)}>
+                  Full Listing
+                </Button>
                 <Button variant="secondary" onClick={() => setViewingOpen(true)}>Request Viewing</Button>
                 <Button variant="secondary" onClick={() => navigate("/dashboard/tenant/chat")}>
                   <MessageSquare className="h-4 w-4" /> Message Landlord
                 </Button>
-                <Button onClick={() => navigate(`/dashboard/tenant/applications?apply=${selectedProp.id}`)}>Apply</Button>
+                {!selectedProp.is_occupied && (
+                  <Button onClick={() => navigate(`/dashboard/tenant/applications?apply=${selectedProp.id}`)}>Apply</Button>
+                )}
               </div>
             </div>
           )
@@ -724,13 +741,121 @@ export default function TenantSearch() {
             <div className="rounded-[16px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] p-4 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-[var(--lodale-ink-muted)]">Annual Rent</span>
-                <span className="font-bold text-[var(--lodale-primary)] tabular-nums">{formatNaira(selectedProp.rent_amount || 0)}</span>
+                <span className="font-bold text-[var(--lodale-primary)] tabular-nums">
+                  {formatNaira(selectedProp.rent_amount || 0)}/yr{Number(selectedProp.units_count) > 1 ? " per unit" : ""}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--lodale-ink-muted)]">Full Address</span>
                 <span className="text-right font-medium">{[selectedProp.address_line1, selectedProp.city, selectedProp.state].filter(Boolean).join(", ")}</span>
               </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--lodale-ink-muted)]">Property type</span>
+                <span className="text-right font-medium">{formatPropertyType(selectedProp.property_type, "Residential")}</span>
+              </div>
+              {Number(selectedProp.units_count) > 1 && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--lodale-ink-muted)]">Units</span>
+                  <span className="text-right font-medium">
+                    {selectedProp.units_count} units ({selectedProp.vacant_units_count ?? selectedProp.units_count} vacant)
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-[var(--lodale-ink-muted)]">Layout</span>
+                <span className="text-right font-medium">
+                  {selectedProp.bedrooms || 1} {Number(selectedProp.bedrooms) === 1 ? "Bed" : "Beds"} · {selectedProp.bathrooms || 1} {Number(selectedProp.bathrooms) === 1 ? "Bath" : "Baths"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--lodale-ink-muted)]">Minimum income</span>
+                <span className="text-right font-medium">{selectedProp.minimum_income_required || "No Minimum Income"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--lodale-ink-muted)]">Guarantor</span>
+                <span className="text-right font-medium">{selectedProp.requires_guarantor ? "Required" : "Not required"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--lodale-ink-muted)]">Employment</span>
+                <span className="text-right font-medium">{selectedProp.employment_requirement || "Any Employment"}</span>
+              </div>
+              {selectedProp.available_from && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--lodale-ink-muted)]">Available from</span>
+                  <span className="text-right font-medium">
+                    {new Date(selectedProp.available_from).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  </span>
+                </div>
+              )}
             </div>
+
+            {Array.isArray(selectedProp.units) && selectedProp.units.length > 1 && (
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-2">
+                  Available Units ({selectedProp.vacant_units_count ?? selectedProp.units.length} of {selectedProp.units.length} vacant)
+                </h4>
+                <div className="divide-y divide-[var(--lodale-border)] rounded-[14px] border border-[var(--lodale-border)] px-3.5 max-h-64 overflow-y-auto">
+                  {selectedProp.units.map((u, idx) => {
+                    const isUnitVacant = String(u.status || u.occupancy || "vacant").toLowerCase() === "vacant";
+                    return (
+                      <div key={u.id || idx} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {Array.isArray(u.images) && u.images[0] ? (
+                            <img src={u.images[0]} alt={u.unit_name} className="h-9 w-11 rounded-[6px] object-cover shrink-0" />
+                          ) : (
+                            <div className="h-9 w-11 rounded-[6px] bg-[var(--lodale-surface-muted)] flex items-center justify-center shrink-0">
+                              <Home className="h-4 w-4 text-[var(--lodale-ink-muted)]" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--lodale-ink)] truncate">{u.unit_name || `Unit ${idx + 1}`}</p>
+                            <p className="text-[11px] text-[var(--lodale-ink-muted)]">
+                              {u.bedrooms || 1} {Number(u.bedrooms) === 1 ? "Bed" : "Beds"} · {u.bathrooms || 1} {Number(u.bathrooms) === 1 ? "Bath" : "Baths"} · {formatNaira(u.rent_amount || selectedProp.rent_amount || 0)}/yr
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant={isUnitVacant ? "verified" : "neutral"}>
+                            {isUnitVacant ? "Vacant" : "Occupied"}
+                          </Badge>
+                          {isUnitVacant && (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => navigate(`/dashboard/tenant/applications?apply=${selectedProp.id}&unit=${encodeURIComponent(u.unit_name || "")}`)}
+                            >
+                              Apply
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(selectedProp.amenities) && selectedProp.amenities.length > 0 && (
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-2">Amenities</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedProp.amenities.map((a) => (
+                    <Badge key={a} variant="info">{a}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(selectedProp.house_rules) && selectedProp.house_rules.length > 0 && (
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-2">House rules</h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedProp.house_rules.map((r) => (
+                    <Badge key={r} variant="neutral">{r}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {selectedProp.description && (
               <div>
@@ -740,14 +865,23 @@ export default function TenantSearch() {
             )}
 
             <div className="rounded-[16px] overflow-hidden border border-[var(--lodale-border)]">
-              <PropertyDetailMap property={selectedProp} />
+              <PropertyDetailMap
+                latitude={selectedProp.latitude}
+                longitude={selectedProp.longitude}
+                title={selectedProp.title}
+                address={selectedProp.address_line1 || selectedProp.address || ""}
+                city={selectedProp.city || ""}
+                state={selectedProp.state || ""}
+              />
             </div>
 
             <Card className="bg-[var(--lodale-surface-muted)]">
               <CardContent className="flex items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <p className="font-semibold text-sm text-[var(--lodale-ink)]">Verified Landlord</p>
+                    <p className="font-semibold text-sm text-[var(--lodale-ink)]">
+                      {selectedProp.landlord_name || selectedProp.landlord?.name || "Verified Landlord"}
+                    </p>
                     <Badge variant="verified">ID Verified</Badge>
                   </div>
                   <p className="text-xs text-[var(--lodale-ink-muted)] mt-1 flex items-center gap-1">

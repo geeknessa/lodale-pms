@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Building2, Edit, FolderOpen, Trash2, UserCheck } from "lucide-react";
 import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -12,6 +13,7 @@ import {
   errorMessage,
   formatDate,
   formatNaira,
+  formatPropertyType,
   PageHeader,
   PreviewTag,
   SkeletonCard,
@@ -159,15 +161,43 @@ export default function PropertyDetailPage() {
                 <img src={property.cover_image} alt={property.title} className="w-full h-56 object-cover rounded-[16px]" />
               )}
               <p className="text-sm text-[var(--lodale-ink-muted)]">{property.description || "No description provided."}</p>
+              {Array.isArray(property.amenities) && property.amenities.length > 0 && (
+                <div className="pt-2 space-y-1.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">Amenities</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {property.amenities.map((a) => (
+                      <Badge key={a} variant="info">{a}</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {Array.isArray(property.house_rules) && property.house_rules.length > 0 && (
+                <div className="pt-2 space-y-1.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--lodale-ink-muted)]">House Rules</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {property.house_rules.map((r) => (
+                      <Badge key={r} variant="neutral">{r}</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>Key Specs</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Type</span><span className="font-medium capitalize">{property.property_type || "—"}</span></div>
-              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Bedrooms</span><span className="font-medium tabular-nums">{property.bedrooms ?? 0}</span></div>
-              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Bathrooms</span><span className="font-medium tabular-nums">{property.bathrooms ?? 0}</span></div>
-              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Rent</span><span className="font-bold tabular-nums">{Number(property.rent_amount) > 0 ? formatNaira(property.rent_amount) : "Rent not set"}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Type</span><span className="font-medium">{formatPropertyType(property.property_type, "Residential")}</span></div>
+              {units.length > 1 && (
+                <div className="flex justify-between">
+                  <span className="text-[var(--lodale-ink-muted)]">Total Units</span>
+                  <span className="font-medium tabular-nums">{units.length} ({property.vacant_units_count ?? units.length} vacant)</span>
+                </div>
+              )}
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Bedrooms</span><span className="font-medium tabular-nums">{property.bedrooms ?? 1}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Bathrooms</span><span className="font-medium tabular-nums">{property.bathrooms ?? 1}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Rent</span><span className="font-bold tabular-nums">{Number(property.rent_amount) > 0 ? `${formatNaira(property.rent_amount)}/yr${units.length > 1 ? " per unit" : ""}` : "Rent not set"}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Minimum income</span><span className="font-medium">{property.minimum_income_required || "No Minimum Income"}</span></div>
+              <div className="flex justify-between"><span className="text-[var(--lodale-ink-muted)]">Guarantor</span><span className="font-medium">{property.requires_guarantor ? "Required" : "Not required"}</span></div>
             </CardContent>
           </Card>
         </div>

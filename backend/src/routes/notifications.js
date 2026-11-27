@@ -56,15 +56,21 @@ const ROLE_ROUTE_BY_CATEGORY = {
 
 const getUnreadCountsHandler = asyncHandler(async (req, res) => {
   const role = String(req.user.role || req.user.primary_role || "tenant").toLowerCase();
+  const actingFor = role === "manager" && (req.scope?.landlordId || req.headers["x-acting-for"])
+    ? String(req.scope?.landlordId || req.headers["x-acting-for"]).trim()
+    : null;
+  const params = actingFor ? [req.user.id, actingFor] : [req.user.id];
   const { rows } = await pool.query(
     `SELECT id, type, event_type, kind, category, link, is_read, seen_at, resolved_at
      FROM notifications
      WHERE user_id = $1
        AND deleted_at IS NULL
        AND resolved_at IS NULL
+       AND is_read = FALSE
        AND (snoozed_until IS NULL OR snoozed_until <= NOW())
-       AND (kind = 'action' OR (is_read = FALSE AND seen_at IS NULL))`,
-    [req.user.id]
+       AND (kind = 'action' OR seen_at IS NULL)
+       ${actingFor ? "AND (landlord_id IS NULL OR landlord_id::text = $2)" : ""}`,
+    params
   );
 
   const byCategory = {};
@@ -174,12 +180,51 @@ router.patch("/seen", validate({ body: seenSchema }), markSeenHandler);
 router.post(
   "/read-all",
   asyncHandler(async (req, res) => {
+    const role = String(req.user.role || req.user.primary_role || "").toLowerCase();
+    const actingFor = role === "manager" && req.headers["x-acting-for"] ? String(req.headers["x-acting-for"]).trim() : null;
+    const params = actingFor ? [req.user.id, actingFor] : [req.user.id];
     await pool.query(
-      `UPDATE notifications SET is_read = TRUE, read_at = COALESCE(read_at, NOW()), seen_at = COALESCE(seen_at, NOW())
-       WHERE user_id = $1 AND deleted_at IS NULL AND is_read = FALSE`,
-      [req.user.id]
+      `UPDATE notifications
+       SET is_read = TRUE,
+           read_at = COALESCE(read_at, NOW()),
+           seen_at = COALESCE(seen_at, NOW()),
+           resolved_at = COALESCE(resolved_at, NOW())
+       WHERE user_id = $1
+         AND deleted_at IS NULL
+         AND (is_read = FALSE OR resolved_at IS NULL)
+         ${actingFor ? "AND (landlord_id IS NULL OR landlord_id::text = $2)" : ""}`,
+      params
     );
     res.json({ ok: true });
+  })
+);
+
+router.post(
+  "/entity-read",
+  validate({
+    body: z.object({
+      entityType: z.string().min(1),
+      entityId: z.string().min(1),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const { entityType, entityId } = req.body;
+    const { rowCount } = await pool.query(
+      `UPDATE notifications
+       SET is_read = TRUE,
+           read_at = COALESCE(read_at, NOW()),
+           seen_at = COALESCE(seen_at, NOW()),
+           resolved_at = COALESCE(resolved_at, NOW())
+       WHERE user_id = $1
+         AND deleted_at IS NULL
+         AND (is_read = FALSE OR resolved_at IS NULL)
+         AND (
+           (LOWER(COALESCE(entity_type, '')) = LOWER($2) AND entity_id::text = $3)
+           OR (LOWER(COALESCE(reference_type, '')) = LOWER($2) AND reference_id::text = $3)
+         )`,
+      [req.user.id, String(entityType), String(entityId)]
+    );
+    res.json({ ok: true, updated: rowCount });
   })
 );
 

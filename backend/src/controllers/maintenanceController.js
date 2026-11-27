@@ -5,52 +5,160 @@ import { dispatchNotification, resolveNotificationsForEntity } from '../services
 // @route   POST /api/maintenance
 export const createRequest = async (req, res) => {
   try {
-    const propertyId = req.body.propertyId || req.body.property_id;
-    const unitId = req.body.unitId || req.body.unit_id || null;
+    let propertyId = req.body.propertyId || req.body.property_id || null;
+    let unitId = req.body.unitId || req.body.unit_id || null;
     const title = req.body.title || req.body.issue_title || 'Maintenance Request';
     const category = req.body.category || 'General';
     const description = req.body.description;
-    const priority = req.body.priority || 'medium';
+    const urgency = req.body.urgency || req.body.priority || 'normal';
+    const priority =
+      req.body.priority ||
+      (String(urgency).toLowerCase() === 'normal' ? 'medium' : String(urgency).toLowerCase());
     const tenant_handled = req.body.tenant_handled || false;
     const cost = req.body.cost;
     const tenantId = req.user.id;
+    const rawAttachments = Array.isArray(req.body.attachments)
+      ? req.body.attachments
+      : Array.isArray(req.body.photos)
+        ? req.body.photos
+        : [];
 
-    // Verify tenant has a lease or valid tenancy for this property
-    const leaseCheck = await pool.query(
-      "SELECT id FROM leases WHERE property_id = $1 AND tenant_id = $2 AND status::text IN ('active', 'leased', 'signed', 'fully_signed', 'draft')",
-      [propertyId, tenantId]
-    );
+    let leaseId = null;
+    let tenancyId = null;
+    let landlordId = null;
 
-    const leaseId = leaseCheck.rowCount > 0 ? leaseCheck.rows[0].id : null;
+    if (!propertyId) {
+      // Auto-resolve from tenant's active / ready tenancy or signed lease
+      const tenRes = await pool.query(
+        `SELECT t.id AS tenancy_id,
+                COALESCE(t.property_id, pu.property_id) AS property_id,
+                t.unit_id,
+                t.landlord_id,
+                (SELECT l.id FROM leases l WHERE l.tenancy_id = t.id ORDER BY l.created_at DESC LIMIT 1) AS lease_id
+         FROM tenancies t
+         LEFT JOIN property_units pu ON pu.id = t.unit_id
+         WHERE t.tenant_id = $1
+           AND LOWER(COALESCE(t.status::text, '')) IN ('active', 'ready_for_move_in', 'ending', 'notice_period')
+         ORDER BY CASE WHEN LOWER(t.status::text) = 'active' THEN 0 ELSE 1 END, t.created_at DESC
+         LIMIT 1`,
+        [tenantId]
+      );
+      if (tenRes.rowCount > 0 && tenRes.rows[0].property_id) {
+        propertyId = tenRes.rows[0].property_id;
+        unitId = unitId || tenRes.rows[0].unit_id || null;
+        leaseId = tenRes.rows[0].lease_id || null;
+        tenancyId = tenRes.rows[0].tenancy_id || null;
+        landlordId = tenRes.rows[0].landlord_id || null;
+      } else {
+        const lRes = await pool.query(
+          `SELECT id, property_id, unit_id, tenancy_id, landlord_id
+           FROM leases
+           WHERE tenant_id = $1
+             AND LOWER(COALESCE(status::text, '')) IN ('active', 'leased', 'signed', 'fully_signed')
+           ORDER BY created_at DESC
+           LIMIT 1`,
+          [tenantId]
+        );
+        if (lRes.rowCount > 0) {
+          propertyId = lRes.rows[0].property_id;
+          unitId = unitId || lRes.rows[0].unit_id || null;
+          leaseId = lRes.rows[0].id;
+          tenancyId = tenancyId || lRes.rows[0].tenancy_id || null;
+          landlordId = lRes.rows[0].landlord_id || null;
+        } else {
+          const aRes = await pool.query(
+            `SELECT property_id, unit_id
+             FROM property_applications
+             WHERE tenant_id = $1
+               AND LOWER(COALESCE(status::text, '')) IN ('approved', 'offer_accepted', 'lease_in_progress', 'awaiting_move_in_payment', 'ready_for_move_in', 'active', 'leased')
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [tenantId]
+          );
+          if (aRes.rowCount > 0) {
+            propertyId = aRes.rows[0].property_id;
+            unitId = unitId || aRes.rows[0].unit_id || null;
+          }
+        }
+      }
+    }
 
-    if (leaseCheck.rowCount === 0) {
-      const appCheck = await pool.query(
-        "SELECT id FROM property_applications WHERE property_id = $1 AND tenant_id = $2 AND status::text IN ('approved', 'offer_accepted', 'invoice_sent', 'payment_submitted', 'rent_paid', 'leased')",
+    if (!propertyId) {
+      return res.status(400).json({
+        error: 'You do not have an active tenancy yet. Maintenance requests can only be submitted for an active rental.',
+      });
+    }
+
+    // Verify tenant has a lease, tenancy, or valid approved application for this property
+    if (!leaseId && !tenancyId) {
+      const tenCheck = await pool.query(
+        `SELECT t.id, t.unit_id, t.landlord_id,
+                (SELECT l.id FROM leases l WHERE l.tenancy_id = t.id ORDER BY l.created_at DESC LIMIT 1) AS lease_id
+         FROM tenancies t
+         LEFT JOIN property_units pu ON pu.id = t.unit_id
+         WHERE COALESCE(t.property_id, pu.property_id) = $1
+           AND t.tenant_id = $2
+           AND LOWER(COALESCE(t.status::text, '')) IN ('active', 'ready_for_move_in', 'ending', 'notice_period')
+         ORDER BY t.created_at DESC LIMIT 1`,
         [propertyId, tenantId]
       );
-      if (appCheck.rowCount === 0) {
-        return res.status(403).json({ error: 'Unauthorized: You do not have an active tenancy or approved application for this property' });
+      if (tenCheck.rowCount > 0) {
+        tenancyId = tenCheck.rows[0].id;
+        unitId = unitId || tenCheck.rows[0].unit_id || null;
+        leaseId = tenCheck.rows[0].lease_id || null;
+        landlordId = tenCheck.rows[0].landlord_id || null;
       }
+
+      const leaseCheck = await pool.query(
+        "SELECT id, unit_id, tenancy_id, landlord_id FROM leases WHERE property_id = $1 AND tenant_id = $2 AND status::text IN ('active', 'leased', 'signed', 'fully_signed', 'draft') ORDER BY created_at DESC LIMIT 1",
+        [propertyId, tenantId]
+      );
+      if (leaseCheck.rowCount > 0) {
+        leaseId = leaseId || leaseCheck.rows[0].id;
+        tenancyId = tenancyId || leaseCheck.rows[0].tenancy_id || null;
+        unitId = unitId || leaseCheck.rows[0].unit_id || null;
+        landlordId = landlordId || leaseCheck.rows[0].landlord_id || null;
+      }
+
+      if (!tenancyId && !leaseId) {
+        const appCheck = await pool.query(
+          "SELECT id FROM property_applications WHERE property_id = $1 AND tenant_id = $2 AND status::text IN ('approved', 'offer_accepted', 'invoice_sent', 'payment_submitted', 'rent_paid', 'leased')",
+          [propertyId, tenantId]
+        );
+        if (appCheck.rowCount === 0) {
+          return res.status(403).json({ error: 'Unauthorized: You do not have an active tenancy or approved application for this property' });
+        }
+      }
+    }
+
+    if (!landlordId) {
+      const pRow = await pool.query('SELECT landlord_id FROM properties WHERE id = $1', [propertyId]);
+      landlordId = pRow.rows[0]?.landlord_id || null;
     }
 
     const initialStatus = tenant_handled ? 'resolved' : 'pending';
     const { rows } = await pool.query(
       `INSERT INTO maintenance_requests (
-         property_id, unit_id, lease_id, reported_by, tenant_id, title, category, description,
-         priority, status, tenant_handled, actual_cost, actual_cost_kobo, resolved_at
+         property_id, unit_id, lease_id, tenancy_id, landlord_id, reported_by, tenant_id,
+         title, category, description, priority, urgency, attachments, status,
+         tenant_handled, actual_cost, actual_cost_kobo, resolved_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $11 = TRUE THEN NOW() ELSE NULL END)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16, $17, CASE WHEN $15 = TRUE THEN NOW() ELSE NULL END)
        RETURNING *`,
       [
         propertyId,
         unitId,
         leaseId,
+        tenancyId,
+        landlordId,
         tenantId,
         tenantId,
         title,
         category,
         description,
         priority,
+        urgency,
+        JSON.stringify(rawAttachments),
         initialStatus,
         tenant_handled,
         cost ? parseFloat(cost) : 0,
@@ -86,6 +194,31 @@ export const createRequest = async (req, res) => {
           entityType: 'maintenance',
           entityId: createdRequest.id,
         });
+
+        const mgrs = await pool.query(
+          `SELECT manager_user_id, permissions FROM manager_access
+           WHERE landlord_id = $1 AND LOWER(status::text) = 'active' AND deleted_at IS NULL AND manager_user_id IS NOT NULL
+             AND (property_ids IS NULL OR cardinality(property_ids) = 0 OR $2::uuid = ANY(property_ids))`,
+          [landlord_id, propertyId]
+        );
+        for (const m of mgrs.rows) {
+          if (m.permissions && m.permissions.manage_maintenance === false) continue;
+          await dispatchNotification({
+            userId: m.manager_user_id,
+            landlordId: landlord_id,
+            type: 'maintenance_new',
+            eventType: 'maintenance_new',
+            kind: 'action',
+            category: 'maintenance',
+            title: 'New Maintenance Request',
+            body: `${tenantName} submitted a ${priority} maintenance request for "${property_title}": "${title}".`,
+            link: '/dashboard/manager/maintenance',
+            referenceType: 'maintenance',
+            referenceId: createdRequest.id,
+            entityType: 'maintenance',
+            entityId: createdRequest.id,
+          });
+        }
       }
     } catch (notifErr) {
       console.warn('Could not insert maintenance notification for landlord:', notifErr.message);
@@ -112,11 +245,12 @@ export const getMyRequests = async (req, res) => {
       const allowedProps = req.scope?.allowedPropertyIds || null;
       params = [req.scope?.landlordId || userId, allowedProps];
       query = `
-        SELECT mr.*, p.title as property_title, 
+        SELECT mr.*, p.title as property_title, pu.unit_name,
                u.first_name || ' ' || u.last_name as tenant_name,
                u.email as tenant_email
         FROM maintenance_requests mr
         JOIN properties p ON mr.property_id = p.id
+        LEFT JOIN property_units pu ON mr.unit_id = pu.id
         JOIN users u ON mr.tenant_id = u.id
         WHERE p.landlord_id = $1
           AND ($2::uuid[] IS NULL OR mr.property_id = ANY($2::uuid[]))
@@ -124,10 +258,11 @@ export const getMyRequests = async (req, res) => {
       `;
     } else {
       query = `
-        SELECT mr.*, p.title as property_title,
+        SELECT mr.*, p.title as property_title, pu.unit_name,
                ld.first_name || ' ' || ld.last_name as landlord_name
         FROM maintenance_requests mr
         JOIN properties p ON mr.property_id = p.id
+        LEFT JOIN property_units pu ON mr.unit_id = pu.id
         JOIN users ld ON p.landlord_id = ld.id
         WHERE mr.tenant_id = $1
         ORDER BY mr.created_at DESC
@@ -147,8 +282,23 @@ export const getMyRequests = async (req, res) => {
 export const updateRequestStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, notes, cost, actualCostKobo, estimatedCostKobo, assignedContractor, resolutionNote } = req.body;
+    const {
+      status,
+      notes,
+      cost,
+      actual_cost,
+      actualCostKobo,
+      estimatedCostKobo,
+      assignedContractor,
+      assigned_contractor,
+      vendorName,
+      vendor_name,
+      assignee,
+      resolutionNote,
+    } = req.body;
     const landlordId = req.scope?.landlordId || req.user.id;
+    const rawCost = cost !== undefined && cost !== null && cost !== '' ? cost : actual_cost;
+    const resolvedContractor = assignedContractor || assigned_contractor || vendorName || vendor_name || assignee || null;
 
     const checkRes = await pool.query(
       `SELECT mr.id, mr.property_id, mr.title, mr.tenant_id, p.title as property_title
@@ -179,8 +329,8 @@ export const updateRequestStatus = async (req, res) => {
     };
     const dbStatus = statusMap[String(status || '').toLowerCase()] || 'pending';
 
-    const parsedCostNaira = cost !== undefined && cost !== null && cost !== ''
-      ? parseFloat(cost)
+    const parsedCostNaira = rawCost !== undefined && rawCost !== null && rawCost !== ''
+      ? parseFloat(rawCost)
       : actualCostKobo !== undefined
         ? Number(actualCostKobo) / 100
         : null;
@@ -197,17 +347,20 @@ export const updateRequestStatus = async (req, res) => {
            notes = COALESCE($2, notes),
            actual_cost = COALESCE($3, actual_cost),
            actual_cost_kobo = COALESCE($4, actual_cost_kobo),
+           cost_kobo = COALESCE($4, cost_kobo),
            estimated_cost_kobo = COALESCE($5, estimated_cost_kobo),
            assigned_contractor = COALESCE($6, assigned_contractor),
+           vendor_name = COALESCE($6, vendor_name),
            resolution_note = COALESCE($7, resolution_note),
+           acknowledged_at = CASE WHEN $1::text IN ('acknowledged', 'assigned', 'in_progress', 'resolved', 'closed') THEN COALESCE(acknowledged_at, NOW()) ELSE acknowledged_at END,
            resolved_at = CASE WHEN $1::text IN ('resolved', 'closed') THEN COALESCE(resolved_at, NOW()) ELSE resolved_at END,
            updated_at = NOW()
        WHERE id = $8
        RETURNING *`,
-      [dbStatus, notes || resolutionNote || null, parsedCostNaira, parsedActualKobo, parsedEstKobo, assignedContractor || null, resolutionNote || null, id]
+      [dbStatus, notes || resolutionNote || null, parsedCostNaira, parsedActualKobo, parsedEstKobo, resolvedContractor, resolutionNote || null, id]
     );
 
-    if (['resolved', 'closed'].includes(dbStatus)) {
+    if (dbStatus !== 'pending') {
       await resolveNotificationsForEntity(pool, 'maintenance', id);
     }
 
@@ -216,9 +369,10 @@ export const updateRequestStatus = async (req, res) => {
       const displayStatus = dbStatus.replace('_', ' ');
       await dispatchNotification({
         userId: tenant_id,
+        landlordId,
         type: 'maintenance_update',
         eventType: 'maintenance_update',
-        kind: dbStatus === 'resolved' ? 'action' : 'update',
+        kind: 'update',
         category: 'maintenance',
         title: 'Maintenance Request Update',
         body: `Your maintenance request "${reqTitle}" for "${property_title}" is now marked as ${displayStatus}.`,

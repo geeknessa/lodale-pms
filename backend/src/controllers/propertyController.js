@@ -10,7 +10,13 @@ import { autoApprovalService } from '../services/autoApprovalService.js';
 
 const formatSafePrice = (rentAmount, period) => {
   const num = Number(rentAmount || 0);
-  const suffix = String(period || '').toLowerCase().includes('month') ? '/mo' : '/yr';
+  const p = String(period || '').toLowerCase();
+  let suffix = '/yr';
+  if (p === 'monthly' || (p.includes('month') && p !== '3_months')) suffix = '/mo';
+  else if (p === 'quarterly' || p === '3_months') suffix = '/qtr';
+  else if (p === 'bi_annual' || p === 'bi-annual') suffix = '/6 mos';
+  else if (p === 'session') suffix = '/session';
+  else if (p === 'semester') suffix = '/semester';
   return `₦${isNaN(num) ? '0' : num.toLocaleString()}${suffix}`;
 };
 
@@ -18,6 +24,184 @@ const formatSafeLocation = (addr, city, state) => {
   const parts = [addr, city, state].filter(Boolean);
   if (parts.length > 0) return parts.join(', ');
   return 'Location not specified';
+};
+
+const cleanRuleOrAmenity = (val) => {
+  if (typeof val !== 'string') return val;
+  return val.replace(/^[{"]+|[}"]+$/g, '').trim();
+};
+
+export const normalizePropertyRecord = (p) => {
+  const rawAmenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null
+    ? p.fetched_amenities
+    : (Array.isArray(p.amenities) ? p.amenities : []);
+  const amenities = rawAmenities.map(cleanRuleOrAmenity).filter(Boolean);
+
+  const blocks = Array.isArray(p.fetched_blocks) && p.fetched_blocks.length > 0 && p.fetched_blocks[0] !== null
+    ? p.fetched_blocks
+    : (Array.isArray(p.blocks) ? p.blocks : []);
+
+  const rawUnits = Array.isArray(p.fetched_units) && p.fetched_units.length > 0 && p.fetched_units[0] !== null
+    ? p.fetched_units
+    : (Array.isArray(p.units) ? p.units : []);
+
+  const units = rawUnits
+    .map((u) => {
+      let uImages = [];
+      if (Array.isArray(u.images)) {
+        uImages = u.images.map((img) => (typeof img === 'object' ? img?.url : img)).filter(Boolean);
+      } else if (typeof u.images === 'string' && u.images.trim()) {
+        try {
+          const parsedU = JSON.parse(u.images);
+          if (Array.isArray(parsedU)) uImages = parsedU.filter(Boolean);
+        } catch {
+          uImages = [];
+        }
+      }
+      const statusNorm = String(u.status || u.occupancy || 'vacant').toLowerCase();
+      return {
+        ...u,
+        bedrooms: Number(u.bedrooms) || 1,
+        bathrooms: Number(u.bathrooms) || 1,
+        rent_amount: Number(u.rent_amount) || (u.annual_rent_kobo ? Number(u.annual_rent_kobo) / 100 : 0),
+        rent_period: u.rent_period || u.payment_plan || 'annual',
+        status: statusNorm,
+        occupancy: statusNorm,
+        images: uImages,
+      };
+    })
+    .sort((a, b) => String(a.unit_name || '').localeCompare(String(b.unit_name || ''), undefined, { numeric: true }));
+
+  let parsedImages = [];
+  try {
+    parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (Array.isArray(p.images) ? p.images : []);
+  } catch {
+    parsedImages = [];
+  }
+  parsedImages = parsedImages.map((img) => (typeof img === 'object' ? img?.url : img)).filter(Boolean);
+
+  const unitPhotos = [];
+  for (const u of units) {
+    for (const img of u.images || []) {
+      if (img && !parsedImages.includes(img) && !unitPhotos.includes(img)) {
+        unitPhotos.push(img);
+      }
+    }
+  }
+  const galleryImages = [...parsedImages, ...unitPhotos];
+  const actualCoverImage =
+    p.cover_image ||
+    p.fetched_cover_image ||
+    (galleryImages.length > 0 ? galleryImages[0] : null) ||
+    '/src/assets/skyline_apartment.png';
+
+  const unitBeds = units.map((u) => Number(u.bedrooms) || 0).filter((n) => n > 0);
+  const unitBaths = units.map((u) => Number(u.bathrooms) || 0).filter((n) => n > 0);
+  const unitRents = units.map((u) => Number(u.rent_amount) || 0).filter((n) => n > 0);
+
+  const resolvedBedrooms = unitBeds.length > 0 ? Math.max(...unitBeds) : (Number(p.bedrooms) || 1);
+  const resolvedBathrooms = unitBaths.length > 0 ? Math.max(...unitBaths) : (Number(p.bathrooms) || 1);
+  const resolvedRentAmount = Number(p.rent_amount) > 0
+    ? Number(p.rent_amount)
+    : (unitRents.length > 0 ? Math.min(...unitRents) : 0);
+  const resolvedRentPeriod = p.rent_period || units[0]?.rent_period || 'annual';
+
+  const unitsCount = units.length > 0 ? units.length : (Number(p.units_count) || 1);
+  const vacantUnitsCount = units.length > 0
+    ? units.filter((u) => u.status === 'vacant').length
+    : (p.is_occupied ? 0 : unitsCount);
+  const occupiedUnitsCount = Math.max(0, unitsCount - vacantUnitsCount);
+
+  const canonicalPropertyType = (p.property_type || (p.type ? String(p.type).toLowerCase() : 'single_house'))
+    .toString()
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '_');
+
+  let parsedHouseRules = [];
+  if (Array.isArray(p.house_rules)) {
+    parsedHouseRules = p.house_rules;
+  } else if (typeof p.house_rules === 'string' && p.house_rules.trim()) {
+    try {
+      const parsed = JSON.parse(p.house_rules);
+      if (Array.isArray(parsed)) parsedHouseRules = parsed;
+      else parsedHouseRules = p.house_rules.split(',');
+    } catch {
+      parsedHouseRules = p.house_rules.split(',');
+    }
+  }
+  if (parsedHouseRules.length === 0 && typeof p.rules === 'string' && p.rules.trim()) {
+    parsedHouseRules = p.rules.split(',');
+  }
+  const houseRules = parsedHouseRules.map(cleanRuleOrAmenity).filter(Boolean);
+
+  const rawMinIncome = p.minimum_income_required ?? p.minimumIncome;
+  const minimumIncomeRequired =
+    !rawMinIncome || String(rawMinIncome).trim() === '' || String(rawMinIncome).trim() === '0'
+      ? 'No Minimum Income'
+      : String(rawMinIncome).trim();
+  const employmentRequirement =
+    p.employment_requirement && String(p.employment_requirement).trim() !== ''
+      ? String(p.employment_requirement).trim()
+      : 'Any Employment';
+  const requiresGuarantor = Boolean(p.requires_guarantor ?? p.requiresGuarantor ?? false);
+
+  const rawDesc = typeof p.description === 'string' ? p.description.trim() : '';
+  const description = rawDesc ? rawDesc.charAt(0).toUpperCase() + rawDesc.slice(1) : '';
+
+  const ld = p.landlord_data?.id ? p.landlord_data : (p.landlord?.id ? p.landlord : null);
+  const landlordFullName =
+    p.landlord_name ||
+    ld?.name ||
+    (ld ? `${ld.first_name || ''} ${ld.last_name || ''}`.trim() : '') ||
+    'Verified Landlord';
+  const landlordVerified = ld?.id_verification_status
+    ? String(ld.id_verification_status).toLowerCase() === 'verified'
+    : true;
+
+  const landlord = ld
+    ? {
+      ...ld,
+      name: landlordFullName,
+      verified: landlordVerified,
+    }
+    : null;
+
+  return {
+    ...p,
+    type: canonicalPropertyType,
+    property_type: canonicalPropertyType,
+    address: p.address_line1 || p.address || '',
+    address_line1: p.address_line1 || p.address || '',
+    description,
+    bedrooms: resolvedBedrooms,
+    bathrooms: resolvedBathrooms,
+    beds: resolvedBedrooms,
+    baths: resolvedBathrooms,
+    rent_amount: resolvedRentAmount,
+    rent_period: resolvedRentPeriod,
+    amenities,
+    blocks,
+    units,
+    units_count: unitsCount,
+    unitsCount,
+    vacant_units_count: vacantUnitsCount,
+    occupied_units_count: occupiedUnitsCount,
+    is_occupied: unitsCount > 0 ? vacantUnitsCount === 0 : Boolean(p.is_occupied),
+    images: parsedImages.length > 0 ? parsedImages : galleryImages,
+    gallery_images: galleryImages.length > 0 ? galleryImages : [actualCoverImage],
+    cover_image: actualCoverImage,
+    house_rules: houseRules,
+    rules: p.rules || houseRules.join(', '),
+    minimum_income_required: minimumIncomeRequired,
+    employment_requirement: employmentRequirement,
+    requires_guarantor: requiresGuarantor,
+    price: formatSafePrice(resolvedRentAmount, resolvedRentPeriod),
+    location: formatSafeLocation(p.address_line1 || p.address, p.city, p.state),
+    landlord_name: landlordFullName,
+    landlord_verified: landlordVerified,
+    landlord,
+  };
 };
 
 const LIVE_PROPERTY_STATUSES = ['active_vacant', 'approved', 'live', 'active', 'occupied', 'active_occupied'];
@@ -67,22 +251,7 @@ export const propertyController = {
     const properties = await PropertyModel.getProperties(req.query);
 
     const formatted = properties.map(p => {
-      const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
-      let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
-
-      const actualCoverImage = p.cover_image || p.fetched_cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
-
-      const formattedProp = {
-        ...p,
-        amenities,
-        images: parsedImages,
-        cover_image: actualCoverImage,
-        price: formatSafePrice(p.rent_amount, p.rent_period),
-        location: formatSafeLocation(p.address_line1, p.city, p.state),
-        landlord: p.landlord_data?.id ? p.landlord_data : null
-      };
-
+      const formattedProp = normalizePropertyRecord(p);
       const isOwnerOrAdmin = req.user && (req.user.role === 'admin' || req.user.id === p.landlord_id);
       return isOwnerOrAdmin ? formattedProp : stripPrivatePropertyFields(formattedProp, req);
     });
@@ -102,29 +271,10 @@ export const propertyController = {
       properties = properties.filter((p) => allowed.has(String(p.id)));
     }
 
-    const formatted = properties.map(p => {
-      const amenities = Array.isArray(p.fetched_amenities) && p.fetched_amenities.length > 0 && p.fetched_amenities[0] !== null ? p.fetched_amenities : [];
-      const blocks = Array.isArray(p.fetched_blocks) && p.fetched_blocks.length > 0 && p.fetched_blocks[0] !== null ? p.fetched_blocks : [];
-      const units = Array.isArray(p.fetched_units) && p.fetched_units.length > 0 && p.fetched_units[0] !== null ? p.fetched_units : [];
-
-      let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
-
-      const actualCoverImage = p.cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
-
-      return {
-        ...p,
-        amenities,
-        blocks,
-        units,
-        images: parsedImages,
-        cover_image: actualCoverImage,
-        admin_notes: p.fetched_admin_notes,
-        price: formatSafePrice(p.rent_amount, p.rent_period),
-        location: formatSafeLocation(p.address_line1, p.city, p.state),
-        landlord: p.landlord_data?.id ? p.landlord_data : null
-      };
-    });
+    const formatted = properties.map(p => ({
+      ...normalizePropertyRecord(p),
+      admin_notes: p.fetched_admin_notes,
+    }));
 
     res.json(formatted);
   }),
@@ -145,26 +295,7 @@ export const propertyController = {
       return res.status(404).json({ error: 'Property not found' });
     }
 
-    const amenities = Array.isArray(property.fetched_amenities) && property.fetched_amenities.length > 0 && property.fetched_amenities[0] !== null ? property.fetched_amenities : [];
-    const blocks = Array.isArray(property.fetched_blocks) && property.fetched_blocks.length > 0 && property.fetched_blocks[0] !== null ? property.fetched_blocks : [];
-    const units = Array.isArray(property.fetched_units) && property.fetched_units.length > 0 && property.fetched_units[0] !== null ? property.fetched_units : [];
-
-    let parsedImages = [];
-    try { parsedImages = typeof property.images === 'string' ? JSON.parse(property.images) : (property.images || []); } catch (e) { }
-
-    const actualCoverImage = property.cover_image || property.fetched_cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
-
-    const formatted = {
-      ...property,
-      amenities,
-      blocks,
-      units,
-      images: parsedImages,
-      cover_image: actualCoverImage,
-      landlord: property.landlord_data?.id ? property.landlord_data : null,
-      price: formatSafePrice(property.rent_amount, property.rent_period),
-      location: formatSafeLocation(property.address_line1, property.city, property.state),
-    };
+    const formatted = normalizePropertyRecord(property);
 
     let hasRelationship = false;
     if (req.user && !isOwnerOrAdmin) {
@@ -328,27 +459,8 @@ export const propertyController = {
       return res.status(404).json({ error: 'Property not found' });
     }
 
-    // Fetch associated data to return a fully populated property object
-    const amenities = await PropertyModel.getAmenities(updated.id);
-    const blocks = await PropertyModel.getBlocks(updated.id);
-    const units = await PropertyModel.getUnits(updated.id);
-
-    let parsedImages = [];
-    try { parsedImages = typeof updated.images === 'string' ? JSON.parse(updated.images) : (updated.images || []); } catch (e) { }
-
-    const coverImage = await PropertyModel.getCoverImage(updated.id);
-    const actualCoverImage = updated.cover_image || coverImage || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
-
-    res.json({
-      ...updated,
-      amenities,
-      blocks,
-      units,
-      images: parsedImages,
-      cover_image: actualCoverImage,
-      price: `₦${Number(updated.rent_amount).toLocaleString()}${String(updated.rent_period || '').toLowerCase().includes('month') ? '/mo' : '/yr'}`,
-      location: `${updated.address_line1}, ${updated.city}`,
-    });
+    const updatedFull = await PropertyModel.findByIdOrSlug(updated.id);
+    res.json(normalizePropertyRecord(updatedFull || updated));
   }),
 
   deleteProperty: asyncHandler(async (req, res) => {
@@ -556,27 +668,10 @@ export const propertyController = {
     const userId = req.user.id;
     const properties = await PropertyModel.getSavedProperties(userId);
 
-    const formatted = await Promise.all(properties.map(async p => {
-      const amenities = await PropertyModel.getAmenities(p.id);
-      const landlord = await UserModel.findById(p.landlord_id);
-
-      let parsedImages = [];
-      try { parsedImages = typeof p.images === 'string' ? JSON.parse(p.images) : (p.images || []); } catch (e) { }
-
-      const actualCoverImage = p.cover_image || (parsedImages.length > 0 ? parsedImages[0] : null) || '/src/assets/skyline_apartment.png';
-
-      return {
-        ...p,
-        amenities,
-        images: parsedImages,
-        cover_image: actualCoverImage,
-        price: `₦${Number(p.rent_amount).toLocaleString()}${String(p.rent_period || '').toLowerCase().includes('month') ? '/mo' : '/yr'}`,
-        location: `${p.address_line1}, ${p.city}`,
-        landlord: landlord ? {
-          id: landlord.id,
-          name: `${landlord.first_name || ''} ${landlord.last_name || ''}`.trim() || 'Verified Landlord'
-        } : null
-      };
+    const formatted = await Promise.all(properties.map(async (p) => {
+      const full = await PropertyModel.findByIdOrSlug(p.id);
+      const norm = normalizePropertyRecord(full || p);
+      return stripPrivatePropertyFields(norm, req);
     }));
 
     res.json(formatted);

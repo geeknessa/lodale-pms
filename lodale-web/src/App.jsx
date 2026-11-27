@@ -52,17 +52,17 @@ const VerifyReceiptPage = lazy(() => import("./pages/VerifyReceiptPage"));
 const InvitePage = lazy(() => import("./pages/InvitePage"));
 const AdminInvitePage = lazy(() => import("./pages/AdminInvitePage"));
 const PaymentCallbackPage = lazy(() => import("./pages/PaymentCallbackPage"));
-const TenantHome = lazy(() => import("./pages/TenantDashboard/TenantHome"));
-const TenantSearch = lazy(() => import("./pages/TenantDashboard/TenantSearch"));
-const TenantApplications = lazy(() => import("./pages/TenantDashboard/TenantApplications"));
+import TenantHome from "./pages/TenantDashboard/TenantHome";
+import TenantSearch from "./pages/TenantDashboard/TenantSearch";
+import TenantApplications from "./pages/TenantDashboard/TenantApplications";
 const TenantOfferPage = lazy(() => import("./pages/TenantDashboard/TenantOfferPage"));
 const GuarantorPage = lazy(() => import("./pages/GuarantorPage"));
-const TenantDocuments = lazy(() => import("./pages/TenantDashboard/TenantDocuments"));
-const TenantMaintenance = lazy(() => import("./pages/TenantDashboard/TenantMaintenance"));
-const TenantChat = lazy(() => import("./pages/TenantDashboard/TenantChat"));
-const TenantReceipts = lazy(() => import("./pages/TenantDashboard/TenantReceipts"));
-const TenantSettings = lazy(() => import("./pages/TenantDashboard/TenantSettings"));
-const TenantProfile = lazy(() => import("./pages/TenantDashboard/TenantProfile"));
+import TenantDocuments from "./pages/TenantDashboard/TenantDocuments";
+import TenantMaintenance from "./pages/TenantDashboard/TenantMaintenance";
+import TenantChat from "./pages/TenantDashboard/TenantChat";
+import TenantReceipts from "./pages/TenantDashboard/TenantReceipts";
+import TenantSettings from "./pages/TenantDashboard/TenantSettings";
+import TenantProfile from "./pages/TenantDashboard/TenantProfile";
 const ManagerHome = lazy(() => import("./pages/ManagerDashboard/ManagerHome"));
 const ManagerFinanceOverview = lazy(() => import("./pages/ManagerDashboard/ManagerFinanceOverview"));
 const ManagerSettings = lazy(() => import("./pages/ManagerDashboard/ManagerSettings"));
@@ -90,6 +90,23 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error("ErrorBoundary caught rendering failure:", error, errorInfo);
+    const msg = String(error?.message || "");
+    if (
+      typeof navigator !== "undefined" &&
+      navigator.onLine !== false &&
+      /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)
+    ) {
+      try {
+        const key = "lodale_chunk_reload";
+        const prev = sessionStorage.getItem(key);
+        if (prev !== window.location.pathname) {
+          sessionStorage.setItem(key, window.location.pathname);
+          window.location.reload();
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   }
 
   render() {

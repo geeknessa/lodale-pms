@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Plus, RotateCcw, Send, Wrench } from "lucide-react";
 import {
   Badge,
@@ -19,6 +20,8 @@ import {
   Timeline,
 } from "../../components/ui";
 import { maintenanceService } from "../../services/maintenanceService";
+import { leaseService } from "../../services/leaseService";
+import { notificationService } from "../../services/notificationService";
 import { apiClient } from "../../lib/apiClient";
 import { triggerToast } from "../../context/ToastContext";
 
@@ -50,6 +53,7 @@ function canReopenWithin7Days(req) {
 }
 
 export default function TenantMaintenance() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [requests, setRequests] = useState([]);
@@ -64,18 +68,30 @@ export default function TenantMaintenance() {
 
   // New request modal
   const [newOpen, setNewOpen] = useState(false);
+  const [activeLeases, setActiveLeases] = useState([]);
+  const [selectedPropertyId, setSelectedPropertyId] = useState("");
   const [category, setCategory] = useState("Plumbing");
   const [urgency, setUrgency] = useState("normal");
   const [description, setDescription] = useState("");
-  const [mediaNames, setMediaNames] = useState([]);
+  const [mediaFiles, setMediaFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
-      const res = await maintenanceService.getMyRequests();
+      const [res, leasesRes] = await Promise.all([
+        maintenanceService.getMyRequests(),
+        leaseService.getMyLeases().catch(() => []),
+      ]);
       setRequests(Array.isArray(res) ? res : res?.requests || []);
+      const leaseList = (Array.isArray(leasesRes) ? leasesRes : leasesRes?.leases || []).filter((l) =>
+        ["active", "leased", "signed", "fully_signed", "ready_for_move_in"].includes(String(l.status || "").toLowerCase())
+      );
+      setActiveLeases(leaseList);
+      if (leaseList.length > 0) {
+        setSelectedPropertyId((prev) => prev || String(leaseList[0].property_id || ""));
+      }
     } catch (e) {
       setErr(errorMessage(e, "Unable to load maintenance requests."));
     } finally {
@@ -88,7 +104,20 @@ export default function TenantMaintenance() {
   }, [loadData]);
 
   useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId || requests.length === 0) return;
+    const matched = requests.find((r) => String(r.id) === String(openId));
+    if (matched) {
+      setSelected(matched);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("open");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [requests, searchParams, setSearchParams]);
+
+  useEffect(() => {
     if (!selected) return;
+    notificationService.markEntityRead("maintenance", selected.id);
     apiClient(`/maintenance/${selected.id}/comments`)
       .then((rows) => {
         setComments(
@@ -128,26 +157,59 @@ export default function TenantMaintenance() {
     });
   }, [requests, searchQuery, statusFilter, categoryFilter]);
 
+  const handleMediaSelection = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) {
+      setMediaFiles([]);
+      return;
+    }
+    const oversized = files.find((f) => f.size > 15 * 1024 * 1024);
+    if (oversized) {
+      triggerToast(`"${oversized.name}" exceeds the 15MB attachment limit.`, "error");
+      return;
+    }
+    Promise.all(
+      files.slice(0, 5).map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () =>
+              resolve({
+                name: file.name,
+                mime: file.type || "application/octet-stream",
+                url: String(reader.result || ""),
+              });
+            reader.onerror = () => resolve({ name: file.name, mime: file.type || "", url: "" });
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((items) => setMediaFiles(items));
+  };
+
   const handleCreate = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (!description.trim()) {
       triggerToast("Describe the issue first.", "error");
       return;
     }
+    const matchedLease =
+      activeLeases.find((l) => String(l.property_id) === String(selectedPropertyId)) || activeLeases[0] || null;
     setSubmitting(true);
     try {
       await maintenanceService.createRequest({
+        ...(matchedLease?.property_id ? { propertyId: matchedLease.property_id } : {}),
+        ...(matchedLease?.unit_id ? { unitId: matchedLease.unit_id } : {}),
         title: `${category} issue`,
         category,
         priority: urgency === "normal" ? "medium" : urgency,
         urgency,
         description: description.trim(),
-        attachments: mediaNames,
+        attachments: mediaFiles,
       });
       triggerToast("Maintenance request submitted.", "success");
       setNewOpen(false);
       setDescription("");
-      setMediaNames([]);
+      setMediaFiles([]);
       loadData();
     } catch (errCreate) {
       triggerToast(errorMessage(errCreate, "Unable to submit request."), "error");
@@ -334,6 +396,26 @@ export default function TenantMaintenance() {
         }
       >
         <form onSubmit={handleCreate} className="space-y-4">
+          {activeLeases.length > 1 ? (
+            <Select
+              id="mnt-prop"
+              label="Property"
+              value={selectedPropertyId}
+              onChange={(e) => setSelectedPropertyId(e.target.value)}
+              options={activeLeases.map((l) => ({
+                value: String(l.property_id),
+                label: l.property_title || "Active Rental",
+              }))}
+            />
+          ) : activeLeases.length === 1 ? (
+            <div className="rounded-[12px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3.5 py-2.5 text-xs">
+              <span className="text-[var(--lodale-ink-muted)]">Property: </span>
+              <span className="font-semibold text-[var(--lodale-ink)]">
+                {activeLeases[0].property_title || "Active Tenancy"}
+                {activeLeases[0].unit_name ? ` · ${activeLeases[0].unit_name}` : ""}
+              </span>
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             <Select
               id="mnt-cat"
@@ -361,8 +443,20 @@ export default function TenantMaintenance() {
             type="file"
             accept="image/*,video/*"
             multiple
-            onChange={(e) => setMediaNames(Array.from(e.target.files || []).map((f) => f.name))}
+            onChange={handleMediaSelection}
           />
+          {mediaFiles.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {mediaFiles.map((m, idx) => (
+                <div key={idx} className="flex items-center gap-2 rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-2.5 py-1.5 text-xs">
+                  {m.url && m.mime?.startsWith("image/") && (
+                    <img src={m.url} alt={m.name} className="h-7 w-7 rounded object-cover" />
+                  )}
+                  <span className="truncate max-w-[160px] text-[var(--lodale-ink)]">{m.name}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </form>
       </Modal>
 
@@ -393,6 +487,24 @@ export default function TenantMaintenance() {
           <div className="space-y-5">
             <StatusChip status={maintChip(selected.status).status} label={maintChip(selected.status).label} />
             <p className="text-sm text-[var(--lodale-ink)]">{selected.description}</p>
+            {Array.isArray(selected.attachments) && selected.attachments.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)]">Attachments</h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {selected.attachments.map((att, idx) => {
+                    const url = typeof att === "string" ? (att.startsWith("data:") || att.startsWith("http") || att.startsWith("/") ? att : "") : att?.url;
+                    const label = typeof att === "string" ? att : att?.name || `Attachment ${idx + 1}`;
+                    return url && (att?.mime?.startsWith("image/") || url.startsWith("data:image/")) ? (
+                      <img key={idx} src={url} alt={label} className="h-28 w-full rounded-[10px] border border-[var(--lodale-border)] object-cover" />
+                    ) : (
+                      <div key={idx} className="rounded-[10px] border border-[var(--lodale-border)] bg-[var(--lodale-surface-muted)] px-3 py-2 text-xs truncate">
+                        {label}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[var(--lodale-ink-muted)] mb-2">Status Timeline</h4>

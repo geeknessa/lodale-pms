@@ -6,6 +6,7 @@ import { validate } from "../middlewares/validateMiddleware.js";
 import { createMaintenanceSchema, updateMaintenanceStatusSchema, idParamSchema } from "../utils/validationSchemas.js";
 import { pool, withTransaction } from "../db/db.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { resolveNotificationsForEntity } from "../services/notificationDispatcher.js";
 
 const router = express.Router();
 
@@ -133,10 +134,11 @@ router.post(
   requireRole("tenant"),
   asyncHandler(async (req, res) => {
     const { rows } = await pool.query(
-      `UPDATE maintenance_requests SET status = 'closed', updated_at = NOW() WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+      `UPDATE maintenance_requests SET status = 'closed', closed_at = COALESCE(closed_at, NOW()), updated_at = NOW() WHERE id = $1 AND tenant_id = $2 RETURNING *`,
       [req.params.id, req.user.id]
     );
     if (rows.length === 0) return res.status(404).json({ error: "Maintenance request not found." });
+    await resolveNotificationsForEntity(pool, "maintenance", req.params.id);
     res.json(rows[0]);
   })
 );
@@ -153,6 +155,7 @@ router.post(
       [req.params.id, req.user.id]
     );
     if (rows.length === 0) return res.status(400).json({ error: "Cannot reopen request after 7 days or not found." });
+    await resolveNotificationsForEntity(pool, "maintenance", req.params.id);
     res.json(rows[0]);
   })
 );

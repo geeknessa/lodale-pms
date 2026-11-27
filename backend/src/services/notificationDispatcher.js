@@ -128,7 +128,7 @@ export async function dispatchNotification(
   let prefs = null;
   if (userId) {
     const { rows: uRows } = await runner.query(
-      `SELECT id, email, phone_number, phone, account_status, deleted_at
+      `SELECT id, email, phone_number, phone, role, primary_role, account_status, deleted_at
        FROM users WHERE id = $1`,
       [userId]
     );
@@ -150,8 +150,24 @@ export async function dispatchNotification(
     prefs = pRows[0] || null;
   }
 
+  const recipientRole = String(userRow?.primary_role || userRow?.role || "").toLowerCase();
+  let normalizedLink = link || "";
+  if (normalizedLink.startsWith("/dashboard/landlord/")) {
+    if (recipientRole === "manager") {
+      normalizedLink = normalizedLink.replace(/^\/dashboard\/landlord\//, "/dashboard/manager/");
+    } else if (recipientRole === "tenant") {
+      if (normalizedLink.includes("/finance/receipts")) {
+        normalizedLink = normalizedLink.replace("/dashboard/landlord/finance/receipts", "/dashboard/tenant/receipts");
+      } else if (normalizedLink.includes("/tenants")) {
+        normalizedLink = "/dashboard/tenant/documents";
+      } else {
+        normalizedLink = normalizedLink.replace(/^\/dashboard\/landlord\//, "/dashboard/tenant/");
+      }
+    }
+  }
+
   const finalKind = kind === "action" ? "action" : "update";
-  const finalCategory = category || inferCategoryFromType(eventKey || type || eventType, link);
+  const finalCategory = category || inferCategoryFromType(eventKey || type || eventType, normalizedLink);
   const finalEntityType = entityType || referenceType || null;
   const finalEntityId = entityId || (referenceId ? String(referenceId) : null);
   const finalPriority = ["normal", "high", "urgent"].includes(priority) ? priority : "normal";
@@ -197,7 +213,7 @@ export async function dispatchNotification(
         finalPriority,
         String(title || "Lodale update").slice(0, 60),
         String(body || "").slice(0, 140),
-        link,
+        normalizedLink,
         referenceType,
         referenceId,
         finalEntityType,

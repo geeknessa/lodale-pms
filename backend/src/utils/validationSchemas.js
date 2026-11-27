@@ -141,8 +141,8 @@ export const updateApplicationStatusSchema = z.object({
 }).passthrough();
 
 export const createMaintenanceSchema = z.object({
-  propertyId: z.string().min(1).optional(),
-  property_id: z.string().min(1).optional(),
+  propertyId: z.string().min(1).optional().nullable(),
+  property_id: z.string().min(1).optional().nullable(),
   unitId: z.string().optional().nullable(),
   unit_id: z.string().optional().nullable(),
   title: z.string().optional(),
@@ -150,12 +150,11 @@ export const createMaintenanceSchema = z.object({
   issueType: z.string().optional(),
   description: z.string().min(1, "Description is required"),
   priority: z.string().optional(),
+  urgency: z.string().optional(),
   category: z.string().optional(),
-  photos: z.array(z.string()).optional()
-}).passthrough().refine(data => data.propertyId || data.property_id, {
-  message: "Property ID is required",
-  path: ["propertyId"]
-});
+  photos: z.array(z.any()).optional(),
+  attachments: z.array(z.any()).optional()
+}).passthrough();
 
 export const updateMaintenanceStatusSchema = z.object({
   status: z.string().min(1, "Status is required"),

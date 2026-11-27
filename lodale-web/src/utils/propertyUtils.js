@@ -99,13 +99,13 @@ export async function handlePropertySubmit({
   const rent = getVal("rent") || "0";
   const bedrooms = getVal("bedrooms") || "1";
   const bathsVal = getVal("bathrooms") || bathrooms || "1";
-  
+
   const cityInput = getVal("city");
   const cityVal = (cityInput || cityName || "").trim();
-  
+
   const stateInput = getVal("state");
   const stateVal = (stateInput || stateName || "").trim();
-  
+
   const descVal = (getVal("description") || description || "").trim();
 
   const parseNumeric = (val, defaultVal = 1) => {
@@ -158,7 +158,8 @@ export async function handlePropertySubmit({
     return false;
   }
 
-  const ownershipDocString = `${docType} (${docName})`;
+  const cleanDocType = (docType || "").trim() || "Ownership Proof";
+  const ownershipDocString = `${cleanDocType} (${docName})`;
   let storedUserId = "";
   try {
     const parsed = JSON.parse(sessionStorage.getItem("lodale_user") || localStorage.getItem("lodale_user") || "{}");
@@ -170,15 +171,28 @@ export async function handlePropertySubmit({
   const amenitiesList = selectedAmenities.length > 0 ? selectedAmenities : [];
   const sanitizedType = rawType.toLowerCase().replace(/\s+/g, "_");
 
-  // Calculate starting rent & max bedrooms for multi-unit summaries
+  // Calculate starting rent & max bedrooms/bathrooms for multi-unit summaries
   let minRent = numericRent;
   let summaryBeds = numericBedrooms;
+  let summaryBaths = numericBathrooms;
+  let summaryPeriodRaw = rentCycle || "annual";
   if (unitsList.length > 0) {
     const rents = unitsList.map(u => Number(u.rent_amount) || 0).filter(r => r > 0);
     if (rents.length > 0) minRent = Math.min(...rents);
-    const beds = unitsList.map(u => Number(u.bedrooms) || 0);
+    const beds = unitsList.map(u => Number(u.bedrooms) || 0).filter(b => b > 0);
     if (beds.length > 0) summaryBeds = Math.max(...beds);
+    const baths = unitsList.map(u => Number(u.bathrooms) || 0).filter(b => b > 0);
+    if (baths.length > 0) summaryBaths = Math.max(...baths);
+    if (unitsList[0]?.rent_period || unitsList[0]?.payment_plan) {
+      summaryPeriodRaw = unitsList[0].rent_period || unitsList[0].payment_plan;
+    }
   }
+  const summaryPeriodLower = String(summaryPeriodRaw || "annual").trim().toLowerCase();
+  const normalizedSummaryPeriod =
+    summaryPeriodLower === "annually" || summaryPeriodLower === "yearly" ? "annual"
+      : summaryPeriodLower === "bi-annual" || summaryPeriodLower === "bi-annually" || summaryPeriodLower === "biannual" ? "bi_annual"
+        : summaryPeriodLower || "annual";
+  const priceSuffix = normalizedSummaryPeriod === "monthly" ? "/mo" : "/yr";
 
   const readableType = sanitizedType.replace(/_/g, ' ');
   const sentenceType = readableType.charAt(0).toUpperCase() + readableType.slice(1);
@@ -191,20 +205,21 @@ export async function handlePropertySubmit({
     city: cityVal,
     state: stateVal,
     rent_amount: minRent,
+    rent_period: normalizedSummaryPeriod,
     bedrooms: summaryBeds,
-    bathrooms: numericBathrooms,
+    bathrooms: summaryBaths,
     property_type: sanitizedType,
     latitude: latitudeVal ? Number(latitudeVal) : null,
     longitude: longitudeVal ? Number(longitudeVal) : null,
     amenities: amenitiesList,
     rules: rules || (selectedHouseRules.length > 0 ? selectedHouseRules.join(", ") : ""),
-    minimum_income_required: requiredIncomeRange,
-    requires_guarantor: requiresGuarantor,
-    employment_requirement: employmentRequirement,
+    minimum_income_required: requiredIncomeRange || "No Minimum Income",
+    requires_guarantor: Boolean(requiresGuarantor),
+    employment_requirement: employmentRequirement || "Any Employment",
     house_rules: selectedHouseRules,
     ownership_doc: ownershipDocString,
     ownership_doc_url: docDataUrl,
-    ownership_doc_type: docType,
+    ownership_doc_type: cleanDocType,
     cover_image: coverPhoto || (propertyPhotos.length > 0 ? propertyPhotos[0] : propertyPhoto) || PRESET_PHOTOS[0].url,
     images: propertyPhotos.length > 0 ? propertyPhotos : (propertyPhoto ? [propertyPhoto] : [PRESET_PHOTOS[0].url]),
     is_occupied: occupied,
@@ -226,9 +241,9 @@ export async function handlePropertySubmit({
       const rawPlan = String(u.payment_plan || u.rent_period || rentCycle || "annual").trim().toLowerCase();
       const normalizedPlan =
         rawPlan === "annually" || rawPlan === "yearly" ? "annual"
-        : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
-        : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
-        : "annual";
+          : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
+            : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
+              : "annual";
       return {
         ...u,
         payment_plan: normalizedPlan,
@@ -258,16 +273,18 @@ export async function handlePropertySubmit({
     address: address,
     city: cityVal,
     state: stateVal,
-    price: formatCurrency(minRent) + "/mo",
+    price: formatCurrency(minRent) + priceSuffix,
     rent_amount: minRent,
+    rent_period: normalizedSummaryPeriod,
     rawPrice: minRent,
     type: sanitizedType,
     property_type: sanitizedType,
     beds: summaryBeds,
     bedrooms: summaryBeds,
-    baths: numericBathrooms,
-    bathrooms: numericBathrooms,
+    baths: summaryBaths,
+    bathrooms: summaryBaths,
     unitsCount: unitsList.length || 1,
+    units_count: unitsList.length || 1,
     status: "Pending Approval",
     rawStatus: "pending_review",
     verificationStatus: "Under Verification",
@@ -295,9 +312,9 @@ export async function handlePropertySubmit({
       const rawPlan = String(u.payment_plan || u.rent_period || rentCycle || "annual").trim().toLowerCase();
       const normalizedPlan =
         rawPlan === "annually" || rawPlan === "yearly" ? "annual"
-        : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
-        : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
-        : "annual";
+          : rawPlan === "bi-annual" || rawPlan === "bi-annually" || rawPlan === "biannual" || rawPlan === "bi_annually" || rawPlan === "semi-annual" ? "bi_annual"
+            : ["annual", "bi_annual", "quarterly", "monthly"].includes(rawPlan) ? rawPlan
+              : "annual";
       return {
         ...u,
         payment_plan: normalizedPlan,
@@ -321,7 +338,7 @@ export async function handlePropertySubmit({
     } else {
       backendProp = await propertyService.createProperty(propertyPayload);
     }
-    
+
     if (backendProp && backendProp.id) {
       newPropertyObj.id = backendProp.id;
       if (backendProp.status) {

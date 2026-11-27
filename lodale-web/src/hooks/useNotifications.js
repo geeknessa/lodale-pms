@@ -36,7 +36,7 @@ function computeCountsFromList(list) {
   const counts = { ...EMPTY_COUNTS };
   if (!Array.isArray(list)) return counts;
   for (const n of list) {
-    if (!n || n.deletedAt || n.resolved_at) continue;
+    if (!n || n.deletedAt || n.resolved_at || n.is_read) continue;
     const isAction = n.kind === "action";
     const isUnseen = !n.is_read && !n.seen_at;
     if (!isAction && !isUnseen) continue;
@@ -167,33 +167,57 @@ export function useNotifications({ pollMs = 15000, onNewNotification } = {}) {
 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("lodale:acting-for-changed", onFocus);
+    window.addEventListener("lodale:notifications-changed", onFocus);
 
     return () => {
       if (timer) clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("lodale:acting-for-changed", onFocus);
+      window.removeEventListener("lodale:notifications-changed", onFocus);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, [isAuthenticated, user?.id, pollMs, fetchNotifications]);
 
   const markAsRead = useCallback(
     async (id) => {
+      const nowIso = new Date().toISOString();
+      setNotifications((prev) => {
+        const next = prev.map((n) =>
+          String(n.id) === String(id)
+            ? { ...n, is_read: true, seen_at: n.seen_at || nowIso, resolved_at: n.resolved_at || nowIso }
+            : n
+        );
+        setCategoryCounts(computeCountsFromList(next));
+        return next;
+      });
       try {
         await notificationService.markAsRead(id);
         await fetchNotifications();
       } catch {
-        // ignore
+        await fetchNotifications();
       }
     },
     [fetchNotifications]
   );
 
   const markAllAsRead = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((n) => ({
+        ...n,
+        is_read: true,
+        seen_at: n.seen_at || nowIso,
+        resolved_at: n.resolved_at || nowIso,
+      }))
+    );
+    setCategoryCounts(EMPTY_COUNTS);
     try {
       await notificationService.markAsRead("all");
       await fetchNotifications();
     } catch {
-      // ignore
+      await fetchNotifications();
     }
   }, [fetchNotifications]);
 

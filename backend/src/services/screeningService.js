@@ -53,7 +53,7 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
     reasons.push("Landlord ID is not verified");
   }
 
-  // 3. Minimum photos
+  // 3. Minimum photos (count both building gallery photos and unit interior photos)
   let imgs = [];
   if (Array.isArray(prop.images)) imgs = prop.images;
   else if (typeof prop.images === "string") {
@@ -66,6 +66,22 @@ export async function screenPropertyListing(propertyId, dbClient = pool) {
   }
   if (prop.cover_image && !imgs.includes(prop.cover_image)) {
     imgs = [prop.cover_image, ...imgs];
+  }
+  try {
+    const { rows: unitImgRows } = await dbClient.query(
+      `SELECT images FROM property_units WHERE property_id = $1`,
+      [prop.id]
+    );
+    for (const row of unitImgRows) {
+      if (Array.isArray(row.images)) {
+        for (const uImg of row.images) {
+          const url = typeof uImg === "string" ? uImg : uImg?.url;
+          if (url && !imgs.includes(url)) imgs.push(url);
+        }
+      }
+    }
+  } catch {
+    // ignore unit photo aggregation errors
   }
   if (imgs.length < Number(rules.minPhotos || 3)) {
     reasons.push(`Minimum ${rules.minPhotos} photos required (found ${imgs.length})`);

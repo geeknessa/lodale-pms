@@ -160,11 +160,26 @@ export function PropertyDetailView() {
     );
   }
 
-  const allImages = property.images && property.images.length > 0
-    ? property.images
-    : (property.cover_image ? [property.cover_image] : ['/src/assets/skyline_apartment.png']);
+  const gallerySource =
+    Array.isArray(property.gallery_images) && property.gallery_images.length > 0
+      ? property.gallery_images
+      : property.images && property.images.length > 0
+        ? property.images
+        : property.cover_image
+          ? [property.cover_image]
+          : ['/src/assets/skyline_apartment.png'];
+  const allImages = gallerySource;
 
   const currentImage = allImages[activeImageIndex] || allImages[0];
+  const isMultiUnitProp = Array.isArray(property.units) && property.units.length > 1;
+  const vacantUnitsCount = isMultiUnitProp
+    ? property.units.filter((u) => String(u.status || u.occupancy || 'vacant').toLowerCase() === 'vacant').length
+    : (property.is_occupied || property.status === 'occupied' || property.status === 'active_occupied' ? 0 : 1);
+  const isFullyOccupied =
+    property.status === 'occupied' ||
+    property.status === 'active_occupied' ||
+    Boolean(property.is_occupied) ||
+    vacantUnitsCount === 0;
 
   const landlordName = property.landlord_name || property.landlord?.name || property.landlordName || (property.landlord?.first_name ? `${property.landlord.first_name} ${property.landlord.last_name || ''}`.trim() : "Landlord");
 
@@ -289,22 +304,26 @@ export function PropertyDetailView() {
         {/* Title & Header Bar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-[#07130D] p-6 rounded-2xl border border-ink-200 dark:border-white/10 shadow-lg">
           <div>
-            <div className="flex items-center gap-3 mb-2">
+            <div className="flex flex-wrap items-center gap-3 mb-2">
               <div className="flex items-center gap-1.5">
-                <div className={`w-2 h-2 rounded-full ${property.status === 'occupied' || property.status === 'active_occupied' ? 'bg-indigo-500' : 'bg-emerald-500'}`}></div>
-                <span className={`text-[11px] font-extrabold uppercase tracking-widest ${property.status === 'occupied' || property.status === 'active_occupied' ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                  {property.status === 'occupied' || property.status === 'active_occupied' ? 'Occupied' : 'Active Listing'}
+                <div className={`w-2 h-2 rounded-full ${isFullyOccupied ? 'bg-indigo-500' : 'bg-emerald-500'}`}></div>
+                <span className={`text-[11px] font-extrabold uppercase tracking-widest ${isFullyOccupied ? 'text-indigo-600 dark:text-indigo-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                  {isFullyOccupied
+                    ? 'Occupied'
+                    : isMultiUnitProp
+                      ? `Active Listing · ${vacantUnitsCount} of ${property.units.length} Vacant`
+                      : 'Active Listing'}
                 </span>
               </div>
               {property.property_type && (
                 <span className="text-[11px] font-extrabold uppercase px-3 py-1 rounded-full border bg-moss-100 text-moss-800 border-moss-300 dark:bg-white/10 dark:text-cream-100 dark:border-white/20">
-                  {property.property_type.replace(/_/g, ' ')}
+                  {formatPropertyType(property.property_type)}
                 </span>
               )}
 
               <span className="text-xs text-ink-500 dark:text-cream-100/60 flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5 text-moss-600 dark:text-[#E5C583]" />
-                {property.location || `${property.address_line1 || ''}, ${property.city || ''}`}
+                {property.location || [property.address_line1, property.city, property.state].filter(Boolean).join(', ')}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-900 dark:text-white tracking-tight">{property.title}</h1>
@@ -312,12 +331,14 @@ export function PropertyDetailView() {
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 text-left md:text-right">
             <div>
-              <span className="text-xs text-ink-500 dark:text-cream-100/60 uppercase tracking-wider block font-semibold mb-1">Rental Term</span>
+              <span className="text-xs text-ink-500 dark:text-cream-100/60 uppercase tracking-wider block font-semibold mb-1">
+                {isMultiUnitProp ? 'Unit Rent' : 'Rental Term'}
+              </span>
               <span className="text-2xl sm:text-3xl font-black text-moss-700 dark:text-[#E5C583]">
                 {property.price || `₦${Number(property.rent_amount || 0).toLocaleString()}/yr`}
               </span>
             </div>
-            {property.status !== 'occupied' && property.status !== 'active_occupied' && (
+            {!isFullyOccupied && (
               <Button
                 onClick={() => handleApply()}
                 disabled={currentUserRole === "tenant" && !meetsIncome}
@@ -377,29 +398,37 @@ export function PropertyDetailView() {
         {/* Specifications Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white dark:bg-[#14221B] p-5 rounded-3xl border border-[#E7E5E0] dark:border-white/10 flex flex-col gap-3 transition-all hover:shadow-md shadow-sm">
-            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] dark:bg-[#E5C583]/10 dark:text-[#E5C583] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
-              {property.units && property.units.length > 1 ? <Building2 className="h-6 w-6" /> : <BedDouble className="h-6 w-6" />}
+            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
+              {isMultiUnitProp ? <Building2 className="h-6 w-6" /> : <BedDouble className="h-6 w-6" />}
             </div>
             <div>
-              <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">{property.units && property.units.length > 1 ? 'Total Units' : 'Bedrooms'}</span>
-              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">{property.units && property.units.length > 1 ? property.units.length + ' Units' : (property.bedrooms || 1) + ' Beds'}</span>
+              <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">
+                {isMultiUnitProp ? 'Total Units' : 'Bedrooms'}
+              </span>
+              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">
+                {isMultiUnitProp ? `${property.units.length} Units (${vacantUnitsCount} Vacant)` : `${property.bedrooms || 1} Beds`}
+              </span>
             </div>
           </div>
 
-          {(!property.units || property.units.length <= 1) && (
-            <div className="bg-white dark:bg-[#14221B] p-5 rounded-3xl border border-[#E7E5E0] dark:border-white/10 flex flex-col gap-3 transition-all hover:shadow-md shadow-sm">
-              <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] dark:bg-[#E5C583]/10 dark:text-[#E5C583] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
-                <Bath className="h-6 w-6" />
-              </div>
-              <div>
-                <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">Bathrooms</span>
-                <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">{property.bathrooms || 1} Baths</span>
-              </div>
+          <div className="bg-white dark:bg-[#14221B] p-5 rounded-3xl border border-[#E7E5E0] dark:border-white/10 flex flex-col gap-3 transition-all hover:shadow-md shadow-sm">
+            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
+              {isMultiUnitProp ? <BedDouble className="h-6 w-6" /> : <Bath className="h-6 w-6" />}
             </div>
-          )}
+            <div>
+              <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">
+                {isMultiUnitProp ? 'Unit Layout' : 'Bathrooms'}
+              </span>
+              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">
+                {isMultiUnitProp
+                  ? `${property.bedrooms || 1} Beds · ${property.bathrooms || 1} Baths`
+                  : `${property.bathrooms || 1} Baths`}
+              </span>
+            </div>
+          </div>
 
           <div className="bg-white dark:bg-[#14221B] p-5 rounded-3xl border border-[#E7E5E0] dark:border-white/10 flex flex-col gap-3 transition-all hover:shadow-md shadow-sm">
-            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] dark:bg-[#E5C583]/10 dark:text-[#E5C583] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
+            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
               <Building2 className="h-6 w-6" />
             </div>
             <div>
@@ -409,12 +438,18 @@ export function PropertyDetailView() {
           </div>
 
           <div className="bg-white dark:bg-[#14221B] p-5 rounded-3xl border border-[#E7E5E0] dark:border-white/10 flex flex-col gap-3 transition-all hover:shadow-md shadow-sm">
-            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] dark:bg-[#E5C583]/10 dark:text-[#E5C583] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
+            <div className="p-3 rounded-2xl bg-[#FAF8F5] text-[#2C4633] w-fit text-moss-700 dark:bg-[#E5C583]/15 dark:text-[#E5C583]">
               <ShieldCheck className="h-6 w-6" />
             </div>
             <div>
-              <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">Serviced</span>
-              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">{property.is_serviced ? 'Yes (Full Service)' : 'Standard'}</span>
+              <span className="text-[10px] text-[#71717A] tracking-widest mb-1 dark:text-cream-100/60 uppercase font-bold block">Availability</span>
+              <span className="text-base sm:text-lg font-black text-[#1C1917] dark:text-white">
+                {isFullyOccupied
+                  ? 'Occupied'
+                  : property.available_from
+                    ? new Date(property.available_from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                    : 'Immediate'}
+              </span>
             </div>
           </div>
         </div>
@@ -667,7 +702,9 @@ export function PropertyDetailView() {
           latitude={property.latitude}
           longitude={property.longitude}
           title={property.title}
-          address={property.location || `${property.address_line1 || ''}, ${property.city || ''}`}
+          address={property.address_line1 || property.address || ''}
+          city={property.city || ''}
+          state={property.state || ''}
         />
 
       </main>

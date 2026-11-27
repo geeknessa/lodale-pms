@@ -27,6 +27,9 @@ export function ActingForProvider({ children }) {
     try {
       if (id) sessionStorage.setItem(ACTING_FOR_KEY, id);
       else sessionStorage.removeItem(ACTING_FOR_KEY);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("lodale:acting-for-changed"));
+      }
     } catch {
       // ignore
     }

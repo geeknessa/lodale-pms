@@ -1,5 +1,11 @@
 import { apiClient } from '../lib/apiClient';
 
+function emitNotificationsChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('lodale:notifications-changed'));
+  }
+}
+
 export const notificationService = {
   /**
    * Get notifications for the authenticated user
@@ -33,6 +39,7 @@ export const notificationService = {
       const data = await apiClient(`/notifications/${notificationId}/read`, {
         method: 'PATCH'
       });
+      emitNotificationsChanged();
       return data;
     } catch (err) {
       console.warn('[notificationService.markAsRead error]:', err.message);
@@ -48,6 +55,24 @@ export const notificationService = {
   },
 
   /**
+   * Mark all notifications for a specific entity (e.g. maintenance ticket) as read/resolved for current user
+   */
+  async markEntityRead(entityType, entityId) {
+    if (!entityType || !entityId) return null;
+    try {
+      const data = await apiClient('/notifications/entity-read', {
+        method: 'POST',
+        body: { entityType: String(entityType), entityId: String(entityId) },
+      });
+      emitNotificationsChanged();
+      return data;
+    } catch (err) {
+      console.warn('[notificationService.markEntityRead error]:', err.message);
+      return null;
+    }
+  },
+
+  /**
    * Delete a notification or all notifications ('all')
    */
   async deleteNotification(notificationId) {
@@ -55,6 +80,7 @@ export const notificationService = {
       const data = await apiClient(`/notifications/${notificationId}`, {
         method: 'DELETE'
       });
+      emitNotificationsChanged();
       return data;
     } catch (err) {
       console.warn('[notificationService.deleteNotification error]:', err.message);

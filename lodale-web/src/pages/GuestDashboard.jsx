@@ -961,16 +961,37 @@ export default function GuestDashboard() {
           landlordObj = { id: null, name: typeof item.landlord === "string" ? item.landlord : "Verified House Owner", score: "New", reviews: 0, phone_number: null };
         }
 
+        const resolvedType = item.property_type || item.type || "single_house";
+        const unitsList = Array.isArray(item.units) ? item.units : [];
+        const unitsCount = Number(item.units_count || item.unitsCount || unitsList.length || 1);
+        const vacantUnitsCount = item.vacant_units_count !== undefined
+          ? Number(item.vacant_units_count)
+          : (unitsList.length > 0
+              ? unitsList.filter((u) => String(u.status || u.occupancy || "vacant").toLowerCase() === "vacant").length
+              : (item.is_occupied ? 0 : 1));
+        const resolvedLocation =
+          [item.address_line1 || item.address, item.city, item.state].filter(Boolean).join(", ") ||
+          item.location ||
+          "Nigeria";
+
         return {
+          ...item,
           id: item.id || key,
           title: item.title || item.address_line1 || "Property",
-          location: item.location || item.city || "Lagos, Nigeria",
+          location: resolvedLocation,
           price: item.price || (item.rent_amount ? `₦${Number(item.rent_amount).toLocaleString()}/yr` : "₦0/yr"),
-          beds: item.beds || item.bedrooms || 1,
-          baths: item.baths || item.bathrooms || 1,
-          type: item.type || item.property_type || "apartment",
-          image: item.image || item.cover_image || item.cover_photo || "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=400&h=250&q=80",
-          amenities: item.amenities || [],
+          beds: Number(item.bedrooms || item.beds || 1),
+          baths: Number(item.bathrooms || item.baths || 1),
+          bedrooms: Number(item.bedrooms || item.beds || 1),
+          bathrooms: Number(item.bathrooms || item.baths || 1),
+          type: resolvedType,
+          property_type: resolvedType,
+          units_count: unitsCount,
+          unitsCount,
+          vacant_units_count: vacantUnitsCount,
+          is_occupied: Boolean(item.is_occupied ?? vacantUnitsCount === 0),
+          image: item.cover_image || item.image || item.cover_photo || (Array.isArray(item.gallery_images) && item.gallery_images[0]) || "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=400&h=250&q=80",
+          amenities: Array.isArray(item.amenities) ? item.amenities : [],
           landlord: landlordObj,
           status: item.status,
           isPending: item.isPending
@@ -1000,11 +1021,22 @@ export default function GuestDashboard() {
   }, []);
 
   const filteredListings = allListings.filter((listing) => {
-    const query = searchQuery.toLowerCase();
-    const titleMatch = listing.title?.toLowerCase().includes(query);
-    const locMatch = listing.location?.toLowerCase().includes(query);
-    const landlordMatch = listing.landlord?.name?.toLowerCase().includes(query);
-    return titleMatch || locMatch || landlordMatch;
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    const haystack = [
+      listing.title,
+      listing.location,
+      listing.city,
+      listing.state,
+      listing.address_line1,
+      String(listing.property_type || "").replace(/_/g, " "),
+      listing.landlord?.name,
+      ...(Array.isArray(listing.amenities) ? listing.amenities : []),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(query);
   });
 
   return (
